@@ -5,7 +5,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const SHOTS = { full: { d: 470, y: .52, yaw: -.42, pitch: .06, fov: 24 }, portrait: { d: 92, y: 'head', yaw: -.38, pitch: .03, fov: 22 }, hands: { d: 78, y: 'hand', yaw: -.75, pitch: .30, fov: 22 }, eyes: { d: 33, y: 'eyes', yaw: -.16, pitch: .02, fov: 20 } };
 export class CameraRig {
   constructor(stage, h, el) {
-    this.st = stage; this.h = h; this.el = el; this.mode = 'full'; this.yaw = -.42; this.pitch = .06; this.d = 470; this.fov = 24; this.t = new THREE.Vector3(0, 90, 0); this.cur = null; this.inset = { r: 0, b: 0 }; this.go = null; this.enabled = true; this.touches = new Map();
+    this.st = stage; this.h = h; this.el = el; this.mode = 'full'; this.yaw = -.42; this.pitch = .06; this.d = 470; this.fov = 24; this.t = new THREE.Vector3(0, 90, 0); this.cur = null; this.inset = { r: 0, b: 0, t: 0 }; this.go = null; this.enabled = true; this.touches = new Map();
     el.addEventListener('pointerdown', e => { if (!this.enabled) return; this.touches.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); this.go = null; });
     el.addEventListener('pointermove', e => { const p = this.touches.get(e.pointerId); if (!p || !this.enabled) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (this.touches.size === 1) { this.yaw -= dx * .0062; this.pitch = clamp(this.pitch + dy * .005, -.45, 1.35); } else { const o = [...this.touches.entries()].find(([k]) => k !== e.pointerId)[1], a = Math.hypot(p[0] - o[0], p[1] - o[1]), b = Math.hypot(e.clientX - o[0], e.clientY - o[1]); this.zoom(a / Math.max(b, 1)); } this.touches.set(e.pointerId, [e.clientX, e.clientY]); });
     const up = e => this.touches.delete(e.pointerId); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -17,8 +17,8 @@ export class CameraRig {
   update(dt) {
     const g = this.go; if (g) { const e = 1 - Math.exp(-dt * 6); let left = 0; for (const k in g) { const v = k === 'yaw' ? Math.atan2(Math.sin(g[k] - this[k]), Math.cos(g[k] - this[k])) : g[k] - this[k]; this[k] += v * e; left += Math.abs(v) / (k === 'd' ? 100 : 1); } if (left < .004) this.go = null; }
     const T = this.target(); if (!this.cur) this.cur = T.clone(); else this.cur.lerp(T, 1 - Math.exp(-dt * (this.mode === 'full' ? 7 : 16)));
-    const c = this.st.camera, a = c.aspect, W = this.el.clientWidth || 1, Hh = this.el.clientHeight || 1, usableA = (W - this.inset.r) / Math.max(1, Hh - this.inset.b), fit = this.mode === 'full' ? Math.max(1, .50 / usableA) : Math.max(1, .74 / usableA), d = this.d * fit * (this.inset.b ? Hh / (Hh - this.inset.b) * .94 : 1);
-    c.fov = this.fov; c.position.set(this.cur.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d, Math.max(4, this.cur.y + Math.sin(this.pitch) * d), this.cur.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d); c.lookAt(this.cur); c.setViewOffset(W, Hh, this.inset.r / 2, this.inset.b / 2, W, Hh); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    const c = this.st.camera, a = c.aspect, W = this.el.clientWidth || 1, Hh = this.el.clientHeight || 1, usableA = (W - this.inset.r) / Math.max(1, Hh - this.inset.b - this.inset.t), fit = this.mode === 'full' ? Math.max(1, .50 / usableA) : Math.max(1, .74 / usableA), d = this.d * fit * (Hh / Math.max(120, Hh - this.inset.b - this.inset.t));
+    c.fov = this.fov; c.position.set(this.cur.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d, Math.max(4, this.cur.y + Math.sin(this.pitch) * d), this.cur.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d); c.lookAt(this.cur); c.setViewOffset(W, Hh, this.inset.r / 2, (this.inset.b - this.inset.t) / 2, W, Hh); c.updateProjectionMatrix(); c.updateMatrixWorld();
     const f = this.d < 200 ? 46 : 112; const p = this.d < 200 ? this.cur : { x: this.h.motion.pos.x, y: 88, z: this.h.motion.pos.z }; this.st.focus(Math.round(p.x), Math.round(p.y), Math.round(p.z), f);
   }
 }

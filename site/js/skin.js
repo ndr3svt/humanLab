@@ -11,7 +11,7 @@ export function skinUniforms() {
     flush: uniform(0), wrinkle: uniform(new THREE.Vector4()), hairCol: uniform(new THREE.Color(.05, .03, .02)), spec: uniform(1), scalpHair: uniform(1), browShade: uniform(1), wet: uniform(0) };
 }
 // melanin (m) and blood (b) concentrations -> linear albedo
-export const skinColour = Fn(([m, b]) => vec3(.93, .815, .72).mul(exp(m.negate().mul(vec3(.27, .46, .80)))).mul(exp(b.negate().mul(vec3(.055, .78, .62)))));
+export const skinColour = Fn(([m, b]) => vec3(.985, .855, .765).mul(exp(m.negate().mul(vec3(.345, .495, .755)))).mul(exp(b.div(m.mul(.22).add(.80)).negate().mul(vec3(.055, .78, .62)))));
 const unp = t => t.xy.mul(2).sub(1);
 export function headMaterial(stage, bones, tex, u) {
   const m = new SkinMaterial({ spec: u.spec, cavity: float(1) }), st = uv().mul(2);
@@ -20,7 +20,7 @@ export function headMaterial(stage, bones, tex, u) {
   const act = dot(wr, u.wrinkle).clamp(0, 1.4).toVarying();
   const lip = W.b;
   m.colorNode = Fn(() => {
-    const mel = A.r.sub(.47).mul(1.9).add(.47).max(.05).mul(2).mul(u.tone).add(C.g.mul(u.freckles).mul(.9).mul(u.tone.mul(.5).add(.5))).add(u.sun.mul(wr.x.mul(.10).add(.05)));
+    const mel = A.r.sub(.47).mul(float(1.9).div(u.tone.max(1).pow(.75))).add(.47).max(.05).mul(2).mul(u.tone).add(C.g.mul(u.freckles).mul(.9).mul(u.tone.mul(.5).add(.5))).add(u.sun.mul(wr.x.mul(.10).add(.05)));
     const pale = act.mul(.10), bl = A.g.sub(.42).mul(1.2).add(.42).max(0).mul(u.redness).add(u.flush.mul(A.g.sub(.25).max(0)).mul(1.1)).sub(pale).add(lip.mul(u.lipTint).mul(1.25)).max(0);
     const c = skinColour(mel.mul(float(1).sub(lip.mul(.25))).add(lip.mul(.34)), bl).toVar();
     // hair just under and at the surface: scalp, brows, stubble
@@ -32,7 +32,7 @@ export function headMaterial(stage, bones, tex, u) {
     c.mulAssign(mix(vec3(1), vec3(.12, .22, .24), fld.w.mul(.92)));      // wet lid margin and lash line
     return vec4(mix(c, vec3(.5), stage.clay), 1);
   })();
-  m.roughnessNode = mix(A.b.mul(1.02).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)), float(.6), stage.clay).clamp(.18, 1);
+  m.roughnessNode = mix(A.b.mul(1.02).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28)), float(.6), stage.clay).clamp(.18, 1);
   m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
   const ao = mix(float(1), N.b, .95);
   m.aoNode = ao;
@@ -49,7 +49,7 @@ export function armMaterial(stage, bones, tex, u) {
   const m = new SkinMaterial({ spec: u.spec, cavity: float(1) }), st = uv(); m.positionNode = skinNode(bones);
   const A = texture(tex.aa, st), N = texture(tex.an, st), C = texture(tex.ac, st), nail = C.b;
   m.colorNode = Fn(() => {
-    const mel = A.r.sub(.47).mul(1.5).add(.47).max(.02).mul(2).mul(u.tone), vein = C.g.mul(u.veins), bl = A.g.sub(.40).mul(1.25).add(.42).max(0).mul(u.redness);
+    const mel = A.r.sub(.47).mul(float(1.5).div(u.tone.max(1).pow(.5))).add(.47).max(.02).mul(2).mul(u.tone), vein = C.g.mul(u.veins), bl = A.g.sub(.40).mul(1.25).add(.42).max(0).mul(u.redness);
     const c = skinColour(mel, bl).toVar(); c.mulAssign(mix(vec3(1), vec3(.80, .93, .96), vein.mul(.55))); c.assign(mix(c, u.hairCol.mul(1.4).add(.02), C.r.mul(u.stubble.mul(.5).add(.25)).mul(.55)));
     c.assign(mix(c, c.mul(vec3(1.05, 1.02, 1.0)).add(vec3(.03, .02, .02)), nail)); c.mulAssign(N.b.mul(.55).add(.45)); return vec4(mix(c, vec3(.5), stage.clay), 1); })();
   m.roughnessNode = mix(A.b.add(.09).sub(u.oil.sub(1).mul(.12)).sub(nail.mul(.12)), float(.6), stage.clay).clamp(.2, 1);

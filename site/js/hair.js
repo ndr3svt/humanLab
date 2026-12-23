@@ -8,12 +8,12 @@ export { V };
 const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export const STYLES = {
-  buzz: { name: 'Buzz cut', top: .5, side: .28, back: .32, lift: .8, clump: .05, curl: 0, wave: 0, n: 30000, w: .022, strands: 1, flow: 'crop' },
+  buzz: { name: 'Buzz cut', top: .5, side: .28, back: .32, lift: .8, clump: .05, curl: 0, wave: 0, n: 34000, w: .030, strands: 1, flow: 'crop' },
   crop: { name: 'Short crop', top: 3.2, side: .9, back: 1.3, lift: .55, clump: .45, curl: 0, wave: .10, n: 26000, w: .055, strands: 3, flow: 'crop' },
   swept: { name: 'Side swept', top: 6.2, side: 1.5, back: 2.4, lift: .85, clump: .55, curl: 0, wave: .16, n: 26000, w: .060, strands: 3, flow: 'swept' },
   curly: { name: 'Curly', top: 5.5, side: 2.4, back: 3.6, lift: 1.5, clump: .75, curl: .55, wave: .2, n: 15000, w: .08, strands: 3, flow: 'crop' },
-  bob: { name: 'Bob', top: 25, side: 20, back: 17, lift: .30, clump: .42, curl: 0, wave: .28, n: 15000, w: .13, strands: 5, flow: 'part' },
-  long: { name: 'Long', top: 42, side: 37, back: 33, lift: .30, clump: .5, curl: 0, wave: .5, n: 15000, w: .14, strands: 5, flow: 'part' },
+  bob: { name: 'Bob', top: 25, side: 20, back: 17, lift: .22, clump: .5, curl: 0, wave: .16, n: 19000, w: .12, strands: 5, flow: 'part' },
+  long: { name: 'Long', top: 42, side: 37, back: 33, lift: .22, clump: .58, curl: 0, wave: .26, n: 19000, w: .13, strands: 5, flow: 'part' },
 };
 export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), sway: uniform(new THREE.Vector3()), widthK: uniform(1), px: uniform(.001) }; }
 function hairMaterial(stage, bones, u, o) {
@@ -80,38 +80,42 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
   const long = st.flow === 'part', seg = long ? 14 : st.curl ? 12 : 7, wh = [1.6 * side, 171.6, -3.5];
   const proj = (d, n) => V.norm(V.add(d, n, -V.dot(d, n)));
   const curlK = (cfg.curl ?? 0) + st.curl;
+  // long hair is tucked to the sides of the face and behind the brow line
+  const clearFace = (q, sg) => { const lim = 7.9 * S(169.8, 165.5, q[1]) * S(2.2, 5.5, q[2]) * S(147, 151, q[1]); if (Math.abs(q[0]) < lim) { const s = q[0] * sg >= -1 ? sg : Math.sign(q[0]); return [s * lim, q[1], q[2] - (lim - Math.abs(q[0])) * .35]; } return q; };
   function guide(root) {
     const p = roots.at(root, B), n = V.norm(roots.at(root, Nn)), hl = (roots.at(root, head.d.hr, 4)[3] / 255 - .5) * 8;     // cm above the hairline
     const top = S(.38, .85, n[1]), back = S(.2, -.5, n[2]), edge = S(-.1, 1.6, hl); let L = (st.side + (st.back - st.side) * back) * (1 - top) + st.top * top, d, lift = st.lift * vol;
     const frontal = S(4, 10, p[2]);
     if (st.flow === 'crop') { const f = V.add([.35 * side * (p[2] > 0 ? 1 : .3), -.15, .9 * S(-6, 6, p[2]) + .1], [p[0] - wh[0], 0, p[2] - wh[2]], .10); d = proj(V.mix(proj([0, -1, -.35], n), f, top), n); lift = lift * (.35 + .75 * top); }
     else if (st.flow === 'swept') { const f = [side * 1.0, .12, .15 - .75 * S(9, 3, p[2])]; d = proj(V.mix(proj([0, -1, -.55], n), f, S(.30, .72, n[1])), n); const q = S(.30, .75, n[1]); L = (st.side + (st.back - st.side) * back) * (1 - q) + st.top * q * (.72 + .28 * frontal); lift = lift * (.18 + .95 * q); }
-    else { const px = 2.2 * side, sg = p[0] > px ? 1 : -1; d = proj([sg * (.9 + .4 * top), -.35 - .6 * (1 - top), -.35 * S(5, 0, Math.abs(p[0] - px)) - .25], n); L = st.back + (st.top - st.back) * Math.max(top, 1 - back); lift = lift * .8; }
+    else { const px = 2.2 * side, sg = p[0] > px ? 1 : -1; d = proj([(sg * S(-5, 1, p[2]) + p[0] * .10 * S(1, -5, p[2])) * (.9 + .4 * top), -.35 - .6 * (1 - top), -.35 * S(5, 0, Math.abs(p[0] - px)) - .25], n); L = st.back + (st.top - st.back) * Math.max(top, 1 - back); lift = lift * .8; }
     L *= K * (.35 + .65 * edge) * (.82 + .36 * R()); if (st === STYLES.buzz) L = (st.side + (st.top - st.side) * top) * Math.min(K, 1.6);
     const pts = [p], ds = L / seg, sg = p[0] > 2.2 * side ? 1 : -1; let v = V.norm(V.add(V.mul(n, lift), d)), q = p; const ph = R() * 6.28;
     for (let i = 1; i <= seg; i++) {
       const t = i / seg, r = V.norm(V.sub(q, C));
-      const g = long ? .10 + .22 * S(0, .35, t) : .02 * L * t; let f = V.add(v, [0, -1, 0], g);
+      const g = long ? .16 + 1.25 * S(.02, .30, t) : .02 * L * t; let f = V.add(v, [0, -1, 0], g);
       if (!long) { f = V.add(f, proj(d, r), .10 + .30 * t); f = V.add(f, r, .05 * vol * lift * (1 - t)); if (st.flow === 'swept') f = V.add(f, [0, -1, 0], .12 * t); }
-      else { if (q[1] > 153) f = V.add(f, [0, 0, -1], .06 * S(9, 0, q[2]) + .16 * S(163, 158, q[1]) * S(2, 8, q[2])); else f = V.add(f, [sg * -.06 * S(6, 12, Math.abs(q[0])), 0, .0], 1); }
+      else { const hd = V.len(V.sub(q, C)), out = hd - sk.r(V.sub(q, C), hd); if (q[1] > 153) { f = V.add(f, r, -.55 * S(.6, 3.2, out)); f = V.add(f, [0, 0, -1], .12 * S(9, 0, q[2]) + .55 * S(169, 163, q[1]) * S(3, 8, q[2])); } else f = V.add(f, [sg * -.06 * S(6, 12, Math.abs(q[0])), 0, .0], 1); }
       v = V.norm(f); q = V.add(q, v, ds);
       const lay = long ? .35 + .9 * Math.sin(Math.min(1, t * 2.2) * 1.57) * (.5 + R() * .1) * vol : (.10 + .05 * i) * Math.min(1, L * .6);
       q = sk.push(q, lay * (long ? S(145, 152, q[1]) : 1));
       if (long && q[1] < 152) { // rest on the shoulders and neck
         const x = Math.abs(q[0]), zc = -2.0, sy = 149.5 - .30 * Math.max(0, x - 5) - .035 * Math.max(0, x - 5) ** 2, dz = (q[2] - zc) / 9.5; const y0 = sy - 5 * Math.max(0, Math.abs(dz) - .35) ** 1.5; if (q[1] < y0 && x < 19) { const front = q[2] > 1; q[2] += (front ? 1 : -1) * Math.min(1.6, (y0 - q[1]) * .55); const lim = front ? 11.5 : -13.5; if (front ? q[2] > lim : q[2] < lim) q[2] = lim + (front ? 1 : -1) * R() * .8; } }
-      pts.push(q);
+      if (long) q = clearFace(q, sg); pts.push(q);
     }
     return { p, n, pts, L, ph, top };
   }
-  const G = [], ng = long ? 700 : 950; for (let i = 0; i < ng; i++) G.push(guide(roots.pick(R)));
+  const wh2 = 2.2 * side, G = [], ng = long ? 700 : 950; for (let i = 0; i < ng; i++) G.push(guide(roots.pick(R)));
   // spatial hash of guides
   const cell = 1.6, H = new Map(), key = p => `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)},${Math.floor(p[2] / cell)}`; G.forEach((g, i) => { const k = key(g.p); (H.get(k) || H.set(k, []).get(k)).push(i); });
-  const near = p => { const o = []; const b = p.map(v => Math.floor(v / cell)); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const i of H.get(`${b[0] + x},${b[1] + y},${b[2] + z}`) || []) { const g = G[i]; o.push([V.len(V.sub(g.p, p)), g]); } if (!o.length) G.forEach(g => o.push([V.len(V.sub(g.p, p)), g])); return o.sort((a, b) => a[0] - b[0]).slice(0, 3); };
+  const near = p => { const sd = long && p[2] > -1.5 ? Math.sign(p[0] - wh2) || 1 : 0, o = []; const b = p.map(v => Math.floor(v / cell)); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const i of H.get(`${b[0] + x},${b[1] + y},${b[2] + z}`) || []) { const g = G[i]; if (sd && (g.p[0] - wh2) * sd < 0) continue; o.push([V.len(V.sub(g.p, p)), g]); } if (!o.length) G.forEach(g => o.push([V.len(V.sub(g.p, p)), g])); return o.sort((a, b) => a[0] - b[0]).slice(0, 3); };
   const n = Math.round(st.n * (cfg.density ?? 1) * (cfg.quality ?? 1)), rb = new Ribbons(stage, bones, u, n, seg, { strands: st.strands, swayK: long ? 1 : 0 }), clump0 = Math.min(.95, st.clump * (cfg.clump ?? 1));
-  for (let i = 0; i < n; i++) {
+  let miss = 0; for (let i = 0; i < n; i++) {
     const rt = roots.pick(R), p = roots.at(rt, B), nn = V.norm(roots.at(rt, Nn)), hr = roots.at(rt, head.d.hr, 4), hl = (hr[3] / 255 - .5) * 8;
-    if (hr[0] / 255 < R() * .85) { i--; if (R() < .002) break; continue; }
-    const g3 = near(p), stray = R() < .07, g = g3[0][1], pts = []; let ws = g3.map(([d]) => 1 / (d * d + .04)); const s0 = ws.reduce((a, b) => a + b); ws = ws.map(w => w / s0);
+    if (hr[0] / 255 < R() * .85 || (long && p[1] < 167.2 && p[2] > 4.6)) { if (++miss < n * 4) i--; continue; }
+    // close the parting: roots beside it move to a thin, slightly wandering line, so only a hint of scalp shows
+    if (long && p[1] > 168) { const e = p[0] - wh2, w = Math.abs(e), pull = S(1.7, .5, w); p[0] -= e * pull * (.55 + .4 * R()) - .07 * Math.sin(p[2] * 2.1) * pull; const u = sk.push(p, .06); p[0] = u[0]; p[1] = u[1]; p[2] = u[2]; }
+    const g3 = near(p), stray = st !== STYLES.buzz && R() < (long ? .035 : .07), g = g3[0][1], pts = []; let ws = g3.map(([d]) => 1 / (d * d + .04)); const s0 = ws.reduce((a, b) => a + b); ws = ws.map(w => w / s0);
     const len = (stray ? .8 + R() * .45 : .72 + R() * .34) * (hl < .5 ? .45 + .5 * R() : 1), off = V.sub(p, g.p), j = [R() - .5, R() - .5, R() - .5], fr = .8 + R() * .9, ph = g.ph + (R() - .5) * 1.6, cr = (.10 + .16 * R()) * curlK * (stray ? 1.5 : 1);
     const clump = clump0 * (long ? 1 : .35 + .65 * S(.3, .75, nn[1])), amp = st.wave * (cfg.wave ?? 1) * (stray ? 2.4 : 1);
     for (let k = 0; k <= seg; k++) {
@@ -121,8 +125,9 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
       q = V.add(V.add(q, p), off, -cl * .92);
       const L = g.L * len * t, am = amp * Math.min(1, L * .25) ; q = V.add(q, [Math.sin(L * fr + ph) * am + j[0] * am * 1.5 * t, Math.cos(L * fr * .8 + ph * 1.7) * am * .5 + j[1] * am * t, Math.sin(L * fr * 1.1 + ph * 2.3) * am + j[2] * am * 1.5 * t]);
       if (curlK) { const w = L * 3.6, r = cr * Math.min(1, L * 1.2) * 2.2; q = V.add(q, [Math.cos(w + ph) * r, Math.sin(w * .9 + ph) * r * .6, Math.sin(w + ph) * r]); }
-      if (k) q = sk.push(q, .03 + (long ? .10 * S(145, 152, q[1]) - .1 : .02 * k)); pts.push(k ? q : V.add(p, nn, -.04));
+      if (long && k > 1) { const e = clearFace(q, p[0] > 2.2 * side ? 1 : -1); q = V.mix(q, e, S(0, .28, t)); } if (k) q = sk.push(q, .03 + (long ? .10 * S(145, 152, q[1]) - .1 : .02 * k)); pts.push(k ? q : V.add(p, nn, -.04));
     }
+    if (long) { let bad = false; for (let k = 1; k <= seg; k++) if (!(V.len(V.sub(pts[k], pts[k - 1])) < 3.2 * g.L / seg) || pts[k][1] > 176) bad = true; if (bad) { if (++miss < n * 4) i--; continue; } }
     const hmax = long ? 1.6 : Math.max(.25, Math.min(3.2, g.L * .55 * st.lift)), ao = (t, q) => { const d = V.sub(q, C), l = V.len(d), h = l - sk.r(d, l); const b = long ? .2 : .2 + .28 * (1 - S(1, 3, g.L)); return b + (1 - b) * S(-.05, hmax * .85, h) * (.55 + .45 * S(0, .3, t)); };
     const v0 = rt.v[0] * 4; let si = Array.from(head.d.si.subarray(v0, v0 + 4)), sw = Array.from(head.d.sw.subarray(v0, v0 + 4)); if (!long && p[1] > 158) { si = [joints.c_head, 0, 0, 0]; sw = [65535, 0, 0, 0]; }
     const nd = V.norm(V.add(nn, V.norm(V.sub(pts[Math.min(seg, 3)], C)), 1.2)); rb.put(i, pts, nd, st.w * (stray ? .4 : .7 + .6 * R()) * (hl < .6 ? .4 : 1) * (long ? 1 : .42 + .58 * S(.35, .7, nn[1])), ao, R(), si, sw);
@@ -136,7 +141,7 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
 export class FaceHair {
   constructor(stage, bones, u, head, eyes, J, cfg = {}) {
     this.head = head; this.eyes = eyes; const R = rng(5), roots = this.roots = new Roots(head.d, 1), n = 1400; this.J = J;
-    this.br = new Ribbons(stage, bones, u, n, 4, { dynamic: true, minPx: .3, shadow: false, taper: .8, alpha: .72, lite: 1.7 }); this.list = [];
+    this.br = new Ribbons(stage, bones, u, n, 4, { dynamic: true, minPx: .3, shadow: false, taper: .8, alpha: .8, lite: 1.25 }); this.list = [];
     for (let i = 0; i < n; i++) { const r = roots.pick(R), p = roots.at(r, head.d.pos), s = Math.sign(p[0]), x = (Math.abs(p[0]) - 1.35) / 4.2, up = Math.max(0, 1 - x * 2.4) * .95 + .12, below = (p[1] - (164.05 + .85 * Math.sin(Math.min(1, Math.max(0, x)) * 2.25) - .55 * x ** 3)) * 1.3;
       this.list.push({ r, s, d: V.norm([s * (.35 + .75 * Math.min(1, x * 2.6)), up - below * .9 - .25 * Math.max(0, x - .55) + (R() - .5) * .22, -.12 - .45 * x]), L: (.42 + .42 * R()) * (1 - .38 * Math.max(0, x - .4)), w: .011 + .007 * R(), h: .02 + .05 * R(), z: R() }); }
     this.lash = []; const d = head.d, re = d.re; for (const s of [0, 1]) { const c = eyes[s].c, side = eyes[s].side, P = []; for (let i = 0; i < head.n; i++) if ((re[i] === 5) && Math.sign(d.pos[i * 3]) === side) { const x = d.pos[i * 3] - c.x, y = d.pos[i * 3 + 1] - c.y, z = d.pos[i * 3 + 2] - c.z; P.push([Math.atan2(x, z), Math.asin(y / Math.hypot(x, y, z)), i]); }

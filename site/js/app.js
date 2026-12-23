@@ -1,21 +1,24 @@
-import { Stage, THREE, T } from './gfx.js';
-import { Human } from './human.js';
-import { World } from './world.js';
-import { Actions } from './actions.js';
+import { HumanLab } from './api.js';
 import { CameraRig, Input } from './controls.js';
-const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s), q = new URLSearchParams(location.search), canvas = $('#view');
+import { Editor } from './editor.js';
+const $ = s => document.querySelector(s), q = new URLSearchParams(location.search), canvas = $('#view');
 const fail = m => { $('#load').hidden = false; $('#msg').textContent = m; $('#bar').hidden = true; };
-async function main() {
-  const st = new Stage(canvas, { webgl: q.get('b') === 'gl' }); try { await st.init(); } catch (e) { console.warn(e); return fail('This page needs WebGPU or WebGL 2, and this browser offers neither. Try a current version of Chrome, Edge, Safari or Firefox with hardware acceleration on.'); }
-  const h = new Human(st); await h.loadAssets(f => { $('#bar i').style.width = Math.round(f * 100) + '%'; $('#msg').textContent = 'Loading the character, ' + Math.round(f * 100) + '%'; });
-  Object.entries({ 0: -1.2, 1: -1.1, 2: -.6, 3: -.4, 20: -.3, 24: -1.4, 25: -.9, 21: -.6, 28: .9, 35: .9, 31: .7 }).forEach(([k, v]) => h.coef[k] = v); h.setIdentity();
-  const world = new World(st, h.X), rig = new CameraRig(st, h, canvas), input = new Input(rig, h, canvas); h.actions = new Actions(h, world); h.motion.ground = (x, z) => world.ground(x, z); h.motion.bounds = p => world.bounds(p); input.bindStick($('#pad'), $('#knob'));
-  const size = () => { const r = canvas.parentElement.getBoundingClientRect(); st.resize(r.width, r.height, Math.min(devicePixelRatio, 2)); }; size(); new ResizeObserver(size).observe(canvas.parentElement);
-  const press = (set, b) => $$(set).forEach(x => x.setAttribute('aria-pressed', x === b)); input.onJump = () => h.actions.play('jump'); $('#jump').onclick = input.onJump;
-  $$('[data-e]').forEach(b => b.onclick = () => { h.face.setEmotion(b.dataset.e); press('[data-e]', b); }); $$('[data-l]').forEach(b => b.onclick = () => { st.light(b.dataset.l); press('[data-l]', b); }); $$('[data-c]').forEach(b => b.onclick = () => { rig.shot(b.dataset.c); press('[data-c]', b); });
-  for (const a of h.actions.list()) { const b = document.createElement('button'); b.textContent = a.label; b.onclick = () => { const r = h.actions.play(a.id); $('#hint').textContent = r === true ? 'Move with WASD or arrows, Shift to run, Space to jump. Drag to look around.' : r; }; $('#acts').append(b); }
-  h.face.auto = !matchMedia('(prefers-reduced-motion: reduce)').matches; if (!h.face.auto) h.motion.fidget = 0; rig.inset.b = innerWidth > 700 ? -130 : -40; rig.shot('full', true); let last = performance.now();
-  const step = dt => { input.update(); const c = st.camera.position; h.motion.look = h.motion.speed > 60 ? null : [c.x, c.y, c.z]; h.update(dt); world.update(h); rig.update(dt); st.render(); }; step(1 / 60); $('#load').hidden = true;
-  st.renderer.setAnimationLoop(() => { const n = performance.now(); step(Math.min(.05, (n - last) / 1000)); last = n; }); window.humanlab = { st, h, rig, world, input, step };
+async function main(saved) {
+  const coarse = matchMedia('(pointer:coarse)').matches; let lab;
+  try { lab = await HumanLab.create({ canvas, webgl: q.get('b') === 'gl', hairQuality: coarse ? .55 : 1, onProgress: f => { $('#bar i').style.width = Math.round(f * 100) + '%'; $('#msg').textContent = 'Loading the character, ' + Math.round(f * 100) + '%'; } }); }
+  catch (e) { console.warn(e); return fail(/load/i.test(e.message) ? 'The character data did not arrive. Check the connection and reload the page.' : 'This page needs WebGPU or WebGL 2, and this browser offers neither. Try a current version of Chrome, Edge, Safari or Firefox with hardware acceleration on.'); }
+  const h = lab.human, st = lab.stage, rig = new CameraRig(st, h, canvas), input = new Input(rig, h); input.bindStick($('#pad'), $('#knob'));
+  let first = saved?.recipe; if (!first) try { first = JSON.parse(localStorage.getItem('human-lab-recipe') || 'null'); } catch { } if (first) try { lab.load(first); } catch { }
+  const ed = new Editor(lab, rig, input, document.body); ed.onChange = r => { try { localStorage.setItem('human-lab-recipe', JSON.stringify(r)); } catch { } };
+  if (saved?.tab) ed.show(saved.tab); window.claude?.hot?.snapshot?.(() => ({ recipe: lab.recipe(), tab: ed.tab }));
+  let scale = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2); let lk = ''; const layout = () => { const r = canvas.parentElement.getBoundingClientRect(), p = $('#panel').getBoundingClientRect(), phone = innerWidth <= 760; rig.inset.r = phone ? 0 : r.right - p.left; rig.inset.t = phone ? 62 : 0; rig.inset.b = phone ? Math.max(0, r.bottom - p.top) : 0; const k = [r.width, r.height, scale].join(); if (k !== lk) { lk = k; st.resize(Math.max(1, r.width), Math.max(1, r.height), scale); } }; ed.onResize = layout; layout(); new ResizeObserver(layout).observe(canvas.parentElement); new ResizeObserver(layout).observe($('#panel'));
+  const jump = () => { const r = lab.play('jump'); if (r !== true) ed.say(r); }; input.onJump = jump; $('#jump').onclick = jump;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { h.face.auto = false; h.motion.fidget = 0; }
+  const step = dt => { const steer = input.update(), a = h.actions; if (steer) { if (a.go) a.go = null; if (a.cur && a.cur.def.mask === 'full' && !a.sitting && a.cur.t > .5 && a.cur.name !== 'jump') a.stop(); if (a.sitting && a.cur?.held) lab.play('stand'); if (!a.cur) h.motion.align = null; if (h.motion.user) { ed.posing = false; ed.poseMode(false); h.motion.user = null; } }
+    const c = st.camera.position, m = ed.lookMode || 'cam'; lab.lookAt(a.lookOverride || (h.motion.speed > 60 || m === 'free' ? null : m === 'mug' ? lab.world.mug.position.toArray() : [c.x, c.y, c.z])); lab.step(dt); rig.update(dt); ed.frame(); st.render(); };
+  rig.shot('full', true); step(1 / 60); $('#load').hidden = true; let last = performance.now(), n = 0, t0 = last, slow = 0;
+  st.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); if (++n && now - t0 > 700) { const fps = Math.round(n * 1000 / (now - t0)); ed.frame(fps); n = 0; t0 = now; slow = fps < 40 ? slow + 1 : 0; if (slow > 4 && scale > .8) { scale = Math.max(.8, scale * .82); slow = 0; layout(); } } });
+  window.humanlab = { lab, h, rig, ed, step, st, get world() { return lab.world; } };
 }
-main().catch(e => { console.error(e); fail('Something went wrong while starting: ' + e.message); });
+const boot = d => main(d).catch(e => { console.error(e); fail('Something went wrong while starting: ' + e.message); });
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

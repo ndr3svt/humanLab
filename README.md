@@ -3,11 +3,27 @@
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
 Prototype for a game character. The body comes from Meta's open MHR model; everything else is code.
 
-**Status:** in development. Face, hands, clothes, movement and actions work; the editor is next.
+**Status:** complete first version: person, movement, twelve actions, six moods, and a live editor with JSON recipes.
+Not built: push reactions and ragdoll.
 
 ## Run it
 
 `site/` is static: serve it with any web server and open `index.html` (three.js 0.187.0 comes from jsDelivr).
+
+## Use it in a game
+
+```js
+import { HumanLab } from './js/api.js';
+const lab = await HumanLab.create({ canvas, base: './data/' });
+lab.load(recipe);              // JSON from the editor
+lab.setMove([0, 1], 142);      // direction, cm/s: about 142 walks, 350 runs; setMove(null, 0) stops
+lab.play('wave');              // true, or a sentence saying why it cannot start
+lab.lookAt([x, y, z]);
+lab.setEmotion('happy');
+lab.update(dt);                // every frame, dt in seconds
+```
+
+New actions are entries in the `ACTIONS` registry exported by `api.js`. Units are centimetres.
 
 ## Layout
 
@@ -23,7 +39,19 @@ Prototype for a game character. The body comes from Meta's open MHR model; every
 The scripts expect the MHR v1 assets unpacked in `/home/claude/dl/ex/{common,lod0,lod1}`, and import each other from
 `pipeline/`. Order: `build_a`, `build_head`, `build_bodytest`, `test_ref` + `test_js.mjs` (JavaScript must match Meta's
 PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `bake_eye`, `bake_tiles`, `poses`, `shoe`,
-`cut`, `drape`, `export_cloth`, `bake_arm`, then for movement `clips`, `export_motion` and `test_motion.mjs` (foot drift). Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
+`cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then for movement `clips`,
+`export_motion` and `test_motion.mjs` (foot drift and floor contact). Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
+
+## Checked
+
+Measured on a two-core machine **without a GPU**, so there is no real frame rate here yet.
+
+| Check | Result |
+| --- | --- |
+| JavaScript body against Meta's model, 20 random poses | at most 0.011 cm apart |
+| Drift of a planted foot: idle, walk, run, turn, stop, step | at most 0.80 cm |
+| Lowest point of the shoe soles, same movements plus five actions | at most 0.16 cm below the floor |
+| Recipe saved and loaded again, 6 random people | identical |
 
 ## Credits
 

@@ -39,6 +39,7 @@ def export_part(name,T,base,Mb,si,sw,psd,rest_x,attrs,step=3.4,smooth=None,meta=
     n=len(base);cg=fps(rest_x,step);Mc=(smooth@Mb if smooth is not None else Mb).tocsr()[cg]
     N=vnormals(rest_x,T);t=cKDTree(rest_x[cg]);d,k=t.query(rest_x,k=12);w=np.exp(-(d/(step*.75))**2)*np.maximum(.02,.25+.75*(N[cg][k]*N[:,None]).sum(2));o=np.argsort(-w,1)[:,:6];k=np.take_along_axis(k,o,1);w=np.take_along_axis(w,o,1);w/=w.sum(1,keepdims=True);wq=np.round(w*255).astype(int);wq[:,0]+=255-wq.sum(1);U=sp.csr_matrix((wq.ravel()/255.,(np.repeat(np.arange(n),6),k.ravel())),shape=(n,len(cg)))
     cid=np.stack([Mc@s for s in sv]);co=transfer_corr(corr1,(Mc@M10).tocsr(),len(V1))
+    if name=='shoes':co=(np.zeros(3000,int),np.zeros(0,int),np.zeros((0,3)))   # leather does not bulge with the muscles
     def ccorr(a):
         c=np.zeros((len(cg),3));np.add.at(c,co[1],co[2]*a[np.repeat(np.arange(3000),co[0])][:,None]);return c
     b=base-U@(ccorr(AC['S0'])*(0 if bind else 1)+np.einsum('k,kcd->cd',DEFC,cid))

@@ -46,11 +46,19 @@ Vs,Fs,Ps=sole(0);W3=lambda q:AX+q[:,:1]*dirz+q[:,2:]*dirx+np.c_[np.zeros(len(q))
 SV=W3(Vs)
 vn=vnormals(SV,Fs)
 if ((SV-SV.mean(0))*vn).sum()<0:Fs=Fs[:,::-1]
+# --- arch: the foot curves away from the sole on the inner side, a shoe does not. Fill the wall out to the sole edge
+def lay(X):
+    a=np.arctan2(((X-AX)@dirx)-c0[1],((X-AX)@dirz)-c0[0]);R_=np.interp(a,np.r_[th-2*np.pi,th,th+2*np.pi],np.r_[rr,rr,rr]);return a,R_,np.hypot(((X-AX)@dirz)-c0[0],((X-AX)@dirx)-c0[1])
+NX=vnormals(X,T);dn=sst(-.45,-.8,NX[:,1])*sst(2.4,1.4,X[:,1]);y1=X[:,1].copy();X[:,1]=np.where(dn>0,y1*(1-dn)+np.minimum(y1,-.1)*dn,y1);X1=X.copy()
+for it in range(30):
+    a_,R_,q_=lay(X);w=sst(4.4,1.3,X[:,1])*(1-dn);tg=np.maximum(q_,R_*(.975-.05*sst(1.,3.6,X[:,1])));g=1+(tg/np.maximum(q_,.5)-1)*w*.35;p_=np.stack([c0[0]+(q_*g)*np.cos(a_),c0[1]+(q_*g)*np.sin(a_)],1);X=AX+p_[:,:1]*dirz+p_[:,1:]*dirx+np.c_[np.zeros(n),X[:,1],np.zeros(n)]
+    X=X+(W@X-X)*(sst(6.5,4.5,X[:,1])*.4*np.where(isb,0,1))[:,None]
+s=(X-AX)@dirz;t=(X-AX)@dirx
 # --- throat: tongue area is lower than the eyelet stays; the drop is a crisp step
 top=X[:,1]>2.2;mid=np.zeros(n)
 sc=np.linspace(4.8,13.2,40);ridge=np.array([t[(np.abs(s-a)<.5)&top][np.argmax(X[(np.abs(s-a)<.5)&top,1])] for a in sc]);ridge=np.polyval(np.polyfit(sc,ridge,2),sc)
 dt=t-np.interp(s,sc,ridge);hw=np.interp(s,[2,5,12.4,13.4],[2.5,1.75,1.15,.0]);upn=N0[:,1]
-NX=vnormals(X,T);stay=np.where((s>1.5)&(NX[:,1]>-.2)&(X[:,1]>3),sst(-.12,.12,np.abs(dt)-hw),1.);raise_=.22*stay*np.exp(-np.maximum(np.abs(dt)-hw,0)/1.6)*(s>1.5)*(s<15)*(X[:,1]>3)*sst(4.2,3.0,np.abs(dt))
+NX=vnormals(X,T);stay=np.where((s>1.5)&(NX[:,1]>.12)&(X[:,1]>3),sst(-.12,.12,np.abs(dt)-hw),1.);raise_=.22*stay*np.exp(-np.maximum(np.abs(dt)-hw,0)/1.6)*(s>1.5)*(s<15)*(X[:,1]>3)*sst(4.2,3.0,np.abs(dt))
 X=X+NX*(raise_-.05*(1-stay))[:,None]
 # toe rubber bumper / material parts: 2 knit, 3 tongue, 4 overlay
 tm=trimesh=__import__('trimesh');mesh=trimesh.Trimesh(X,T,process=False)
@@ -88,7 +96,7 @@ for (dn,up) in((.10,.22),(-.25,.34),(-.62,.18),(-.80,-.5),(-.78,-1.6),(-.7,-3.4)
 UV_=np.vstack([X]+CV);UF=np.vstack([T,np.array(CF)])
 pu=np.where(stay<.5,3,2)*np.ones(n);part=np.r_[pu,np.full(o2-n,5)]
 # sock: the lower leg just off the skin
-f=f0[((x>0)&(y>5)&(y<24))[f0].all(1)];Ts,Ms=clip(f,[y-14.,6.-y],len(b0));XS=Ms@(b0+n0*.08)
+f=f0[((x>0)&(y>5)&(y<24))[f0].all(1)];Ts,Ms=clip(f,[y-14.,6.-y],len(b0));XS=Ms@(b0+n0*(.08-.75*sst(8.5,12,y))[:,None])   # slimmer where the jeans cover it
 allV=np.vstack([UV_,SV,LV,XS]);allF=np.vstack([UF,Fs+len(UV_),LF+len(UV_)+len(SV),Ts+len(UV_)+len(SV)+len(LV)]);parts=np.r_[part,Ps,np.full(len(LV),6),np.full(len(XS),7)]
 # weights: nearest skin, smoothed; the sole only bends at the ball
 WBd=sp.csr_matrix((SW0.ravel().astype(float),(np.repeat(np.arange(len(b0)),8),SI0.ravel())),shape=(len(b0),127))
