@@ -50,7 +50,7 @@ Measured on a two-core machine **without a GPU**, so there is no real frame rate
 | --- | --- |
 | JavaScript body against Meta's model, 20 random poses | at most 0.011 cm apart |
 | Drift of a planted foot: idle, walk, run, turn, stop, step | at most 0.80 cm |
-| Lowest point of the shoe soles, same movements plus five actions | at most 0.16 cm below the floor |
+| Lowest point of the shoe soles, same movements plus five actions | at most 0.28 cm below the floor |
 | Recipe saved and loaded again, 6 random people | identical |
 
 ## Credits
