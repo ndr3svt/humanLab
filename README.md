@@ -13,6 +13,33 @@ Not built: push reactions and ragdoll.
 
 `site/` is static: serve it with any web server and open `index.html` (three.js 0.187.0 comes from jsDelivr).
 
+## Contribution
+
+What Human Lab builds on, and what it adds. In short: MHR is the anatomy, and Human Lab turns it into a dressed, moving
+person you can design in the browser.
+
+**From [MHR](https://github.com/facebookresearch/MHR) (Meta)**
+
+- The body mesh, at several levels of detail
+- The skeleton: 127 joints, joint limits, and the weights that attach the skin to the bones
+- 45 identity shapes for body, head and hands
+- 72 facial expression shapes
+- Pose correctives that keep elbows, shoulders and knees from collapsing when they bend
+
+**Added by Human Lab**
+
+| Area | What was built |
+| --- | --- |
+| Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
+| Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
+| Clothes | T-shirt, jeans and trainers, with simulated folds |
+| Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
+| Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
+
+**Other outside pieces:** the movements are adapted from CMU motion capture recordings, and three.js draws the scene.
+
+Concept and direction: Andres Villa Torres. Code: Claude Opus 5.6. Licences and full credits are below.
+
 ## Use it in a game
 
 ```js
