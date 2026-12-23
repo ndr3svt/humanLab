@@ -2,7 +2,7 @@ from garment import *
 from noise import *
 from scipy.spatial.transform import Rotation as Ro
 sst=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1));clip=lambda a:np.clip(a,0,1)
-uv1,uf1,sv1,SI1,SW1=L('uv1'),L('uf1'),L('sv1'),L('si1'),L('sw1');AO0=np.load(O+'aobody.npy')
+uv1,uf1,sv1,SI1,SW1=L('uv1'),L('uf1'),L('sv1'),L('si1'),L('sw1');AO0=np.load(O+'aobare.npy')
 aw=np.zeros(len(V1));ids=[J[n] for n in JN if any(k in n for k in('uparm','lowarm','wrist','pinky','ring','middle','index','thumb'))];aw=(SW1*np.isin(SI1,ids)).sum(1)
 tpar=np.full(len(V1),-9.)
 for s,sg in(('l',1),('r',-1)):
@@ -77,6 +77,6 @@ for i in rg.choice(len(xx),60000):
     if rg.random()>HM[a,b_]:continue
     stp=a>=2048;L_=rg.uniform(10,26)*(1.3 if stp else 1);an=(0. if stp else np.pi/2)+rg.normal(0,.3)+.4;pts=np.array([[b_+np.cos(an+q*.35)*L_*q,a+np.sin(an+q*.35)*L_*q] for q in np.linspace(0,1,5)]);cv2.polylines(hs,[np.int32(pts*16)],False,float(rg.uniform(.35,.9)),1,cv2.LINE_AA,4)
 cav=fao*(1-.35*cut)*(1-.25*lines)*(1-.2*crease)
-img([grad(clip(me)),grad(clip(bl)),grad(clip(ro))],'arm_a.jpg',90);img([-gx*k*e*.5+.5,-gy*k*e*.5+.5,grad(clip(cav))],'arm_n.jpg',91);img([hs,cv2.GaussianBlur(grad(vein),(0,0),1.5),grad(nail)],'arm_c.jpg',90)
+img([grad(clip(me)),grad(clip(bl)),grad(clip(ro))],'arm_a.jpg',88);img([-gx*k*e*.5+.5,-gy*k*e*.5+.5,grad(clip(cav))],'arm_n.jpg',85);img([hs,cv2.GaussianBlur(grad(vein),(0,0),1.5),grad(nail)],'arm_c.jpg',78)
 export('/home/claude/site/data/arms.bin',V,F,rF,vmap,uvr,sv1[:45][:,u],None,sr,(SI1[u],SW1[u]),extra=dict(fld=np.clip(np.stack([np.full(n,1.),ao,ao*0,ao*0],1)*255,0,255).astype(np.uint8)),cthr=2e-3)
 cv2.imwrite(O+'t.jpg',np.hstack([cv2.resize(cv2.imread('/home/claude/site/data/arm_%s.jpg'%c),(700,700),interpolation=cv2.INTER_AREA) for c in 'anc']))

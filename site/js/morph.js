@@ -7,8 +7,15 @@ export class Morph {
     this.outP = new Float32Array(r * 3); this.outN = new Float32Array(r * 3);
     this.tri = new Uint32Array(d.face.length); for (let i = 0; i < this.tri.length; i++) this.tri[i] = d.vmap[d.face[i]];
   }
+  // keep only the listed vertices alive (null: all): triangles, correctives and normals of covered skin cost nothing
+  limit(keep) {
+    const d = this.d, all = this.triAll ||= this.tri; this.shown = keep ? 0 : 1; this.face = null; if (!keep) { this.tri = all; this.co = null; this.shown = 1; this.use = new Uint8Array(this.n).fill(1); return; }
+    const t = [], f = []; for (let i = 0; i < all.length; i += 3) if (keep[all[i]] || keep[all[i + 1]] || keep[all[i + 2]]) { t.push(all[i], all[i + 1], all[i + 2]); f.push(d.face[i], d.face[i + 1], d.face[i + 2]); }
+    this.tri = Uint32Array.from(t); this.face = f; this.shown = t.length ? 1 : 0; const use = new Uint8Array(this.n); for (const v of t) use[v] = 1; this.use = use;
+    const st = new Uint32Array(3001), I = [], D = []; for (let u = 0; u < 3000; u++) { st[u] = I.length; for (let k = d.co_st[u]; k < d.co_st[u + 1]; k++) if (use[d.co_i[k]]) { I.push(d.co_i[k]); D.push(d.co_d[k * 3], d.co_d[k * 3 + 1], d.co_d[k * 3 + 2]); } } st[3000] = I.length; this.co = { st, i: Uint16Array.from(I), d: Int16Array.from(D) };
+  }
   identity(c) {                                  // c: 45 coefficients
-    const { pos, id, ids } = this.d, b = this.base, N = this.n * 3; b.set(pos);
+    const { id, ids } = this.d, pos = this.pos0 || this.d.pos, b = this.base, N = this.n * 3; b.set(pos);
     for (let k = 0; k < 45; k++) { const w = (c[k] || 0) * ids[k]; if (!w) continue; const o = k * N; for (let i = 0; i < N; i++) b[i] += w * id[o + i]; }
     if (this.extra) for (let i = 0; i < N; i++) b[i] += this.extra[i];
     return b;
@@ -21,7 +28,7 @@ export class Morph {
   update(expr, act) {
     const d = this.d; this.cur.set(this.base);
     if (expr && d.ex_st) for (let e = 0; e < 72; e++) if (expr[e]) this.add(d.ex_st, d.ex_i, d.ex_d, d.ex_s, e, expr[e]);
-    if (act && d.co_st) for (let u = 0; u < 3000; u++) if (act[u] > 1e-4) this.add(d.co_st, d.co_i, d.co_d, d.co_s, u, act[u]);
+    const q = this.co; if (act && d.co_st) for (let u = 0; u < 3000; u++) if (act[u] > 1e-4) q ? this.add(q.st, q.i, q.d, d.co_s, u, act[u]) : this.add(d.co_st, d.co_i, d.co_d, d.co_s, u, act[u]);
     return this.cur;
   }
   normals() {

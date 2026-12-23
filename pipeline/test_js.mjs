@@ -1,5 +1,5 @@
-import fs from 'fs';import {unpack} from '../site/js/data.js';import {Rig} from '../site/js/rig.js';import {Morph} from '../site/js/morph.js';
-const rd=f=>{const b=fs.readFileSync(f);return b.buffer.slice(b.byteOffset,b.byteOffset+b.length)};
+import zlib from 'zlib';import fs from 'fs';import {unpack} from '../site/js/data.js';import {Rig} from '../site/js/rig.js';import {Morph} from '../site/js/morph.js';
+const rd=f=>{let b=fs.readFileSync(f);if(b[0]===31&&b[1]===139)b=new Uint8Array(zlib.gunzipSync(b));return b.buffer.slice(b.byteOffset,b.byteOffset+b.length)};
 const rig=new Rig(unpack(rd('../site/data/rig.bin'))),m=new Morph(unpack(rd('test/body.bin'))),r=new Float32Array(rd('test/ref.f32'));
 const n=m.n;let o=0;const P=r.subarray(0,o=20*204),I=r.subarray(o,o+=900),E=r.subarray(o,o+=1440),V=r.subarray(o,o+=20*n*3),S=r.subarray(o);
 let worst=0,sum=0,tm=0,jw=0;for(let k=0;k<20;k++){m.identity(I.subarray(k*45,k*45+45));
