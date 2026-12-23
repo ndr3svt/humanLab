@@ -1,0 +1,92 @@
+from garment import *
+from scipy.sparse.csgraph import dijkstra
+import trimesh
+sst=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+DR=pickle.load(open(O+'drape.pkl','rb'));SH=pickle.load(open(O+'shoe.pkl','rb'));PO=dict(np.load(O+'poses.npz'));AC={k:activ(p) for k,p in PO.items()};corr1=sparse_corr();sv=sv0[:45].astype(np.float64)
+u8=lambda a:np.clip(np.round(np.asarray(a)*255),0,255).astype(np.uint8);i8=lambda a:np.clip(np.round(np.asarray(a)*127),-127,127).astype(np.int8)
+rng=np.random.default_rng(2)
+def fps(X,step):
+    left=np.ones(len(X),bool);o=[];t=cKDTree(X);perm=rng.permutation(len(X))
+    for i in perm:
+        if left[i]:o.append(i);left[t.query_ball_point(X[i],step)]=False
+    return np.array(o)
+def loops(T):
+    nx={a:b for a,b in bedges(T)};seen=set();r=[]
+    for a in nx:
+        if a in seen:continue
+        l=[];c=a
+        while c not in seen:seen.add(c);l.append(c);c=nx[c]
+        r.append(np.array(l))
+    return r
+def ao_scene(V,N,mesh,ns=140,mx=45.):
+    d=rng.normal(size=(ns,3));d/=np.linalg.norm(d,axis=1,keepdims=True);o=np.zeros(len(V));w=np.zeros(len(V))
+    for k in d:
+        D=np.where(((N@k)<0)[:,None],-k,k);c=np.abs(N@k)*(1+.5*D[:,1]);hit=np.zeros(len(V),bool);l,ri,_=mesh.ray.intersects_location(V+N*.25,D,multiple_hits=False);hit[ri]=np.linalg.norm(l-V[ri],axis=1)<mx;o+=c*~hit;w+=c
+    return o/w
+# scene in the relaxed stance, for baked occlusion
+Yb=body_pose(PO['S0']);armv=np.maximum(ARM['l'],ARM['r'])>.5;fb=f0[(armv[f0].all(1))|(b0[f0][...,1]>146).all(1)]
+def lbs(X,si,sw,p):return skin(X,si,sw,bonemats(p))[0]
+mirV=SH['V']*[-1,1,1];swapj=np.array([J[('r'+n[1:]) if n.startswith('l_') else n] for n in JN])
+shL=lbs(SH['V'],SH['si'],SH['sw'],PO['S0']);shR=lbs(mirV,swapj[SH['si']],SH['sw'],PO['S0'])
+parts=[(Yb,fb),(DR['tee']['outs']['S0'],DR['tee']['T']),(DR['jeans']['outs']['S0'],DR['jeans']['T']),(shL,SH['F']),(shR,SH['F'][:,::-1])]
+fl=np.array([[-200,-2.1+0,-200],[200,-2.1,-200],[200,-2.1,200],[-200,-2.1,200.]]);fl[:,1]=min(shL[:,1].min(),shR[:,1].min());print('floor',fl[0,1])
+parts.append((fl,np.array([[0,2,1],[0,3,2]])));o=0;Vs=[];Fs=[]
+for V,F in parts:Vs.append(V);Fs.append(F+o);o+=len(V)
+SC=trimesh.Trimesh(np.vstack(Vs),np.vstack(Fs),process=False)
+AOb=np.ones(len(b0));mk=armv|(b0[:,1]>140);AOb[mk]=ao_scene(Yb[mk],vnormals(Yb,f0)[mk],SC);np.save(O+'aobody.npy',AOb)
+def export_part(name,T,base,Mb,si,sw,psd,rest_x,attrs,step=3.4,smooth=None,meta={},bind=False):
+    """base: unposed coordinates (default identity, stance S0); Mb: vertex -> lod0 body"""
+    n=len(base);cg=fps(rest_x,step);Mc=(smooth@Mb if smooth is not None else Mb).tocsr()[cg]
+    N=vnormals(rest_x,T);t=cKDTree(rest_x[cg]);d,k=t.query(rest_x,k=12);w=np.exp(-(d/(step*.75))**2)*np.maximum(.02,.25+.75*(N[cg][k]*N[:,None]).sum(2));o=np.argsort(-w,1)[:,:6];k=np.take_along_axis(k,o,1);w=np.take_along_axis(w,o,1);w/=w.sum(1,keepdims=True);wq=np.round(w*255).astype(int);wq[:,0]+=255-wq.sum(1);U=sp.csr_matrix((wq.ravel()/255.,(np.repeat(np.arange(n),6),k.ravel())),shape=(n,len(cg)))
+    cid=np.stack([Mc@s for s in sv]);co=transfer_corr(corr1,(Mc@M10).tocsr(),len(V1))
+    def ccorr(a):
+        c=np.zeros((len(cg),3));np.add.at(c,co[1],co[2]*a[np.repeat(np.arange(3000),co[0])][:,None]);return c
+    b=base-U@(ccorr(AC['S0'])*(0 if bind else 1)+np.einsum('k,kcd->cd',DEFC,cid))
+    A=dict(pos=b.astype(np.float32),face=T.astype(np.uint16),ui=k.astype(np.uint16),uw=np.clip(wq,0,255).astype(np.uint8));A['cid'],A['cids']=q16(cid,True)
+    st=[0];I=[];Dl=[];sc=[];p=np.r_[0,np.cumsum(co[0])]
+    for u in range(3000):
+        q=slice(p[u],p[u+1]);m=np.abs(co[2][q]).max(1)>.012 if p[u+1]>p[u] else np.zeros(0,bool);D_=co[2][q][m];I.append(co[1][q][m]);qd,s=q16(D_) if len(D_) else (np.zeros((0,3),np.int16),1);Dl.append(qd);sc.append(s);st.append(st[-1]+len(D_))
+    A.update(co_st=np.array(st,np.uint32),co_i=np.concatenate(I).astype(np.uint16),co_d=np.concatenate(Dl),co_s=np.array(sc,np.float32))
+    if psd:
+        D_=np.stack([psd[q]-base-U@(ccorr(AC[q])-ccorr(AC['S0'])) for q in psd]);print(name,'fold size cm',{q:round(float(np.percentile(np.linalg.norm(d_,axis=1),95)),2) for q,d_ in zip(psd,D_)});A['ps'],A['pss']=q16(D_,True)
+    A['si'],A['sw']=top4f(si,sw);A['rp'],s=q16(rest_x);A['rn']=i8(N);A.update(attrs)
+    by=pack('/home/claude/site/data/'+name+'.bin',A,dict(meta,nv=n,nr=n,nc=len(cg),keys=list(psd or {}),rps=float(s)));print(name,'verts',n,'tris',len(T),'cage',len(cg),'corr',st[-1],'KB',by//1024)
+def with_hems(r,inset,up):
+    """give every open edge real thickness: roll it over and run it back up inside"""
+    T=r['T'];x=r['x'];N=vnormals(x,T);A=adjm(T,len(x));L_=loops(T);src=list(range(len(x)));add=[];F=[T];n=len(x);inner=np.ones(len(x),bool)
+    for l in L_:inner[l]=False
+    for l in L_:
+        ctr=[]
+        for i in l:
+            nb=A.indices[A.indptr[i]:A.indptr[i+1]];nb=[q for q in nb if inner[q]] or [i];ctr.append(nb[int(np.argmax([np.linalg.norm(x[q]-x[i]) for q in nb]))])
+        ctr=np.array(ctr);r1=np.arange(len(l))+n;r2=r1+len(l);src+=list(l)+list(ctr);add+=[(-inset)]*len(l)+[-inset*1.5]*len(l);n+=2*len(l);j=np.roll(np.arange(len(l)),-1)
+        for a,b in((l,r1),(r1,r2)):F+=[np.c_[a[j],a,b],np.c_[a[j],b,b[j]]]
+    src=np.array(src);off=np.r_[np.zeros(len(x)),add];return src,off,np.vstack(F),L_
+names=dict(tee=dict(psd='ABDEFGH'),jeans=dict(psd='DEFG'))
+for nm in('tee','jeans'):
+    r=DR[nm];src,off,F,L_=with_hems(r,.13 if nm=='tee' else .17,1);x=r['x'];n0_=len(x);W=r['W'];S=sp.identity(n0_).tocsr()
+    for _ in range(12):S=(.45*S+.55*(W@S)).tocsr()
+    E=np.unique(np.sort(np.r_[r['T'][:,[0,1]],r['T'][:,[1,2]],r['T'][:,[2,0]]],1),axis=0);G=sp.csr_matrix((np.linalg.norm(x[E[:,0]]-x[E[:,1]],axis=1),(E[:,0],E[:,1])),shape=(n0_,n0_))
+    ds=[dijkstra(G,directed=False,indices=l,min_only=True) for l in L_];yc=[x[l].mean(0) for l in L_]
+    out=r['outs']['S0'];ao=ao_scene(out,vnormals(out,r['T']),SC);ao=.5*ao+.5*(W@ao)
+    un={k:v+off[len(v):0:-1].sum()*0 for k,v in r['un'].items()}
+    ext=lambda X:X[src]+vnormals(X,r['T'])[src]*off[:,None]
+    y=x[:,1]
+    if nm=='tee':
+        k=int(np.argmax([c[1] for c in yc]));h=int(np.argmin([c[1] for c in yc]));sl=[i for i in range(4) if i not in(k,h)];d=[ds[k],np.minimum(ds[sl[0]],ds[sl[1]]),ds[h]];rad=(W@(W@x));zc=np.interp(y,np.arange(88,140,4),[ (lambda q:(q.min()+q.max())/2)(x[(np.abs(y-a)<2)&(np.abs(x[:,0])<20),2]) for a in np.arange(88,140,4)]);sz=np.clip((x[:,2]-zc)/8,-1,1)
+    else:
+        k=int(np.argmax([c[1] for c in yc]));h=[i for i in range(3) if i!=k];d=[ds[k],np.minimum(ds[h[0]],ds[h[1]]),ds[k]*0+99]
+        ys=np.arange(8,100,4);zc=np.interp(y,ys,[(lambda q:(q.min()+q.max())/2)(x[(np.abs(y-a)<2)&(x[:,0]>0),2]) for a in ys]);sz=np.clip((x[:,2]-zc)/8,-1,1)
+    at=dict(da=u8(np.stack([np.clip(q[src]/8,0,1) for q in d]+[np.where(off<0,.35,1)*ao[src]],1)),sz=i8(sz[src]))
+    rx=x[src];Mb=(S@r['M']).tocsr()[src]
+    export_part(nm,F,ext(un['S0']),Mb,r['si'][src],r['sw'][src],{k:ext(un[k]) for k in names[nm]['psd']},rx+0,at,smooth=None)
+# shoes (both feet in one mesh)
+def side(V,si,k,sg):
+    G=sp.csr_matrix((SH['w'].ravel(),(np.repeat(np.arange(len(V)),24),k.ravel())),shape=(len(V),len(b0)));return G
+tr=cKDTree(b0*[-1,1,1]);mir=tr.query(b0)[1]     # nearest mirrored vertex
+GL=side(SH['V'],SH['si'],SH['k'],1);GR=side(mirV,None,mir[SH['k']],-1);n=len(SH['V'])
+V=np.vstack([SH['V'],mirV]);F=np.vstack([SH['F'],SH['F'][:,::-1]+n]);si=np.vstack([SH['si'],swapj[SH['si']]]);sw=np.vstack([SH['sw']]*2)
+Pp=np.vstack([shL,shR]);ao=ao_scene(Pp,vnormals(Pp,F),SC)
+loc=np.vstack([SH['loc'],SH['loc']]);dt=np.r_[SH['dt'],SH['dt']];pt=np.r_[SH['parts'],SH['parts']]
+base=V+sum(0*V for _ in[0]);cS=None
+export_part('shoes',F,V,sp.vstack([GL,GR]).tocsr(),si,sw,None,V,dict(da=np.stack([pt*30,u8(ao),u8(np.clip(dt/8+.5,0,1)),u8(np.clip((loc[:,0]+8)/32,0,1))],1).astype(np.uint8),sz=i8(np.clip(loc[:,1]/14,-1,1))),step=2.6,bind=True)
