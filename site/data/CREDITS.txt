@@ -1,0 +1,13 @@
+Human Lab
+Concept: Andres Villa Torres. Built with Claude Opus 5.6, December 2026.
+
+Body mesh, shapes and rig: MHR, Copyright Meta Platforms, Inc., Apache License 2.0
+https://github.com/facebookresearch/MHR  (licence text: MHR-LICENSE.txt)
+The files were MODIFIED: cropped, split, membranes removed, weights reduced to four per vertex, quantised.
+
+Motion: retargeted from the CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu
+The database was created with funding from NSF EIA-0196217. BVH conversion by B. Hahne.
+Free to use, also commercially; the motion data itself may not be resold.
+
+Rendering: three.js, MIT licence.
+The person is invented.

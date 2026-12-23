@@ -19,7 +19,18 @@ def mir(i):return near(v0[i]*[-1,1,1])
 M={}
 vol=lambda V:(np.einsum('ij,ij->i',V[f1[:,0]],np.cross(V[f1[:,1]],V[f1[:,2]])).sum()/6)
 M['weight']=(vol(v1)*1.0e-3,np.array([(vol(v1+.5*s)-vol(v1-.5*s))*1.0e-3 for s in sv]))
-M['chest']=girth(126,T);M['waist']=girth(106,T);M['hips']=girth(90,T);M['thigh']=girth(74,leg);M['neckw']=girth(148.6,T&(np.abs(v1[:,0])<9))
+M['chest']=girth(126,T);M['waist']=girth(106,T);M['hips']=girth(90,T);M['thigh']=girth(74,leg);
+def neck():   # girth square to the neck, just under the jaw
+    from scipy.spatial import ConvexHull
+    best=None
+    for h in np.arange(144,153,.5):
+        for tl in np.radians([10,20,30,40]):
+            c=np.array([0,h,(h-147)*.45-.5]);n=np.array([0,np.cos(tl),np.sin(tl)]);e2=np.cross(n,[1,0,0]);d=v1-c;m=np.nonzero((np.abs(d@n)<.9)&T&(np.linalg.norm(d,axis=1)<10.5))[0]
+            if len(m)<30:continue
+            P=lambda V:np.stack([V[m][:,0],(V[m]-c)@e2],1);H=m[ConvexHull(P(v1)).vertices];g=lambda V:np.linalg.norm(np.diff(np.r_[V[H],V[H[:1]]],axis=0),axis=1).sum()
+            if best is None or g(v1)<best[0]:best=(g(v1),h,tl,H,g)
+    print('neck slice at',best[1],'tilt',np.degrees(best[2]));return best[0],np.array([best[4](v1+.5*s)-best[4](v1-.5*s) for s in sv])
+M['neck']=neck()
 sh=near([20.5,143,-3.2]);M['shoulders']=dist(sh,mir(sh),0)
 def armg():
     a,e=rest['l_uparm'],rest['l_lowarm'];d=(e-a)/np.linalg.norm(e-a);t=(v1-a)@d;m=np.nonzero((np.abs(t-13)<1.3)&(A>.6)&(v1[:,0]>0))[0];c=v1[m].mean(0);f=lambda V:2*np.pi*np.linalg.norm((V[m]-V[m].mean(0))-((V[m]-V[m].mean(0))@d)[:,None]*d,axis=1).mean();return f(v1),np.array([f(v1+.5*s)-f(v1-.5*s) for s in sv])

@@ -1,6 +1,9 @@
 # Human Lab
 
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
+Built after a concept from Andres Villa Torres for Human Lab, towards parametric character creation for low-weight world
+building for the web. Built with Claude Opus 5.6, December 2026.
+
 Prototype for a game character. The body comes from Meta's open MHR model; everything else is code.
 
 **Status:** complete first version: person, movement, twelve actions, six moods, and a live editor with JSON recipes.
@@ -23,6 +26,9 @@ lab.setEmotion('happy');
 lab.update(dt);                // every frame, dt in seconds
 ```
 
+The recipe describes the person completely. It needs this code and `data/` to become a model again, and it does not
+store dragged poses, position, the running action or the camera.
+
 New actions are entries in the `ACTIONS` registry exported by `api.js`. Units are centimetres.
 
 ## Layout
@@ -44,7 +50,8 @@ PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `ba
 
 ## Checked
 
-Measured on a two-core machine **without a GPU**, so there is no real frame rate here yet.
+Speed: 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
+without a GPU.
 
 | Check | Result |
 | --- | --- |
