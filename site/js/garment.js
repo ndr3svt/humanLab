@@ -3,25 +3,31 @@
 export class Garment {
   constructor(d) {
     this.d = d; const n = this.n = d.meta.nv; this.r = n; this.nc = d.meta.nc; this.keys = d.meta.keys;
-    this.cid = new Float32Array(this.nc * 3); this.cage = new Float32Array(this.nc * 3); this.cur = new Float32Array(n * 3); this.nrm = new Float32Array(n * 3); this.outP = this.cur; this.outN = this.nrm;
+    this.cid = new Float32Array(this.nc * 3); this.cage = new Float32Array(this.nc * 3); this.cur = new Float32Array(n * 3); this.nrm = new Float32Array(n * 3); this.outP = this.cur; this.outN = this.nrm; if (d.rf) { this.r = d.vmap.length; this.outP = new Float32Array(this.r * 3); this.outN = new Float32Array(this.r * 3); }
     this.tri = d.face; this.wl = new Float32Array(n); for (let i = 0; i < n; i++) { const x = d.rp[i * 3] * d.meta.rps; { const q = Math.min(1, Math.max(0, x / 34 + .5)); this.wl[i] = q * q * (3 - 2 * q); } }
     this.uw = new Float32Array(d.uw.length); for (let i = 0; i < d.uw.length; i++) this.uw[i] = d.uw[i] / 255;
-    this.pos = new Float32Array(d.pos);
+    this.pos = new Float32Array(d.pos); this.src = d.pos;
   }
   identity(c) { const { cid, cids } = this.d, N = this.nc * 3, o = this.cid; o.fill(0); for (let k = 0; k < 45; k++) { const w = (c[k] || 0) * cids[k]; if (w) for (let i = 0, b = k * N; i < N; i++) o[i] += w * cid[b + i]; } }
   // move the fabric with a warp of the body that is not one of the model's shapes (the neck slider)
-  warp(fn) { const { pos, ui } = this.d, P = this.pos, uw = this.uw, c = this.cid, o = [0, 0, 0]; for (let v = 0; v < this.n; v++) { const a = v * 3; let x = pos[a], y = pos[a + 1], z = pos[a + 2]; for (let k = v * 6, e = k + 6; k < e; k++) { const w = uw[k], i = ui[k] * 3; x += w * c[i]; y += w * c[i + 1]; z += w * c[i + 2]; } fn(x, y, z, o); P[a] = pos[a] + o[0]; P[a + 1] = pos[a + 1] + o[1]; P[a + 2] = pos[a + 2] + o[2]; } }
+  warp(fn) { const { ui } = this.d, pos = this.src || this.d.pos, P = this.pos, uw = this.uw, c = this.cid, o = [0, 0, 0]; for (let v = 0; v < this.n; v++) { const a = v * 3; let x = pos[a], y = pos[a + 1], z = pos[a + 2]; for (let k = v * 6, e = k + 6; k < e; k++) { const w = uw[k], i = ui[k] * 3; x += w * c[i]; y += w * c[i + 1]; z += w * c[i + 2]; } fn(x, y, z, o); P[a] = pos[a] + o[0]; P[a + 1] = pos[a + 1] + o[1]; P[a + 2] = pos[a + 2] + o[2]; } }
   // A shirt hangs from the widest place above and is held out by the widest place below; it does not follow every hollow.
   // Works on the cage of the torso as a change against the simulated default body, so the default shirt stays as it is.
-  hang(def) {
-    const nc = this.nc, c = this.cid, d = this.d; if (!this.cp) { const P = this.cp = new Float32Array(nc * 3), W = new Float32Array(nc); for (let v = 0; v < this.n; v++) for (let k = v * 6; k < v * 6 + 6; k++) { const w = this.uw[k] ** 4, i = d.ui[k]; W[i] += w; for (let q = 0; q < 3; q++) P[i * 3 + q] += w * d.pos[v * 3 + q]; } for (let i = 0; i < nc; i++) for (let q = 0; q < 3; q++) P[i * 3 + q] /= W[i] || 1; this.torso = []; for (let i = 0; i < nc; i++) if (Math.abs(P[i * 3]) < 17.5 && P[i * 3 + 1] < 134) this.torso.push(i); }
+  hang(def, low = 0) {
+    const nc = this.nc, c = this.cid, d = this.d; if (!this.cp) { const P = this.cp = new Float32Array(nc * 3), W = new Float32Array(nc); for (let v = 0; v < this.n; v++) for (let k = v * 6; k < v * 6 + 6; k++) { const w = this.uw[k] ** 4, i = d.ui[k]; W[i] += w; for (let q = 0; q < 3; q++) P[i * 3 + q] += w * d.pos[v * 3 + q]; } for (let i = 0; i < nc; i++) for (let q = 0; q < 3; q++) P[i * 3 + q] /= W[i] || 1; this.torso = []; for (let i = 0; i < nc; i++) if (Math.abs(P[i * 3]) < 17.5 && P[i * 3 + 1] < 134 && P[i * 3 + 1] > low) this.torso.push(i); }
     const T = this.torso, n = T.length, P = this.cp, lift = (off, out) => { const y = new Float32Array(n), a = new Float32Array(n), r = new Float32Array(n), cz = -1; T.forEach((i, k) => { const x = P[i * 3] + off[i * 3], z = P[i * 3 + 2] + off[i * 3 + 2] - cz; y[k] = P[i * 3 + 1] + off[i * 3 + 1]; a[k] = Math.atan2(x, z); r[k] = Math.hypot(x, z); });
       for (let k = 0; k < n; k++) { let up = 0, dn = 0; for (let j = 0; j < n; j++) { let da = Math.abs(a[k] - a[j]); if (da > 3.1416) da = 6.2832 - da; if (da > .3) continue; const dy = y[j] - y[k], q = r[j] - 9 * da * da * 3 - r[k]; if (dy > 0) up = Math.max(up, q - .10 * dy); else dn = Math.max(dn, q + .34 * dy); } out[k] = Math.max(up, dn * .8) * Math.min(1, Math.max(0, (134 - y[k]) / 10)); } return { a, out }; };
     if (!this.h0) { const o = new Float32Array(nc * 3); for (let k = 0; k < 45; k++) { const w = (def[k] || 0) * d.cids[k]; if (w) for (let i = 0; i < nc * 3; i++) o[i] += w * d.cid[k * nc * 3 + i]; } this.h0 = lift(o, new Float32Array(n)).out; }
     const { a, out } = lift(c, new Float32Array(n)); for (let k = 0; k < n; k++) { const e = Math.min(9, Math.max(0, out[k] - this.h0[k])) * .8, i = T[k] * 3; c[i] += Math.sin(a[k]) * e; c[i + 2] += Math.cos(a[k]) * e; }
   }
-  // half the width of the shirt at the hips, where the hands hang
-  halfWidth() { let m = 0; for (const i of this.torso) { const y = this.cp[i * 3 + 1]; if (y > 84 && y < 104) m = Math.max(m, Math.abs(this.cp[i * 3] + this.cid[i * 3])); } return m; }
+  // pushes from below arrive vertex by vertex; near a hem they are evened out so that the edge stays a clean line
+  hemZone() {
+    if (this.zone) return this.zone; const d = this.d, t = this.tri, n = this.n, near = new Uint8Array(n), out = v => !d.inner[v]; for (let i = 0; i < n; i++) if (out(i)) { const m = Math.min(d.da[i * 4], d.da[i * 4 + 1], d.da[i * 4 + 2]); near[i] = m === 0 ? 2 : m < 90 ? 1 : 0; }
+    const nb = new Map(); for (let i = 0; i < t.length; i += 3) for (let c = 0; c < 3; c++) { const a = t[i + c], b = t[i + (c + 1) % 3]; for (const [p, q] of [[a, b], [b, a]]) if (near[p] && out(q) && (near[p] === 1 || near[q] === 2)) (nb.get(p) || nb.set(p, new Set()).get(p)).add(q); }
+    const v = Int32Array.from(nb.keys()), at = new Int32Array(v.length + 1), l = []; v.forEach((p, k) => { l.push(...nb.get(p)); at[k + 1] = l.length; }); return this.zone = { v, at, l: Int32Array.from(l), was: new Float32Array(n * 3), D: new Float32Array(n * 3), E: new Float32Array(v.length * 3) };
+  }
+  mark() { this.hemZone().was.set(this.cur); }
+  calm() { const { v, at, l, was, D, E } = this.zone, c = this.cur; for (let i = 0; i < D.length; i++) D[i] = c[i] - was[i]; for (let it = 0; it < 6; it++) { for (let k = 0; k < v.length; k++) { let x = 0, y = 0, z = 0; const a = at[k], b = at[k + 1], w = .7 / (b - a), o = v[k] * 3; for (let q = a; q < b; q++) { const j = l[q] * 3; x += D[j]; y += D[j + 1]; z += D[j + 2]; } E[k * 3] = D[o] * .3 + x * w; E[k * 3 + 1] = D[o + 1] * .3 + y * w; E[k * 3 + 2] = D[o + 2] * .3 + z * w; } for (let k = 0; k < v.length; k++) { const o = v[k] * 3; D[o] = E[k * 3]; D[o + 1] = E[k * 3 + 1]; D[o + 2] = E[k * 3 + 2]; } } for (let k = 0; k < v.length; k++) { const o = v[k] * 3; c[o] = was[o] + D[o]; c[o + 1] = was[o + 1] + D[o + 1]; c[o + 2] = was[o + 2] + D[o + 2]; } }
   // folds: { key: [left weight, right weight] }
   update(act, folds) {
     const d = this.d, c = this.cage, n = this.n, { ui } = d, pos = this.pos, uw = this.uw, o = this.cur; c.set(this.cid);
@@ -30,7 +36,7 @@ export class Garment {
     if (folds) this.keys.forEach((key, q) => { const f = folds[key]; if (!f || (f[0] < .004 && f[1] < .004)) return; const s = d.pss[q], P = d.ps, b = q * n * 3, L = f[0] * s, R = f[1] * s, wl = this.wl; for (let v = 0; v < n; v++) { const w = R + (L - R) * wl[v], i = v * 3; o[i] += w * P[b + i]; o[i + 1] += w * P[b + i + 1]; o[i + 2] += w * P[b + i + 2]; } });
   }
   normals() { return GarmentNormals(this); }
-  split() {}
+  split() { const m = this.d.rf && this.d.vmap; if (!m) return; const c = this.cur, n = this.nrm, p = this.outP, q = this.outN; for (let i = 0; i < this.r; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a]; p[b + 1] = c[a + 1]; p[b + 2] = c[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; } }
 }
 function GarmentNormals(g) {
   const c = g.cur, n = g.nrm, t = g.tri; n.fill(0);
@@ -39,7 +45,7 @@ function GarmentNormals(g) {
 }
 // keeps one garment outside another: the shirt's lower part is pushed off the jeans in the posed body, then taken back to rest space
 export class Layer {
-  constructor(top, under, sel, selU, gap = .45, fade = null, reach = 1.6) { this.reach = reach; this.max = 4.5; this.core = false; this.a = top; this.b = under; this.gap = gap; const RP = (g, i, c) => g.d.rp ? g.d.rp[i * 3 + c] * g.d.meta.rps : g.d.pos[i * 3 + c]; this.ia = []; this.ib = []; for (let i = 0; i < top.n; i++) if (sel(RP(top, i, 0), RP(top, i, 1), i)) this.ia.push(i); for (let i = 0; i < under.n; i++) if (selU(RP(under, i, 0), RP(under, i, 1), i)) this.ib.push(i); this.fd = Float32Array.from(this.ia, i => fade ? fade(RP(top, i, 0), RP(top, i, 1), i) : 1); this.A = new Float32Array(this.ia.length * 12); this.pb = new Float32Array(this.ib.length * 6); this.dx = new Float32Array(top.n * 3); this.map = new Int32Array(top.n).fill(-1); this.ia.forEach((v, k) => this.map[v] = k); const nb = Array.from({ length: this.ia.length }, () => new Set()), t = top.tri; for (let i = 0; i < t.length; i += 3) for (let c = 0; c < 3; c++) { const u = this.map[t[i + c]], w = this.map[t[i + (c + 1) % 3]]; if (u >= 0 && w >= 0) { nb[u].add(w); nb[w].add(u); } } this.nb = nb.map(s => Int32Array.from(s)); this.head = new Int32Array(8192); this.next = new Int32Array(this.ib.length); }
+  constructor(top, under, sel, selU, gap = .45, fade = null, reach = 1.6) { this.reach = reach; this.max = 4.5; this.core = false; this.ky = .3; this.a = top; this.b = under; this.gap = gap; const RP = (g, i, c) => g.d.rp ? g.d.rp[i * 3 + c] * g.d.meta.rps : g.d.pos[i * 3 + c]; this.ia = []; this.ib = []; for (let i = 0; i < top.n; i++) if (!top.d.inner?.[i] && sel(RP(top, i, 0), RP(top, i, 1), i)) this.ia.push(i); for (let i = 0; i < under.n; i++) if (selU(RP(under, i, 0), RP(under, i, 1), i)) this.ib.push(i); this.fd = Float32Array.from(this.ia, i => fade ? fade(RP(top, i, 0), RP(top, i, 1), i) : 1); this.A = new Float32Array(this.ia.length * 12); this.pb = new Float32Array(this.ib.length * 6); this.dx = new Float32Array(top.n * 3); this.map = new Int32Array(top.n).fill(-1); this.ia.forEach((v, k) => this.map[v] = k); const nb = Array.from({ length: this.ia.length }, () => new Set()), t = top.tri; for (let i = 0; i < t.length; i += 3) for (let c = 0; c < 3; c++) { const u = this.map[t[i + c]], w = this.map[t[i + (c + 1) % 3]]; if (u >= 0 && w >= 0) { nb[u].add(w); nb[w].add(u); } } this.nb = nb.map(s => Int32Array.from(s)); this.head = new Int32Array(8192); this.next = new Int32Array(this.ib.length); }
   // posed positions (and normals) of the listed vertices; M receives the blended matrices when given
   pose(g, list, bones, P, st, M) {
     const { si, sw } = g.d, c = g.cur, n = g.nrm;
@@ -61,7 +67,7 @@ export class Layer {
     D.fill(0); let any = 0; const lst = this.lst, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, core = this.core;
     for (let k = 0; k < NA; k++) { if (fd[k] < .01) continue; const o = k * 3, x = X[o], y = X[o + 1], z = X[o + 2], gx = Math.floor((x - x0) * C), gy = Math.floor((y - y0) * C), gz = Math.floor((z - z0) * C); if (gx < -1 || gy < -1 || gz < -1 || gx > nx || gy > ny || gz > nz) continue; let bd = 1e9, bi = -1;
       for (let u = Math.max(0, gx - 1), ue = Math.min(nx - 1, gx + 1); u <= ue; u++) for (let v = Math.max(0, gy - 1), ve = Math.min(ny - 1, gy + 1); v <= ve; v++) { const r = (u * ny + v) * nz; for (let w = Math.max(0, gz - 1), we = Math.min(nz - 1, gz + 1); w <= we; w++) for (let q = head[r + w]; q >= 0; q = next[q]) { const j = q * 6, dx = pb[j] - x, dy = pb[j + 1] - y, dz = pb[j + 2] - z, e = dx * dx + dy * dy + dz * dz; if (e < bd) { bd = e; bi = j; } } }
-      if (bi >= 0) { let g = gap - ((x - pb[bi]) * pb[bi + 3] + (y - pb[bi + 1]) * pb[bi + 4] + (z - pb[bi + 2]) * pb[bi + 5]); if (g > 0 && g < this.max && bd < (g + this.reach) * (g + this.reach)) { if (core) { const u = x - mx, w = z - mz; if (u * pb[bi + 3] + w * pb[bi + 5] < -.2 * Math.hypot(u, w)) continue; } g *= fd[k]; D[o] = pb[bi + 3] * g; D[o + 1] = pb[bi + 4] * g * .3; D[o + 2] = pb[bi + 5] * g; lst[any++] = k; } } }
+      if (bi >= 0) { let g = gap - ((x - pb[bi]) * pb[bi + 3] + (y - pb[bi + 1]) * pb[bi + 4] + (z - pb[bi + 2]) * pb[bi + 5]); if (g > 0 && g < this.max && bd < (g + this.reach) * (g + this.reach)) { if (core) { const u = x - mx, w = z - mz; if (u * pb[bi + 3] + w * pb[bi + 5] < -.2 * Math.hypot(u, w)) continue; } g *= fd[k]; D[o] = pb[bi + 3] * g; D[o + 1] = pb[bi + 4] * g * this.ky; D[o + 2] = pb[bi + 5] * g; lst[any++] = k; } } }
     if (!any) return 0;
     // spread the push outwards ring by ring so that it reads as cloth being lifted, never less than needed
     const nf = this.nf, ns = this.ns, st = this.stamp; let from = 0, to = any; const tk = ++this.tick; for (let i = 0; i < any; i++) st[lst[i]] = tk;

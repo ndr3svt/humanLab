@@ -50,6 +50,7 @@ from rings import rings
 q=np.load(O+'headfields.npz')['lip'];V=h['V'];mid=(np.abs(V[:,0])<.25)&(q>.5)&(V[:,2]>12.8);ids=np.nonzero(mid)[0];top,bot=u[ids[np.argmax(V[ids,1])]],u[ids[np.argmin(V[ids,1])]];M['lipFullness']=lin(top,1,bot);M['lipOut']=lin(front(0,155.0),2,sub)
 M['browHeight']=lin(brow,1,near([3.2,162.8,12.1]));M['browRidge']=lin(brow,2,near([3.2,162.8,12.1]));M['foreheadHeight']=lin(front(0,170.),2,glab)
 ea=near([8.85,161.5,1.2]);M['earSize']=lin(near([8.2,163.3,1.5]),1,near([7.3,156.6,2.6]));M['earOut']=dist(ea,mir(ea),0)
+_a,_b,_c=[6035,6158,6159],[6286,6403,6404],[5701,5702];M['form']=(v1[_a,2].mean()-.7*v1[_b,2].mean()-.3*v1[_c,2].mean(),sv[:,_a,2].mean(1)-.7*sv[:,_b,2].mean(1)-.3*sv[:,_c,2].mean(1))   # chest shape: decides whether a top is needed
 out={}
 for k,(m,g) in M.items():
     if k!='weight' and m<0:m=m

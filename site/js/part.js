@@ -8,8 +8,10 @@ export class Part {
     g.setAttribute('position', this.aP = new THREE.BufferAttribute(morph.outP, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', this.aN = new THREE.BufferAttribute(morph.outN, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('si', new THREE.BufferAttribute(si, 4)); g.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true));
     for (const [n, [a, k]] of Object.entries(attrs)) { const o = new a.constructor(r * k); for (let i = 0; i < r; i++) for (let c = 0; c < k; c++) o[i * k + c] = a[d.vmap[i] * k + c]; g.setAttribute(n, new THREE.BufferAttribute(o, k, !(a instanceof Float32Array))); }
-    const f = index || d.face; g.setIndex(new THREE.BufferAttribute(r > 65535 ? new Uint32Array(f) : new Uint16Array(f), 1));
+    const f = index || d.rf || d.face; g.setIndex(new THREE.BufferAttribute(r > 65535 ? new Uint32Array(f) : new Uint16Array(f), 1));
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
+  // show only the skin that clothes leave free
+  limit(keep) { const m = this.m; m.limit(keep); this.geo.setIndex(new THREE.BufferAttribute(new Uint16Array(m.face || m.d.rf || m.d.face), 1)); this.mesh.visible = !!m.shown; }
   upload() { this.m.split(); this.aP.needsUpdate = this.aN.needsUpdate = true; }
 }

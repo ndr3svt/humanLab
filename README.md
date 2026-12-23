@@ -6,7 +6,7 @@ building for the web. Built with Claude Opus 5.6, December 2026.
 
 Prototype for a game character. The body comes from Meta's open MHR model; everything else is code.
 
-**Status:** complete first version: person, movement, twelve actions, six moods, and a live editor with JSON recipes.
+**Status:** a full body for women and men, a wardrobe, movement, twelve actions, six moods, and a live editor with JSON recipes.
 Not built: push reactions and ragdoll.
 
 ## Run it
@@ -32,7 +32,8 @@ person you can design in the browser.
 | --- | --- |
 | Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
 | Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
-| Clothes | T-shirt, jeans and trainers, with simulated folds |
+| Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
+| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
 | Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
 | Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
 
@@ -56,6 +57,9 @@ lab.update(dt);                // every frame, dt in seconds
 The recipe describes the person completely. It needs this code and `data/` to become a model again, and it does not
 store dragged poses, position, the running action or the camera.
 
+Clothes are entries in `site/js/wardrobe.js`; each piece is loaded the first time someone wears it. Underwear always
+stays on, and only a male figure with a flat chest can go without a top; everyone else keeps the sports top.
+
 New actions are entries in the `ACTIONS` registry exported by `api.js`. Units are centimetres.
 
 ## Layout
@@ -72,8 +76,11 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 The scripts expect the MHR v1 assets unpacked in `/home/claude/dl/ex/{common,lod0,lod1}`, and import each other from
 `pipeline/`. Order: `build_a`, `build_head`, `build_bodytest`, `test_ref` + `test_js.mjs` (JavaScript must match Meta's
 PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `bake_eye`, `bake_tiles`, `poses`, `shoe`,
-`cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then for movement `clips`,
-`export_motion` and `test_motion.mjs` (foot drift and floor contact). Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
+`cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then the rest of the body
+`build_body`, `build_feet`, `ao_bare`, `bake_body` and the newer clothes `cut2`, `drape2`, `export2` (piece names as
+arguments), then for movement `clips`,
+`export_motion` and `test_motion.mjs` (foot drift and floor contact).
+`squeeze` compresses the `.bin` files last; the page unpacks them. Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
 
 ## Checked
 
@@ -86,6 +93,8 @@ without a GPU.
 | Drift of a planted foot: idle, walk, run, turn, stop, step | at most 0.80 cm |
 | Lowest point of the shoe soles, same movements plus five actions | at most 0.28 cm below the floor |
 | Recipe saved and loaded again, 6 random people | identical |
+| Male to female and back, 20 random people | identical |
+| Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
 
 ## Credits
 

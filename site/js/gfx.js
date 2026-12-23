@@ -22,7 +22,7 @@ export function skinNode(boneTex, offset = null) {
       const f = c => textureLoad(boneTex.tex, ivec2(int(r), int(si[c]))).mul(sw[c]);
       return f('x').add(f('y')).add(f('z')).add(f('w')).toVar();
     };
-    const a = row(0), b = row(1), c = row(2), p = (offset ? positionLocal.add(offset) : positionLocal).toVar(), n = normalLocal.toVar();
+    const a = row(0), b = row(1), c = row(2), n = normalLocal.toVar(), p = (offset ? positionLocal.add(offset.isLift ? n.mul(offset.node) : offset) : positionLocal).toVar();
     normalLocal.assign(normalize(vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n))));
     const P = vec4(p, 1); return vec3(dot(a, P), dot(b, P), dot(c, P));
   })();
@@ -41,8 +41,10 @@ export class SkinLighting extends THREE.PhysicalLightingModel {
   finish({ context }) {
     const { reflectedLight, outgoingLight } = context, d = this.o.extra ? reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse).add(this.o.extra) : reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse);
     const a = T.diffuseColor.rgb.max(.002).sqrt();
-    pSkin.assign(vec4(d.div(a).max(0).min(6), positionView.z.negate())); pAlb.assign(vec4(a, 1));
-    outgoingLight.assign(reflectedLight.directSpecular.add(reflectedLight.indirectSpecular.mul(this.o.cavity)).max(0).min(8));
+    const c = this.o.cloth, spec = reflectedLight.directSpecular.add(reflectedLight.indirectSpecular.mul(this.o.cavity));
+    if (!c) { pSkin.assign(vec4(d.div(a).max(0).min(6), positionView.z.negate())); pAlb.assign(vec4(a, 1)); outgoingLight.assign(spec.max(0).min(8)); return; }
+    // fitted clothes share the skin's mesh but must not glow like skin: they skip the blur
+    const k = c.step(.5).oneMinus(); pSkin.assign(vec4(d.div(a).max(0).min(6), positionView.z.negate()).mul(k.oneMinus())); pAlb.assign(vec4(mix(a, vec3(1), k), 1)); outgoingLight.assign(spec.add(d.mul(k)).max(0).min(8));
   }
 }
 export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
