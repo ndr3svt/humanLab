@@ -13,7 +13,7 @@ const DEG = v => float(v);
 // signed distances in cm (positive inside) for top, bottom and socks
 export const wearDist = Fn(([p, u]) => {
   const ax = abs(p.x), y = p.y, z = p.z, fr = smoothstep(-3, 3, z);
-  const n0 = u.top2.x.sub(3.6), n1 = u.top2.x.add(2.4), t = ax.sub(n0).div(6).clamp(0, 1), nk = mix(u.top.w, u.top.z, fr).add(ax.div(u.top2.x).pow(2).mul(1.1)).add(t.mul(t).mul(t.mul(-2).add(3)).mul(17)), sl = t.mul(t.oneMinus()).mul(6 * 17 / 6), dN = nk.sub(y).div(sl.mul(sl).add(1).sqrt());
+  const n0 = u.top2.x.sub(3.6), n1 = u.top2.x.add(2.4), t = ax.sub(n0).div(6).clamp(0, 1), n00 = mix(u.top.w, u.top.z, fr).add(ax.div(u.top2.x).pow(2).mul(1.1)), hi = float(156).sub(n00).max(0), nk = n00.add(t.mul(t).mul(t.mul(-2).add(3)).mul(hi)), sl = t.mul(t.oneMinus()).mul(hi), crew = float(148.2).sub(z.sub(.4).mul(.36)).add(ax.sub(2.5).div(4.5).clamp(0, 1).pow(1.5).mul(1.5)).sub(y).mul(.94), dN = mix(nk.sub(y).div(sl.mul(sl).add(1).sqrt()), crew, u.top2.z.greaterThan(.5).select(1, 0));
   const aw = smoothstep(139.5, 127.5, y), dA = u.top2.y.add(aw.mul(7.2)).sub(ax).mul(.86);
   const s1 = ax.sub(17.59).mul(.6702).add(y.sub(141.94).mul(-.7410)).add(z.add(3.22).mul(.0534)), s2 = ax.sub(34.79).mul(.7081).add(y.sub(122.92).mul(-.4285)).add(z.add(1.85).mul(.5613)).add(25.66), s = mix(s1, s2, smoothstep(23, 28, s1)), dS = mix(float(40), u.top2.z.sub(s), smoothstep(17, 20, ax));
   const dT = min(min(min(y.sub(u.top.y), dN), float(153).sub(y)), mix(dA, dS, u.top2.z.greaterThan(.5).select(1, 0)));

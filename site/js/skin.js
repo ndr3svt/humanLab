@@ -9,7 +9,7 @@ export async function loadTex(url, { srgb = false, repeat = false, aniso = 8 } =
 }
 export function skinUniforms() {
   return { tone: uniform(1.02), redness: uniform(1), freckles: uniform(.35), moles: uniform(1), stubble: uniform(.5), hairRoot: uniform(1), relief: uniform(1.5), oil: uniform(1), sun: uniform(.3), veins: uniform(.6), lipTint: uniform(.45),
-    flush: uniform(0), wrinkle: uniform(new THREE.Vector4()), hairCol: uniform(new THREE.Color(.05, .03, .02)), spec: uniform(1), scalpHair: uniform(1), browShade: uniform(1), wet: uniform(0) };
+    flush: uniform(0), wrinkle: uniform(new THREE.Vector4()), hairCol: uniform(new THREE.Color(.05, .03, .02)), spec: uniform(1), scalpHair: uniform(1), scalpDark: uniform(.18), browShade: uniform(1), wet: uniform(0) };
 }
 // melanin (m) and blood (b) concentrations -> linear albedo
 export const skinColour = Fn(([m, b]) => vec3(.985, .855, .765).mul(exp(m.negate().mul(vec3(.345, .495, .755)))).mul(exp(b.div(m.mul(.22).add(.80)).negate().mul(vec3(.055, .78, .62)))));
@@ -17,7 +17,7 @@ export const skinColour = Fn(([m, b]) => vec3(.985, .855, .765).mul(exp(m.negate
 function dress(m, stage, bones, tex, w) {
   const rp = attribute('rp', 'vec3'); m.positionNode = skinNode(bones, { isLift: true, node: wearLift(rp, w) });
   const p = rp.toVarying(), L = wearLook(p, w, texture(tex.noise, p.xy.mul(.55).add(p.z.mul(vec2(.31, .17)))).b), c0 = m.colorNode, r0 = m.roughnessNode, n0 = m.normalNode;
-  m.hl.cloth = L.cover; const clay = stage.clay;
+  m.hl.cloth = L.cover; const clay = stage.clay; m.aoNode = mix(m.aoNode, float(1), L.cover); m.hl.cavity = mix(m.hl.cavity, float(1), L.cover);
   m.colorNode = Fn(() => { const c = c0.toVar(); c.assign(vec4(mix(c.rgb.mul(L.shade), L.col, L.cover), 1)); return vec4(mix(c.rgb, vec3(.5), clay), 1); })();
   m.roughnessNode = mix(r0, float(.86), L.cover.mul(clay.oneMinus())); m.normalNode = mix(n0, normalView, L.cover.mul(.92)).normalize(); m.hl.spec = m.hl.spec.mul(L.cover.mul(.55).oneMinus()); return m;
 }
@@ -35,7 +35,7 @@ export function headMaterial(stage, bones, tex, u, w) {
     const c = skinColour(mel.mul(float(1).sub(lip.mul(.25))).add(lip.mul(.34)), bl).toVar();
     // hair just under and at the surface: scalp, brows, stubble
     const root = C.b.mul(mix(u.browShade.mul(.95), u.scalpHair, smoothstep(.85, .95, C.b))), hc = u.hairCol.mul(1.2).add(.012);
-    c.assign(mix(c, c.mul(vec3(.18, .18, .20)).add(hc.mul(.55)), root.mul(.9)));
+    c.assign(mix(c, c.mul(u.scalpDark).add(hc.mul(u.scalpDark.mul(2).add(.19))), root.mul(.9)));
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
     c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15));

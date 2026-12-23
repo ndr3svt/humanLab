@@ -26,6 +26,11 @@ export class Garment {
     const nb = new Map(); for (let i = 0; i < t.length; i += 3) for (let c = 0; c < 3; c++) { const a = t[i + c], b = t[i + (c + 1) % 3]; for (const [p, q] of [[a, b], [b, a]]) if (near[p] && out(q) && (near[p] === 1 || near[q] === 2)) (nb.get(p) || nb.set(p, new Set()).get(p)).add(q); }
     const v = Int32Array.from(nb.keys()), at = new Int32Array(v.length + 1), l = []; v.forEach((p, k) => { l.push(...nb.get(p)); at[k + 1] = l.length; }); return this.zone = { v, at, l: Int32Array.from(l), was: new Float32Array(n * 3), D: new Float32Array(n * 3), E: new Float32Array(v.length * 3) };
   }
+  // where the folded-in side of each hem lies: straight behind its outer side, never through it
+  tucked() {
+    if (this.tuck) return this.tuck; const { fold: F, da, pos } = this.d, c = this.cur, n = this.nrm, O = this.tuck = new Float32Array(F.length / 2 * 3); this.cur = pos; this.nrm = new Float32Array(this.n * 3); GarmentNormals(this); const N = this.nrm; this.cur = c; this.nrm = n;
+    for (let i = 0, k = 0; i < F.length; i += 2) { const b = F[i + 1], j = b / 3 * 4, t = .32 * Math.min(1, Math.min(da[j], da[j + 1], da[j + 2]) / 45); for (let q = 0; q < 3; q++) O[k++] = -N[b + q] * t; } return O;
+  }
   mark() { this.hemZone().was.set(this.cur); }
   calm() { const { v, at, l, was, D, E } = this.zone, c = this.cur; for (let i = 0; i < D.length; i++) D[i] = c[i] - was[i]; for (let it = 0; it < 6; it++) { for (let k = 0; k < v.length; k++) { let x = 0, y = 0, z = 0; const a = at[k], b = at[k + 1], w = .7 / (b - a), o = v[k] * 3; for (let q = a; q < b; q++) { const j = l[q] * 3; x += D[j]; y += D[j + 1]; z += D[j + 2]; } E[k * 3] = D[o] * .3 + x * w; E[k * 3 + 1] = D[o + 1] * .3 + y * w; E[k * 3 + 2] = D[o + 2] * .3 + z * w; } for (let k = 0; k < v.length; k++) { const o = v[k] * 3; D[o] = E[k * 3]; D[o + 1] = E[k * 3 + 1]; D[o + 2] = E[k * 3 + 2]; } } for (let k = 0; k < v.length; k++) { const o = v[k] * 3; c[o] = was[o] + D[o]; c[o + 1] = was[o + 1] + D[o + 1]; c[o + 2] = was[o + 2] + D[o + 2]; } }
   // folds: { key: [left weight, right weight] }
@@ -75,6 +80,16 @@ export class Layer {
       for (let i = 0; i < to; i++) { const k = lst[i], o = k * 3, e = ns[k + 1]; let x = 0, y = 0, z = 0; for (let q = ns[k]; q < e; q++) { const j = nf[q] * 3; x += D[j]; y += D[j + 1]; z += D[j + 2]; } const f = .955 / (e - ns[k] || 1); x *= f; y *= f; z *= f; if (x * x + y * y + z * z > D[o] * D[o] + D[o + 1] * D[o + 1] + D[o + 2] * D[o + 2]) { D[o] = x; D[o + 1] = y; D[o + 2] = z; } } }
     const c = a.cur; for (let q = 0; q < to; q++) { const k = lst[q], o = k * 3, i = ia[k] * 3, m = k * 9, x = D[o], y = D[o + 1], z = D[o + 2]; c[i] += A[m] * x + A[m + 3] * y + A[m + 6] * z; c[i + 1] += A[m + 1] * x + A[m + 4] * y + A[m + 7] * z; c[i + 2] += A[m + 2] * x + A[m + 5] * y + A[m + 8] * z; }
     return any;
+  }
+}
+// Irons a zone of the posed fabric: where a raised sleeve was sewn, a lowered arm crushes the cloth into creases finer than the mesh
+export class Ease extends Layer {
+  constructor(top, sel, fade, its = 10) { super(top, top, sel, () => false, 0, fade); this.its = its; }
+  run(bones) {
+    const { a, ia, A, fd } = this, N = ia.length, X = this.X ||= new Float32Array(N * 3), D = this.D ||= new Float32Array(N * 3); if (!this.nf) { this.nf = Int32Array.from(this.nb.flatMap(n => [...n])); this.ns = new Int32Array(N + 1); this.nb.forEach((n, k) => this.ns[k + 1] = this.ns[k] + n.length); } const { nf, ns } = this;
+    this.pose(a, ia, bones, X, 3, A); D.set(X);
+    for (let it = 0; it < this.its; it++) for (let k = 0; k < N; k++) { const w = fd[k] * .6, e = ns[k + 1], c = e - ns[k]; if (w < .01 || c < 3) continue; let x = 0, y = 0, z = 0; for (let q = ns[k]; q < e; q++) { const j = nf[q] * 3; x += D[j]; y += D[j + 1]; z += D[j + 2]; } const o = k * 3; D[o] += (x / c - D[o]) * w; D[o + 1] += (y / c - D[o + 1]) * w; D[o + 2] += (z / c - D[o + 2]) * w; }
+    const c = a.cur; for (let k = 0; k < N; k++) { if (fd[k] < .01) continue; const o = k * 3, i = ia[k] * 3, m = k * 9, x = D[o] - X[o], y = D[o + 1] - X[o + 1], z = D[o + 2] - X[o + 2]; c[i] += A[m] * x + A[m + 3] * y + A[m + 6] * z; c[i + 1] += A[m + 1] * x + A[m + 4] * y + A[m + 7] * z; c[i + 2] += A[m + 2] * x + A[m + 5] * y + A[m + 8] * z; }
   }
 }
 // how close the pose is to each simulated key pose, per side

@@ -32,6 +32,7 @@ person you can design in the browser.
 | --- | --- |
 | Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
 | Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
+| Hair | Ten choices from shaved to ponytail and bun. Bob, long hair and ponytail are simulated: they swing, and lie on the skin and clothes instead of passing through |
 | Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
 | Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
 | Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
@@ -59,6 +60,8 @@ store dragged poses, position, the running action or the camera.
 
 Clothes are entries in `site/js/wardrobe.js`; each piece is loaded the first time someone wears it. Underwear always
 stays on, and only a male figure with a flat chest can go without a top; everyone else keeps the sports top.
+The recipe keeps every choice, and `outfit()` in the same file works out what is really worn: a dress hides the trousers, and
+they come back when it comes off. Older recipes with `bottom: 'briefs'` or `'trunks'` still load.
 
 New actions are entries in the `ACTIONS` registry exported by `api.js`. Units are centimetres.
 
@@ -94,6 +97,7 @@ without a GPU.
 | Lowest point of the shoe soles, same movements plus five actions | at most 0.28 cm below the floor |
 | Recipe saved and loaded again, 6 random people | identical |
 | Male to female and back, 20 random people | identical |
+| Simulated hair points below the skin while walking, running, stopping and crouching, 6 outfits | at most 0.55 %, deepest 2.2 cm |
 | Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
 
 ## Credits
