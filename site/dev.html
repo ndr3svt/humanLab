@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><title>dev</title><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"/three/build/three.webgpu.js","three/webgpu":"/three/build/three.webgpu.js","three/tsl":"/three/build/three.tsl.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import {Stage,THREE,T} from './js/gfx.js';import {Human} from './js/human.js';
+const q=new URLSearchParams(location.search);
+const st=new Stage(document.getElementById('c'),{webgl:q.get('b')!=='gpu'});await st.init();if(st.backend==='WebGPU'){st.renderer.backend.device.addEventListener('uncapturederror',e=>console.error('GPUERR '+e.error.message));st.renderer.backend.device.lost.then(i=>console.error('LOST '+i.message))}st.resize(+q.get('w')||700,+q.get('h')||900,1);
+const h=new Human(st);window.hl={st,h,THREE,T};await h.loadAssets();
+hl.cam=(x,y,z,tx,ty,tz,fov=26)=>{st.camera.fov=fov;st.camera.position.set(x,y,z);st.camera.lookAt(tx,ty,tz);st.camera.updateProjectionMatrix();st.camera.updateMatrixWorld()};
+hl.orbit=(yaw,pitch,d,ty,fov=18,tx=0,tz=5)=>{const a=yaw*Math.PI/180,b=pitch*Math.PI/180;hl.cam(tx+Math.sin(a)*Math.cos(b)*d,ty+Math.sin(b)*d,tz+Math.cos(a)*Math.cos(b)*d,tx,ty,tz,fov)};
+hl.id=o=>{h.coef.fill(0);for(const k in o)h.coef[k]=o[k];h.setIdentity()};
+hl.shot=async()=>{h.refresh();st.render();await new Promise(r=>requestAnimationFrame(r));st.render();
+ if(st.backend==='WebGPU'){const c=st.canvas;await st.renderer.backend.device.queue.onSubmittedWorkDone();st.render();let o=document.getElementById('cp');if(!o){o=document.createElement('canvas');o.id='cp';o.style='position:fixed;left:0;top:0';document.body.append(o)}o.width=c.width;o.height=c.height;o.getContext('2d').drawImage(c,0,0);}};
+const {Face}=await import('./js/face.js');hl.emo=(n,yaw=0)=>{const f=new Face(3);f.auto=false;f.setEmotion(n);for(let i=0;i<60;i++)h.expr.set(f.update(.05,[yaw,0]));h.u.flush.value=f.flush;h.gaze.yaw=f.gaze[0]};
+hl.poses=await (await fetch('./poses.json')).json();hl.pose=(n,ry=0)=>{h.p.set(hl.poses[n]);h.p[4]+=ry;h.refresh();const t=h.rig.t,J=h.rig.J;const y=Math.min(...['l_ball','r_ball','l_foot','r_foot'].map(j=>t[J[j]*3+1]-(/ball/.test(j)?2.08:7.39)))-2.1;h.p[1]-=y/10;};
+const fl=new THREE.Mesh(new THREE.CircleGeometry(900,64).rotateX(-Math.PI/2),new THREE.MeshStandardNodeMaterial());fl.material.colorNode=st.floorC;fl.receiveShadow=true;fl.material.transparent=true;fl.material.opacityNode=T.smoothstep(520,170,T.positionWorld.xz.length());st.scene.add(fl);
+const HN=await import('./js/hands.js');hl.hand=(n,s='lr')=>{for(const q of s)HN.applyHand(h.p,h.rig.P,q,HN.HANDS[n])};hl.ready=true;
+</script>
