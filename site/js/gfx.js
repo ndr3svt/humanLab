@@ -41,8 +41,8 @@ export class SkinLighting extends THREE.PhysicalLightingModel {
   finish({ context }) {
     const { reflectedLight, outgoingLight } = context, d = this.o.extra ? reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse).add(this.o.extra) : reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse);
     const a = T.diffuseColor.rgb.max(.002).sqrt();
-    pSkin.assign(vec4(d.div(a).min(12), positionView.z.negate())); pAlb.assign(vec4(a, 1));
-    outgoingLight.assign(reflectedLight.directSpecular.add(reflectedLight.indirectSpecular.mul(this.o.cavity)));
+    pSkin.assign(vec4(d.div(a).max(0).min(6), positionView.z.negate())); pAlb.assign(vec4(a, 1));
+    outgoingLight.assign(reflectedLight.directSpecular.add(reflectedLight.indirectSpecular.mul(this.o.cavity)).max(0).min(8));
   }
 }
 export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {

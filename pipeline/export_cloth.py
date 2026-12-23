@@ -69,7 +69,17 @@ for nm in('tee','jeans'):
     E=np.unique(np.sort(np.r_[r['T'][:,[0,1]],r['T'][:,[1,2]],r['T'][:,[2,0]]],1),axis=0);G=sp.csr_matrix((np.linalg.norm(x[E[:,0]]-x[E[:,1]],axis=1),(E[:,0],E[:,1])),shape=(n0_,n0_))
     ds=[dijkstra(G,directed=False,indices=l,min_only=True) for l in L_];yc=[x[l].mean(0) for l in L_]
     out=r['outs']['S0'];ao=ao_scene(out,vnormals(out,r['T']),SC);ao=.5*ao+.5*(W@ao)
-    un={k:v+off[len(v):0:-1].sum()*0 for k,v in r['un'].items()}
+    # calm the simulated edges: smooth along each open border, and take the finest crumple out of the pose folds
+    WI=r['WI'];isb=r['isb'];un=dict(r['un']);b0_=un['S0'].copy()
+    for _ in range(10):b0_=np.where(isb[:,None],.4*b0_+.6*(WI@b0_),b0_)
+    ring=np.asarray(W@isb.astype(float))>0
+    for _ in range(4):b0_=np.where((ring&~isb)[:,None],.5*b0_+.5*(W@b0_),b0_)
+    for k_ in list(un):
+        if k_=='S0':continue
+        D0=un[k_]-un['S0']
+        for _ in range(5 if nm=='tee' else 3):D0=np.where(isb[:,None],.3*D0+.7*(WI@D0),.5*D0+.5*(W@D0))
+        un[k_]=b0_+D0*({'E':.65,'F':.45}.get(k_,1.) if nm=='tee' else 1.)
+    un['S0']=b0_
     ext=lambda X:X[src]+vnormals(X,r['T'])[src]*off[:,None]
     y=x[:,1]
     if nm=='tee':

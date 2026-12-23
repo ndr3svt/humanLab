@@ -38,7 +38,7 @@ function hairMaterial(stage, bones, u, o) {
   const tip = smoothstep(1.0, .86, t.add(h1.mul(.28)));
   const al = cov.mul(tip).mul(smoothstep(0, .02, t.add(.01)));
   m.colorNode = Fn(() => vec4(mix(vec3(.5), vec3(.5), stage.clay), al.mul(o.alpha ?? 1)))();
-  const base = mix(u.col, u.tip, t.mul(t).mul(.7).add(h1.mul(.35)).clamp()).mul(h2.mul(.7).add(.62)).mul(o.lite || 1), greyM = T.step(h2, u.grey);
+  const base = mix(u.col, u.tip, t.mul(t).mul(.7).add(h1.mul(.35)).clamp()).mul(h2.mul(.7).add(.62)).mul(o.lite || 1), greyM = T.step(h2, u.grey).mul(T.step(.002, u.grey));
   light.color = mix(mix(base, vec3(.55, .54, .52), greyM), vec3(.45), stage.clay); light.ao = tan.w.toVarying(); light.tangent = normalize(tv); light.rough = float(.16); light.shift = h1.sub(.5).mul(.14).add(.05);
   m.alphaToCoverage = true; m.alphaTest = .04; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   return m;

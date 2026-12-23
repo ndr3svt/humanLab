@@ -4,7 +4,7 @@ export class Garment {
   constructor(d) {
     this.d = d; const n = this.n = d.meta.nv; this.r = n; this.nc = d.meta.nc; this.keys = d.meta.keys;
     this.cid = new Float32Array(this.nc * 3); this.cage = new Float32Array(this.nc * 3); this.cur = new Float32Array(n * 3); this.nrm = new Float32Array(n * 3); this.outP = this.cur; this.outN = this.nrm;
-    this.tri = d.face; this.wl = new Float32Array(n); for (let i = 0; i < n; i++) { const x = d.rp[i * 3] * d.meta.rps; this.wl[i] = Math.min(1, Math.max(0, x / 7 + .5)); }
+    this.tri = d.face; this.wl = new Float32Array(n); for (let i = 0; i < n; i++) { const x = d.rp[i * 3] * d.meta.rps; { const q = Math.min(1, Math.max(0, x / 34 + .5)); this.wl[i] = q * q * (3 - 2 * q); } }
     this.uw = new Float32Array(d.uw.length); for (let i = 0; i < d.uw.length; i++) this.uw[i] = d.uw[i] / 255;
   }
   identity(c) { const { cid, cids } = this.d, N = this.nc * 3, o = this.cid; o.fill(0); for (let k = 0; k < 45; k++) { const w = (c[k] || 0) * cids[k]; if (w) for (let i = 0, b = k * N; i < N; i++) o[i] += w * cid[b + i]; } }
@@ -23,6 +23,40 @@ function GarmentNormals(g) {
   for (let i = 0, L = t.length; i < L; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, e = t[i + 2] * 3, ux = c[b] - c[a], uy = c[b + 1] - c[a + 1], uz = c[b + 2] - c[a + 2], vx = c[e] - c[a], vy = c[e + 1] - c[a + 1], vz = c[e + 2] - c[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; n[a] += x; n[a + 1] += y; n[a + 2] += z; n[b] += x; n[b + 1] += y; n[b + 2] += z; n[e] += x; n[e + 1] += y; n[e + 2] += z; }
   for (let i = 0; i < n.length; i += 3) { const l = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1); n[i] *= l; n[i + 1] *= l; n[i + 2] *= l; } return n;
 }
+// keeps one garment outside another: the shirt's lower part is pushed off the jeans in the posed body, then taken back to rest space
+export class Layer {
+  constructor(top, under, sel, selU, gap = .45, fade = null) { this.a = top; this.b = under; this.gap = gap; const RP = (g, i, c) => g.d.rp ? g.d.rp[i * 3 + c] * g.d.meta.rps : g.d.pos[i * 3 + c]; this.ia = []; this.ib = []; for (let i = 0; i < top.n; i++) if (sel(RP(top, i, 0), RP(top, i, 1), i)) this.ia.push(i); for (let i = 0; i < under.n; i++) if (selU(RP(under, i, 0), RP(under, i, 1), i)) this.ib.push(i); this.fd = Float32Array.from(this.ia, i => fade ? fade(RP(top, i, 0), RP(top, i, 1), i) : 1); this.A = new Float32Array(this.ia.length * 12); this.pb = new Float32Array(this.ib.length * 6); this.dx = new Float32Array(top.n * 3); this.map = new Int32Array(top.n).fill(-1); this.ia.forEach((v, k) => this.map[v] = k); const nb = Array.from({ length: this.ia.length }, () => new Set()), t = top.tri; for (let i = 0; i < t.length; i += 3) for (let c = 0; c < 3; c++) { const u = this.map[t[i + c]], w = this.map[t[i + (c + 1) % 3]]; if (u >= 0 && w >= 0) { nb[u].add(w); nb[w].add(u); } } this.nb = nb.map(s => Int32Array.from(s)); this.head = new Int32Array(8192); this.next = new Int32Array(this.ib.length); }
+  // posed positions (and normals) of the listed vertices; M receives the blended matrices when given
+  pose(g, list, bones, P, st, M) {
+    const { si, sw } = g.d, c = g.cur, n = g.nrm;
+    for (let k = 0, L = list.length; k < L; k++) {
+      const i = list[k], a = i * 4, v = i * 3, o = k * st; let m0 = 0, m1 = 0, m2 = 0, m3 = 0, m4 = 0, m5 = 0, m6 = 0, m7 = 0, m8 = 0, m9 = 0, m10 = 0, m11 = 0;
+      for (let q = 0; q < 4; q++) { const w = sw[a + q] * 1.5259e-5; if (w === 0) continue; const j = si[a + q] * 12; m0 += w * bones[j]; m1 += w * bones[j + 1]; m2 += w * bones[j + 2]; m3 += w * bones[j + 3]; m4 += w * bones[j + 4]; m5 += w * bones[j + 5]; m6 += w * bones[j + 6]; m7 += w * bones[j + 7]; m8 += w * bones[j + 8]; m9 += w * bones[j + 9]; m10 += w * bones[j + 10]; m11 += w * bones[j + 11]; }
+      const x = c[v], y = c[v + 1], z = c[v + 2]; P[o] = m0 * x + m1 * y + m2 * z + m3; P[o + 1] = m4 * x + m5 * y + m6 * z + m7; P[o + 2] = m8 * x + m9 * y + m10 * z + m11;
+      if (st === 6) { const u = n[v], w = n[v + 1], t = n[v + 2]; P[o + 3] = m0 * u + m1 * w + m2 * t; P[o + 4] = m4 * u + m5 * w + m6 * t; P[o + 5] = m8 * u + m9 * w + m10 * t; }
+      if (M) { const q = k * 9; M[q] = m0; M[q + 1] = m1; M[q + 2] = m2; M[q + 3] = m4; M[q + 4] = m5; M[q + 5] = m6; M[q + 6] = m8; M[q + 7] = m9; M[q + 8] = m10; }
+    }
+  }
+  run(bones) {
+    const { a, b, ia, ib, A, pb, gap, fd } = this, C = 1 / 3.4, NA = ia.length, NB = ib.length, X = this.X ||= new Float32Array(NA * 3), D = this.D ||= new Float32Array(NA * 3);
+    if (!this.nf) { this.nf = Int32Array.from(this.nb.flatMap(n => [...n])); this.ns = new Int32Array(NA + 1); this.nb.forEach((n, k) => this.ns[k + 1] = this.ns[k] + n.length); this.lst = new Int32Array(NA); this.stamp = new Int32Array(NA); this.tick = 0; }
+    this.pose(b, ib, bones, pb, 6); this.pose(a, ia, bones, X, 3, A);
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let o = 0; o < NB * 6; o += 6) { const x = pb[o], y = pb[o + 1], z = pb[o + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const nx = Math.floor((x1 - x0) * C) + 1, ny = Math.floor((y1 - y0) * C) + 1, nz = Math.floor((z1 - z0) * C) + 1, NC = nx * ny * nz; if (NC > 200000) return 0; if (!this.head || this.head.length < NC) this.head = new Int32Array(NC * 2); const head = this.head, next = this.next; head.fill(-1, 0, NC);
+    for (let k = 0, o = 0; k < NB; k++, o += 6) { const c = (Math.floor((pb[o] - x0) * C) * ny + Math.floor((pb[o + 1] - y0) * C)) * nz + Math.floor((pb[o + 2] - z0) * C); next[k] = head[c]; head[c] = k; }
+    D.fill(0); let any = 0; const lst = this.lst;
+    for (let k = 0; k < NA; k++) { if (fd[k] < .01) continue; const o = k * 3, x = X[o], y = X[o + 1], z = X[o + 2], gx = Math.floor((x - x0) * C), gy = Math.floor((y - y0) * C), gz = Math.floor((z - z0) * C); if (gx < -1 || gy < -1 || gz < -1 || gx > nx || gy > ny || gz > nz) continue; let bd = 1e9, bi = -1;
+      for (let u = Math.max(0, gx - 1), ue = Math.min(nx - 1, gx + 1); u <= ue; u++) for (let v = Math.max(0, gy - 1), ve = Math.min(ny - 1, gy + 1); v <= ve; v++) { const r = (u * ny + v) * nz; for (let w = Math.max(0, gz - 1), we = Math.min(nz - 1, gz + 1); w <= we; w++) for (let q = head[r + w]; q >= 0; q = next[q]) { const j = q * 6, dx = pb[j] - x, dy = pb[j + 1] - y, dz = pb[j + 2] - z, e = dx * dx + dy * dy + dz * dz; if (e < bd) { bd = e; bi = j; } } }
+      if (bi >= 0) { let g = gap - ((x - pb[bi]) * pb[bi + 3] + (y - pb[bi + 1]) * pb[bi + 4] + (z - pb[bi + 2]) * pb[bi + 5]); if (g > 0 && g < 4.5 && bd < (g + 1.6) * (g + 1.6)) { g *= fd[k]; D[o] = pb[bi + 3] * g; D[o + 1] = pb[bi + 4] * g * .3; D[o + 2] = pb[bi + 5] * g; lst[any++] = k; } } }
+    if (!any) return 0;
+    // spread the push outwards ring by ring so that it reads as cloth being lifted, never less than needed
+    const nf = this.nf, ns = this.ns, st = this.stamp; let from = 0, to = any; const tk = ++this.tick; for (let i = 0; i < any; i++) st[lst[i]] = tk;
+    for (let it = 0; it < 7; it++) { const end = to; for (let i = 0; i < end; i++) { const k = lst[i]; for (let q = ns[k]; q < ns[k + 1]; q++) if (st[nf[q]] !== tk) { st[nf[q]] = tk; lst[to++] = nf[q]; } }
+      for (let i = 0; i < to; i++) { const k = lst[i], o = k * 3, e = ns[k + 1]; let x = 0, y = 0, z = 0; for (let q = ns[k]; q < e; q++) { const j = nf[q] * 3; x += D[j]; y += D[j + 1]; z += D[j + 2]; } const f = .955 / (e - ns[k] || 1); x *= f; y *= f; z *= f; if (x * x + y * y + z * z > D[o] * D[o] + D[o + 1] * D[o + 1] + D[o + 2] * D[o + 2]) { D[o] = x; D[o + 1] = y; D[o + 2] = z; } } }
+    const c = a.cur; for (let q = 0; q < to; q++) { const k = lst[q], o = k * 3, i = ia[k] * 3, m = k * 9, x = D[o], y = D[o + 1], z = D[o + 2]; c[i] += A[m] * x + A[m + 3] * y + A[m + 6] * z; c[i + 1] += A[m + 1] * x + A[m + 4] * y + A[m + 7] * z; c[i + 2] += A[m + 2] * x + A[m + 5] * y + A[m + 8] * z; }
+    return any;
+  }
+}
 // how close the pose is to each simulated key pose, per side
 export function foldWeights(rig) {
   const { t, q, J } = rig, rot = (j, v) => { const x = q[j * 4], y = q[j * 4 + 1], z = q[j * 4 + 2], w = q[j * 4 + 3], ux = y * v[2] - z * v[1], uy = z * v[0] - x * v[2], uz = x * v[1] - y * v[0]; return [v[0] + 2 * (w * ux + y * uz - z * uy), v[1] + 2 * (w * uy + z * ux - x * uz), v[2] + 2 * (w * uz + x * uy - y * ux)]; };
@@ -36,7 +70,7 @@ export function foldWeights(rig) {
     const u = nm(sub(P(J[s + '_lowarm']), P(J[s + '_uparm']))), v = chest.map(a => dot(a, u)), out = v[0] * sg, fwd = v[2], lift = Math.acos(Math.max(-1, Math.min(1, -v[1]))), w = S((lift - .2) / 1.35), az = Math.max(0, Math.min(1, (Math.atan2(Math.max(0, fwd), Math.max(.001, out))) / 1.45)); A.push(w * (1 - S(az))); B.push(w * S(az));
     const th = nm(sub(P(J[s + '_lowleg']), P(J[s + '_upleg']))), h = H.map(a => dot(a, th)), sh = nm(sub(P(J[s + '_foot']), P(J[s + '_lowleg']))), hip = Math.atan2(h[2], -h[1]), knee = Math.acos(Math.max(-1, Math.min(1, dot(th, sh))));
     // radial blending in hip/knee space
-    const g = (a, b, wd) => Math.exp(-(((hip - a) / wd) ** 2 + ((knee - b) / wd) ** 2)), k0 = g(.03, .05, .45), kd = g(1.5, 1.5, .8), ke = g(.62, .3, .45), kf = g(-.32, .75, .45), sum = k0 + kd + ke + kf + .02; D.push(kd / sum); E.push(ke / sum); F.push(kf / sum);
+    const g = (a, b, wd) => Math.exp(-(((hip - a) / wd) ** 2 + ((knee - b) / wd) ** 2)), k0 = g(.03, .05, .45), kd = g(1.5, 1.5, .62) * S((hip - .65) / .6), ke = g(.62, .3, .45), kf = g(-.32, .75, .45), sum = k0 + kd + ke + kf + .02; D.push(kd / sum); E.push(ke / sum); F.push(kf / sum);
   }
   const bend = Math.asin(Math.max(-1, Math.min(1, dot(chest[1], H[2])))), tw = Math.atan2(dot(chest[0], H[2]), dot(chest[0], H[0])); const gb = S(bend / 1.15), ht = Math.max(-1, Math.min(1, -tw / .8));
   f.A = A; f.B = B; f.D = D; f.E = E; f.F = F; f.G = [gb, gb]; f.H = [Math.max(0, ht), Math.max(0, ht)]; f._bend = bend; f._twist = tw; return f;

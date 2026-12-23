@@ -7,7 +7,7 @@ aw=np.zeros(len(V1));ids=[J[n] for n in JN if any(k in n for k in('uparm','lowar
 tpar=np.full(len(V1),-9.)
 for s,sg in(('l',1),('r',-1)):
     a,e=rest[s+'_uparm'],rest[s+'_lowarm'];d=e-a;t=(V1-a)@d/(d@d);w=(aw>.5)&(V1[:,0]*sg>0);tpar[w]=t[w]
-kf=(tpar[F1]>.22).all(1);F=F1[kf];UF=uf1[kf];u,m=compact(F,len(V1));F=m[F];rF,vmap,uvr=uvsplit(F,UF,uv1);V=V1[u];n=len(V);print('arm uv',uvr.min(0),uvr.max(0))
+kf=(tpar[F1]>.41).all(1);F=F1[kf];UF=uf1[kf];u,m=compact(F,len(V1));F=m[F];rF,vmap,uvr=uvsplit(F,UF,uv1);V=V1[u];n=len(V);print('arm uv',uvr.min(0),uvr.max(0))
 bt,bb,_=closest(v0,f0,V,k=8);ao=(AO0[f0[bt]]*bb).sum(1)
 sr=sub_corr(sparse_corr(),m)
 N=vnormals(V,F)

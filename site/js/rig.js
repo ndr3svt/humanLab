@@ -19,30 +19,28 @@ export class Rig {
     for (let k = 0; k < ptj.length; k++) jp[ptj[k]] += ptw[k] * p[ptp[k]];
     return jp;
   }
-  // forward kinematics; pass offs to override joint offsets (none by default)
-  fk(p) {
-    this.param.set(p);
-    const jp = this.jointParams(p), { offs, prer, par } = this.d, { t, q, s } = this;
-    for (let j = 0; j < NJ; j++) {
-      const a = j * 7, hx = jp[a + 3] * .5, hy = jp[a + 4] * .5, hz = jp[a + 5] * .5;
-      const cx = Math.cos(hx), sx = Math.sin(hx), cy = Math.cos(hy), sy = Math.sin(hy), cz = Math.cos(hz), sz = Math.sin(hz);
-      const ex = sx * cy * cz - cx * sy * sz, ey = cx * sy * cz + sx * cy * sz, ez = cx * cy * sz - sx * sy * cz, ew = cx * cy * cz + sx * sy * sz;
-      const px = prer[j * 4], py = prer[j * 4 + 1], pz = prer[j * 4 + 2], pw = prer[j * 4 + 3];
-      let lx = pw * ex + px * ew + py * ez - pz * ey, ly = pw * ey - px * ez + py * ew + pz * ex, lz = pw * ez + px * ey - py * ex + pz * ew, lw = pw * ew - px * ex - py * ey - pz * ez;
-      const tx = jp[a] + offs[j * 3], ty = jp[a + 1] + offs[j * 3 + 1], tz = jp[a + 2] + offs[j * 3 + 2], sc = 2 ** jp[a + 6];
-      const n = 1 / Math.hypot(lx, ly, lz, lw); lx *= n; ly *= n; lz *= n; lw *= n;
-      const m = par[j];
-      if (m < 0) { t[j * 3] = tx; t[j * 3 + 1] = ty; t[j * 3 + 2] = tz; q[j * 4] = lx; q[j * 4 + 1] = ly; q[j * 4 + 2] = lz; q[j * 4 + 3] = lw; s[j] = sc; continue; }
-      const ax = q[m * 4], ay = q[m * 4 + 1], az = q[m * 4 + 2], aw = q[m * 4 + 3], ms = s[m];
-      const ux = ay * tz - az * ty, uy = az * tx - ax * tz, uz = ax * ty - ay * tx;
-      t[j * 3] = t[m * 3] + ms * (tx + 2 * (aw * ux + ay * uz - az * uy));
-      t[j * 3 + 1] = t[m * 3 + 1] + ms * (ty + 2 * (aw * uy + az * ux - ax * uz));
-      t[j * 3 + 2] = t[m * 3 + 2] + ms * (tz + 2 * (aw * uz + ax * uy - ay * ux));
-      q[j * 4] = aw * lx + ax * lw + ay * lz - az * ly; q[j * 4 + 1] = aw * ly - ax * lz + ay * lw + az * lx;
-      q[j * 4 + 2] = aw * lz + ax * ly - ay * lx + az * lw; q[j * 4 + 3] = aw * lw - ax * lx - ay * ly - az * lz;
-      s[j] = ms * sc;
-    }
-    return this;
+  // forward kinematics for the whole body
+  fk(p) { this.param.set(p); this.jointParams(p); for (let j = 0; j < NJ; j++) this.joint(j); return this; }
+  // global state of one joint from its joint parameters and its parent's state
+  joint(j) {
+    const jp = this.jp, { offs, prer, par } = this.d, { t, q, s } = this;
+    const a = j * 7, hx = jp[a + 3] * .5, hy = jp[a + 4] * .5, hz = jp[a + 5] * .5;
+    const cx = Math.cos(hx), sx = Math.sin(hx), cy = Math.cos(hy), sy = Math.sin(hy), cz = Math.cos(hz), sz = Math.sin(hz);
+    const ex = sx * cy * cz - cx * sy * sz, ey = cx * sy * cz + sx * cy * sz, ez = cx * cy * sz - sx * sy * cz, ew = cx * cy * cz + sx * sy * sz;
+    const px = prer[j * 4], py = prer[j * 4 + 1], pz = prer[j * 4 + 2], pw = prer[j * 4 + 3];
+    let lx = pw * ex + px * ew + py * ez - pz * ey, ly = pw * ey - px * ez + py * ew + pz * ex, lz = pw * ez + px * ey - py * ex + pz * ew, lw = pw * ew - px * ex - py * ey - pz * ez;
+    const tx = jp[a] + offs[j * 3], ty = jp[a + 1] + offs[j * 3 + 1], tz = jp[a + 2] + offs[j * 3 + 2], sc = 2 ** jp[a + 6];
+    const n = 1 / Math.hypot(lx, ly, lz, lw); lx *= n; ly *= n; lz *= n; lw *= n;
+    const m = par[j];
+    if (m < 0) { t[j * 3] = tx; t[j * 3 + 1] = ty; t[j * 3 + 2] = tz; q[j * 4] = lx; q[j * 4 + 1] = ly; q[j * 4 + 2] = lz; q[j * 4 + 3] = lw; s[j] = sc; return; }
+    const ax = q[m * 4], ay = q[m * 4 + 1], az = q[m * 4 + 2], aw = q[m * 4 + 3], ms = s[m];
+    const ux = ay * tz - az * ty, uy = az * tx - ax * tz, uz = ax * ty - ay * tx;
+    t[j * 3] = t[m * 3] + ms * (tx + 2 * (aw * ux + ay * uz - az * uy));
+    t[j * 3 + 1] = t[m * 3 + 1] + ms * (ty + 2 * (aw * uy + az * ux - ax * uz));
+    t[j * 3 + 2] = t[m * 3 + 2] + ms * (tz + 2 * (aw * uz + ax * uy - ay * ux));
+    q[j * 4] = aw * lx + ax * lw + ay * lz - az * ly; q[j * 4 + 1] = aw * ly - ax * lz + ay * lw + az * lx;
+    q[j * 4 + 2] = aw * lz + ax * ly - ay * lx + az * lw; q[j * 4 + 3] = aw * lw - ax * lx - ay * ly - az * lz;
+    s[j] = ms * sc;
   }
   updateBones() {
     const { t, q, s, bones } = this, ib = this.d.ib;

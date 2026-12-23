@@ -63,23 +63,19 @@ def tube(C_,Nn,rw,rh,seg=8):
     for i in range(m-1):
         for j in range(seg):a=i*seg+j;b=i*seg+(j+1)%seg;F+=[(a,b,a+seg),(b,b+seg,a+seg)]
     return np.array(V),np.array(F)
-LV,LF=[],[];o=0;rows=np.linspace(5.6,12.3,6);w_=np.interp(rows,[2,5,12.4],[2.5,1.75,1.15])+.42;c_=np.interp(rows,sc,ridge)
+LV,LF=[],[];o=0;rows=np.linspace(7.0,12.4,5);w_=np.interp(rows,[2,5,12.4],[2.5,1.75,1.15])+.42;c_=np.interp(rows,sc,ridge)
 def addt(C_,Nn,rw=.23,rh=.085):
     global o
     v,f_=tube(C_,Nn,rw,rh);
     if ((v-np.repeat(C_,8,0))*vnormals(v,f_)).sum()<0:f_=f_[:,::-1]
     LV.append(v);LF.append(f_+o);o+=len(v)
 q=np.linspace(-1,1,17)
-for i in range(6):
+for i in range(5):
     r,nn=proj(rows[i]+0*q+.10*(1-q*q),c_[i]+q*w_[i],.10+.10*(1-q**4));addt(r,np.tile([0,.9,.45],(17,1)))
-    if i<5:
+    if i<4:
         for sg in(-1,1):
             a=(q+1)/2;r,nn=proj(rows[i]*(1-a)+rows[i+1]*a,(c_[i]-sg*w_[i]*.9)*(1-a)+(c_[i+1]+sg*w_[i+1]*.9)*a,.24+.10*np.sin(a*np.pi)+(.05 if sg>0 else 0));addt(r,np.tile([0,.9,.45],(17,1)))
-kc=proj(np.array([5.0]),np.array([np.interp(5.,sc,ridge)]),np.array([.45]))[0][0]
-for sg in(-1,1):
-    a=np.linspace(0,1,22);loop_=np.stack([np.sin(a*np.pi)*-.2+1.0*a*(1-a)*2.2,.20-1.9*a*(1-a)*1.6+.25*np.sin(a*np.pi*2),sg*(np.sin(a*np.pi)*2.3)],1);addt(kc+loop_[:,:1]*dirz+loop_[:,2:]*dirx+np.c_[0*a,loop_[:,1],0*a],np.tile([.0,.8,.6],(22,1)),.2,.08)
-    e=np.stack([1.6*a,.12-2.1*a**1.6,sg*(2.0*a+.25*np.sin(a*5))],1);addt(kc+e[:,:1]*dirz+e[:,2:]*dirx+np.c_[0*a,e[:,1],0*a],np.tile([.3*sg,.8,.5],(22,1)),.17,.08)
-kv=trimesh.creation.icosphere(2,1.);LV.append(kv.vertices*[.5,.34,.42]+kc+[0,.12,0]);LF.append(kv.faces+o)
+# the knot itself is hidden under the hem of the jeans
 LV=np.vstack(LV);LF=np.vstack(LF)
 # --- padded collar: roll the top edge inwards
 E_=bedges(T);nxm={a:b for a,b in E_};st=E_[0,0];lp=[st]
@@ -92,7 +88,7 @@ for (dn,up) in((.10,.22),(-.25,.34),(-.62,.18),(-.80,-.5),(-.78,-1.6),(-.7,-3.4)
 UV_=np.vstack([X]+CV);UF=np.vstack([T,np.array(CF)])
 pu=np.where(stay<.5,3,2)*np.ones(n);part=np.r_[pu,np.full(o2-n,5)]
 # sock: the lower leg just off the skin
-f=f0[((x>0)&(y>5)&(y<24))[f0].all(1)];Ts,Ms=clip(f,[y-19.,6.-y],len(b0));XS=Ms@(b0+n0*.16)
+f=f0[((x>0)&(y>5)&(y<24))[f0].all(1)];Ts,Ms=clip(f,[y-14.,6.-y],len(b0));XS=Ms@(b0+n0*.08)
 allV=np.vstack([UV_,SV,LV,XS]);allF=np.vstack([UF,Fs+len(UV_),LF+len(UV_)+len(SV),Ts+len(UV_)+len(SV)+len(LV)]);parts=np.r_[part,Ps,np.full(len(LV),6),np.full(len(XS),7)]
 # weights: nearest skin, smoothed; the sole only bends at the ball
 WBd=sp.csr_matrix((SW0.ravel().astype(float),(np.repeat(np.arange(len(b0)),8),SI0.ravel())),shape=(len(b0),127))
