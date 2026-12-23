@@ -3,9 +3,9 @@
 // least-squares solver finds joint angles inside the limits of the rig. Writes site/js/game/poses.js.
 //   node pipeline/solve_poses.mjs [report]
 // Wishes are in centimetres: x to the person's left, y up from the floor, z forward, the person stands at 0, 0 facing z.
-import fs from 'fs'; import { unpack } from '../site/js/data.js'; import { Rig } from '../site/js/rig.js'; import { palmN } from '../site/js/motion.js';
-const here = new URL('../site/', import.meta.url).pathname, rd = f => { const b = fs.readFileSync(here + 'data/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const mo = unpack(rd('motion.bin')), rig = new Rig(unpack(rd('rig.bin'))), { J, P, t, q } = rig, SOLE = 2.12, lim = rig.lim;
+import fs from 'fs'; import { unpack, inflate } from '../site/js/data.js'; import { Rig } from '../site/js/rig.js'; import { palmN } from '../site/js/motion.js';
+const here = new URL('../site/', import.meta.url).pathname, rd = f => { const b = fs.readFileSync(here + 'data/' + f); return inflate(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+const mo = unpack(await rd('motion.bin')), rig = new Rig(unpack(await rd('rig.bin'))), { J, P, t, q } = rig, SOLE = 2.12, lim = rig.lim;
 const FREE = rig.params.slice(0, 68).filter((n, i) => i < 6 || lim[i * 2] !== lim[i * 2 + 1]), ID = FREE.map(n => P[n]);
 const clip = (name, f) => { const c = mo.meta.clips[name], n = mo.meta.params.length, p = new Float32Array(204); mo.meta.params.forEach((i, k) => p[i] = mo.q[(c.start + f) * n + k] * mo.s[k]); return p; };
 const stance = clip('stance', 0); rig.fk(new Float32Array(204)); const q0 = q.slice();

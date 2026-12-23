@@ -2,7 +2,8 @@
 // weight planted, and hands the body back to the walking engine without a jump.
 // It plugs into a Motion from outside (two methods of the instance are wrapped), so motion.js stays untouched.
 import { POSES, NAMES } from './poses.js';
-import { SOLE, HIP, palmN } from '../motion.js';
+import { HIP, palmN } from '../motion.js';
+const SOLE = 2.12;      // the poses were solved in trainers; a barefoot body stands this much lower, but its hands and its seat stay where they are
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), S = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 const nrm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, sub = (a, b) => a.map((v, i) => v - b[i]), add = (a, b, k) => a.map((v, i) => v + b[i] * k);
 const K = NAMES.length, at = Object.fromEntries(NAMES.map((n, i) => [n, i])), ODD = /^root_(tx|ry|rz)$|^(spine|neck|head)_(twist|lean)/;
@@ -31,10 +32,10 @@ export class Poser {
   }
   // a pose fitted to this body: angles as solved, contact points moved with leg length
   fit(name, mirror) {
-    const k = this.m.scale, key = name + (mirror ? '~' : ''), c = this.cache[key]; if (c && c.k === k) return c;
-    const P = POSES[name], v = Float32Array.from(P.p, (x, i) => mirror ? P.p[MIRROR[i][0]] * MIRROR[i][1] : x), on = P.on.map(s => mirror ? s[0] + (s[1] === 'l' ? 'r' : 'l') : s), z = this.zero, o = { k, v, on, foot: {}, hand: {} };
+    const k = this.m.scale, lift = SOLE - this.m.thick, key = name + (mirror ? '~' : ''), c = this.cache[key]; if (c && c.k === k && c.lift === lift) return c;
+    const P = POSES[name], v = Float32Array.from(P.p, (x, i) => mirror ? P.p[MIRROR[i][0]] * MIRROR[i][1] : x), on = P.on.map(s => mirror ? s[0] + (s[1] === 'l' ? 'r' : 'l') : s), z = this.zero, o = { k, lift, v, on, foot: {}, hand: {} };
     z.fill(0); this.id.forEach((i, j) => z[i] = v[j]); this.rig.fk(z); const q = P.abs ? 1 : k, sc = a => [a[0] * q, a[1], a[2] * q];
-    for (const s of 'lr') { o.foot[s] = { a: sc(this.m.J(s + '_foot')), b: sc(this.m.J(s + '_ball')) }; o.hand[s] = this.hand(s); o.hand[s].at = sc(o.hand[s].at); }
+    for (const s of 'lr') { o.foot[s] = { a: sc(this.m.J(s + '_foot')), b: sc(this.m.J(s + '_ball')) }; o.hand[s] = this.hand(s); o.hand[s].at = sc(o.hand[s].at); o.hand[s].at[1] += lift; } if (P.abs) v[1] += lift / 10;
     if (!P.abs) { v[0] *= k; v[2] *= k; v[1] = (v[1] * 10 + HIP) * k / 10 - HIP / 10; }
     return this.cache[key] = o;
   }
@@ -52,7 +53,7 @@ export class Poser {
     for (let i = 0; i < K; i++) { const g = to ? to.v[i] : p[id[i]]; now.v[i] = lerp(from.v[i], g, e); }
     for (const s of 'lr') {
       const F = from.foot[s], N = now.foot[s], T = to ? to.foot[s] : live[s], w = to ? (to.on.includes('f' + s) ? 1 : 0) : 1, d = F.w > .5 && w ? Math.hypot(F.a[0] - T.a[0], F.a[2] - T.a[2]) : 0;
-      if (d > 2.5) { const k = clamp((u - (s === 'l' ? .06 : .42)) / .52, 0, 1), q = S(k), up = Math.sin(Math.PI * k) * Math.min(11, 3 + d * .07); N.a = mix(F.a, T.a, q); N.b = mix(F.b, T.b, q); N.a[1] += up * 1.15; N.b[1] += up; N.w = 1; }      // one foot, then the other
+      if (d > 2.5) { const k = clamp((u - (s === 'l' ? .06 : .42)) / .52, 0, 1), q = S(k), up = Math.sin(Math.PI * k) * Math.min(14, 3 + d * .09); N.a = mix(F.a, T.a, q); N.b = mix(F.b, T.b, q); N.a[1] += up * 1.15; N.b[1] += up; N.w = 1; }      // one foot, then the other
       else { N.w = lerp(F.w, w, e); if (w) { const q = F.w > .05 ? e : 1; N.a = mix(F.a, T.a, q); N.b = mix(F.b, T.b, q); } }
       const H = from.hand[s], M = now.hand[s], hw = to?.on.includes('h' + s) ? 1 : 0; M.w = lerp(H.w, hw, S(hw ? (u - .25) / .6 : u / .45)); if (hw) { const q = H.w > .5 ? e : 1, G = to.hand[s]; M.at = mix(H.at, G.at, q); M.f = nrm(mix(H.f, G.f, q)); M.p = nrm(mix(H.p, G.p, q)); }
     }
@@ -60,15 +61,15 @@ export class Poser {
     p[P.spine_bend1] -= .012 * b * k; p[P.l_clavicle_ry] += .010 * b * k; p[P.r_clavicle_ry] += .010 * b * k; p[P.spine_lean0] += .008 * n * k; p[P.head_lean] += .010 * n * k;      // breath and a trace of balance
   }
   contacts(dt, p) {
-    const m = this.m, r = this.rig, t = r.t; this.time += dt; this.t += dt; m.groundY += (m.ground(m.pos.x, m.pos.z) - m.groundY) * (1 - Math.exp(-dt * 9)); m.pos.y = SOLE + m.groundY;
+    const m = this.m, r = this.rig, t = r.t; this.time += dt; this.t += dt; m.groundY += (m.ground(m.pos.x, m.pos.z) - m.groundY) * (1 - Math.exp(-dt * 9)); m.pos.y = m.thick + m.groundY; const palm = 5.2 - m.thick, tips = SOLE + 1.2 - m.thick;
     let dn = 0; for (const s of 'lr') { const F = this.now.foot[s], h = m.J(s + '_upleg'), L = m.legLen * .9975, dx = Math.hypot(F.a[0] - h[0], F.a[2] - h[2]); if (F.w > .5) dn = Math.max(dn, h[1] - F.a[1] - Math.sqrt(Math.max(1, L * L - dx * dx))); } if (dn > .001) { p[1] -= Math.min(12, dn) / 10; r.fk(p); }
     for (const s of 'lr') {
       const F = this.now.foot[s], leg = m.leg[s]; let A = m.J(s + '_foot'), B = m.J(s + '_ball'); if (F.w > .01) { A = mix(A, F.a, F.w); B = mix(B, F.b, F.w); } A[1] = Math.max(A[1], 5.2); B[1] = Math.max(B[1], 2.08);      // nothing goes through the floor
       const ja = r.J[s + '_foot'] * 3, jb = r.J[s + '_ball'] * 3, flat = F.a[1] < 9 && F.w > .5 ? 1 : 0; m.sole(s);
       this.last[s] = track(leg, p, this.last[s], R => { for (let i = 0; i < 3; i++) { R[i] = A[i] - t[ja + i]; R[i + 3] = (B[i] - t[jb + i]) * 1.4; } if (!flat) return 6; const q = m.sole(s); R[6] = q[3][1] - q[2][1]; return 7; }, LEGW, dt * 11);
-      const H = this.now.hand[s], h = this.hand(s); let g = h.at, f = h.f, n = h.p; if (H.w > .01) { g = mix(g, H.at, H.w); f = nrm(mix(f, H.f, H.w)); n = nrm(mix(n, H.p, H.w)); } const lim = -Math.max(0, g[1] < 3.08 ? 0 : g[1] - 1.2) / 17, under = g[1] < 3.08 || f[1] < lim - .01;
+      const H = this.now.hand[s], h = this.hand(s); let g = h.at, f = h.f, n = h.p; if (H.w > .01) { g = mix(g, H.at, H.w); f = nrm(mix(f, H.f, H.w)); n = nrm(mix(n, H.p, H.w)); } const lim = -Math.max(0, g[1] < palm ? 0 : g[1] - tips) / 17, under = g[1] < palm || f[1] < lim - .01;
       if (H.w > .01 || under) {
-        if (under) { g = [g[0], Math.max(g[1], 3.08), g[2]]; const fl = Math.max(f[1], -Math.max(0, g[1] - 1.2) / 17), k = Math.sqrt(Math.max(0, 1 - fl * fl)) / (Math.hypot(f[0], f[2]) || 1); f = [f[0] * k, fl, f[2] * k]; n = nrm(add(n, f, -n.reduce((q, v, i) => q + v * f[i], 0))); }
+        if (under) { g = [g[0], Math.max(g[1], palm), g[2]]; const fl = Math.max(f[1], -Math.max(0, g[1] - tips) / 17), k = Math.sqrt(Math.max(0, 1 - fl * fl)) / (Math.hypot(f[0], f[2]) || 1); f = [f[0] * k, fl, f[2] * k]; n = nrm(add(n, f, -n.reduce((q, v, i) => q + v * f[i], 0))); }
         const J = r.J, w = J[s + '_wrist'] * 3, i1 = J[s + '_index1'] * 3, p1 = J[s + '_pinky1'] * 3, m1 = J[s + '_middle1'] * 3;
         m.arm[s].solve(p, R => { const a = nrm([t[m1] - t[w], t[m1 + 1] - t[w + 1], t[m1 + 2] - t[w + 2]]), b = palmN(t, w, i1, p1, s); for (let i = 0; i < 3; i++) { R[i] = g[i] - t[w + i]; R[i + 3] = (f[i] - a[i]) * 8; R[i + 6] = (n[i] - b[i]) * 6; } return 9; }, { iters: 6, damp: .6, prior: .6, w: [30, 30, .6, .5, .5, .3, .6, 1, 1] });
       }

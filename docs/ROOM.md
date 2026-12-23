@@ -16,6 +16,9 @@ game.update(dt);                 // every frame, dt in seconds
 const scene = game.save();       // every recipe with its place; await game.load(scene)
 ```
 
+The wardrobe works as in the editor: a barefoot person in leggings stands and sits at the right height. Clothes are downloaded
+once and shared by everybody.
+
 Up to 8 people. Centimetres, radians, seconds, as in the rest of Human Lab.
 
 ## Activities
@@ -55,7 +58,12 @@ take turns with them: at least one full refresh per frame, more when there is ti
 
 `tools/serve.mjs`, then `tools/room_ui.mjs` (clicks through the page) and `tools/room.mjs` (screenshots of any moment).
 
+Measured on the default cast without a graphics card, simulated time, everybody deciding alone: nobody stuck, no errors in the
+console on WebGL 2 and WebGPU.
+
 ## Known limits
+
+- Stepping between a forward fold and plank is quick, and for a few frames the swinging foot can dip up to about 3 cm into the mat.
 
 - Long hair follows the head only, so it can show through the back of the shirt when someone leans forward. It needs a change in `hair.js`.
 - Frame rate with five people has not been measured on a real graphics card.

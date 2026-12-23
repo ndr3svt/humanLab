@@ -11,8 +11,8 @@ import { expand } from '../face.js';
 // on the GPU, while folds, muscle correctives and skin contact (most of the work) are refreshed when it is their turn.
 let pool = null;
 export class GameHuman extends Human {
-  async loadAssets(progress) { if (!pool) return super.loadAssets(progress); this.X = pool.X; this.D = pool.D; this.build(); }
-  build() { pool ||= { D: this.D, X: this.X }; this.D = Object.fromEntries(Object.entries(pool.D).map(([k, d]) => [k, { ...d, pos: d.pos?.slice() }])); super.build(); }       // building edits the rest positions
+  async loadAssets(progress) { if (!pool) return super.loadAssets(progress); this.X = pool.X; this.D = pool.D; this.buf = pool.buf; this.build(); }
+  build() { pool ||= { D: this.D, X: this.X, buf: this.buf, files: {} }; this.D = Object.fromEntries(Object.entries(pool.D).map(([k, d]) => [k, { ...d, pos: d.pos?.slice() }])); super.build(); this.files = pool.files; }       // building edits the rest positions; clothes are fetched once for everybody
   refresh() {
     if (!this.cheap || !this.warm) { this.warm = true; return super.refresh(); }
     const r = this.rig; r.fk(this.p); this.bones.set(r.updateBones()); const hm = this.headM = this.boneMatrix(r.J.c_head); this.group.updateMatrixWorld(); for (const w of this.wet) w.update(hm); this.mouth.update(this.expr, hm); const cam = new THREE.Vector3().setFromMatrixPosition(this.stage.camera.matrixWorld); for (const e of this.eyes) e.pose(hm, this.gaze.yaw + (this.gaze.verge || 0) * -e.side, this.gaze.pitch, cam);
@@ -63,7 +63,8 @@ export class Person {
   get idle() { return !this.task && !this.a.cur && !this.a.go && !this.a.due; }
   get doing() { const c = this.a.cur, t = this.task; return c && !c.leaving ? ACTIONS[c.name].label : t?.id ? 'On the way: ' + ACTIONS[t.id].label : t ? 'Walking' : this.social ? 'Meeting ' + this.social.who.name : this.m.speed > 20 ? 'Walking' : 'Idle'; }
   recipe() { return this.lab.recipe(); }
-  load(recipe) { const light = this.game.stage.lightName; this.lab.load({ ...(typeof recipe === 'string' ? JSON.parse(recipe) : recipe), light }); }
+  // resolves when the clothes are on
+  load(recipe) { const light = this.game.stage.lightName; this.lab.load({ ...(typeof recipe === 'string' ? JSON.parse(recipe) : recipe), light }); return this.lab.ready; }
   place(x, z, yaw = 0) { this.m.teleport(x, z, yaw); }
   // --- being told what to do. Each returns true, or a sentence that says why not
   do(id) {
