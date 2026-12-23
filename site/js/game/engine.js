@@ -18,7 +18,7 @@ export const MAX = 8, SCENE = 1;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), tick = () => new Promise(r => setTimeout(r));
 export class Game {
   static async create(o) {
-    const g = new Game(); g.base = o.base || './data/'; g.hairQ = o.hairQuality || .4; g.people = []; g.selected = null; g.time = 0; g.turns = 1; g.cost = 0; g.say = o.say || (t => console.info(t)); g.stage = new Stage(o.canvas, { webgl: o.webgl }); await g.stage.init();
+    const g = new Game(); g.base = o.base || './data/'; g.hairQ = o.hairQuality || .4; g.people = []; g.selected = null; g.time = 0; g.turns = 1; g.cost = 0; g.say = o.say || (t => console.info(t)); g.stage = new Stage(o.canvas, { webgl: o.webgl }); await g.stage.init(); g.stage.camera.far = 5000;
     g.measures = new Measures(await (await fetch(g.base + 'measures.json')).json()); const first = g.first = new GameHuman(g.stage, g.base); first.group.visible = false; await first.loadAssets(o.onProgress); g.room = new Room(g.stage, first.X).furnish(); return g;
   }
   // --- people
@@ -65,9 +65,8 @@ export class Game {
   // --- pointing at things: a ray in the world -> { person } | { station } | { floor: [x, z] }
   pick(ray) {
     let best = null; for (const p of this.people) { const m = p.m, a = new THREE.Vector3(...m.toWorld(m.J('root'))), b = new THREE.Vector3(...p.eyes()), f = new THREE.Vector3(m.pos.x, 5, m.pos.z); for (const [u, v, r] of [[a, b, 24], [a, f, 20]]) { const on = new THREE.Vector3(), d = Math.sqrt(ray.distanceSqToSegment(u, v, on)), t = on.distanceTo(ray.origin); if (d < r && (!best || t < best.t)) best = { t, person: p }; } }
-    if (best) return best; const hit = new THREE.Vector3(); for (const s of this.room.stations) if (ray.intersectBox(s.box, hit)) { const t = hit.distanceTo(ray.origin); if (!best || t < best.t) best = { t, station: s }; } const fl = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit) && [hit.x, hit.z]; if (best && !(best.station.type === 'mat' && fl && this.blockedMat(best.station, fl))) return best; return fl ? { floor: fl } : null;
+    if (best) return best; const hit = new THREE.Vector3(); for (const s of this.room.stations) if (s.hit(ray, hit)) { const t = hit.distanceTo(ray.origin); if (!best || t < best.t) best = { t, station: s }; } const fl = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit) && [hit.x, hit.z]; if (best) return best; return fl ? { floor: fl } : null;
   }
-  blockedMat(s, [x, z]) { return x < s.box.min.x || x > s.box.max.x || z < s.box.min.z || z > s.box.max.z; }
 }
 // The camera of the editor, with a view of the whole room added and able to change its subject.
 const ROOM = { d: 1050, yaw: -.16, pitch: .30, fov: 30 };
@@ -86,8 +85,8 @@ export class GameCamera extends CameraRig {
     const g = this.go, room = this.mode === 'room' || !this.game.selected; if (g) { const e = 1 - Math.exp(-dt * 5); let left = 0; for (const k in g) { const v = k === 'yaw' ? Math.atan2(Math.sin(g[k] - this[k]), Math.cos(g[k] - this[k])) : g[k] - this[k]; this[k] += v * e; left += Math.abs(v) / (k === 'd' ? 100 : 1); } if (left < .004) this.go = null; }
     const T = this.target(); if (!this.cur) this.cur = T.clone(); else this.cur.lerp(T, 1 - Math.exp(-dt * 6));
     // the free part of the window, next to the panel, decides how far back the camera has to stand
-    const c = this.st.camera, W = this.el.clientWidth || 1, H = this.el.clientHeight || 1, { r, t, b } = this.inset, free = Math.max(120, H - b - t), a = (W - r) / free, fit = Math.max(1, room ? (1.4 / a) ** .8 : .6 / a), d = this.d * fit * H / free;
+    const c = this.st.camera, W = this.el.clientWidth || 1, H = this.el.clientHeight || 1, { r, t, b } = this.inset, free = Math.max(120, H - b - t), a = (W - r) / free, fit = Math.max(1, room ? Math.min(1.45, (1.4 / a) ** .8) : .6 / a), d = this.d * fit * H / free;
     c.fov = this.fov; c.position.set(this.cur.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d, Math.max(6, this.cur.y + Math.sin(this.pitch) * d), this.cur.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d); c.lookAt(this.cur); c.setViewOffset(W, H, r / 2, (b - t) / 2, W, H); c.updateProjectionMatrix(); c.updateMatrixWorld();
-    const half = room ? 420 : this.d < 200 ? 60 : 180, f = room ? { x: 0, y: 40, z: 20 } : { x: this.cur.x, y: this.d < 200 ? this.cur.y : 60, z: this.cur.z }; this.st.focus(Math.round(f.x), Math.round(f.y), Math.round(f.z), half); for (const l of [this.st.key, this.st.rim]) l.shadow.normalBias = half * .0016;
+    const half = room ? 420 : this.d < 200 ? 60 : 180, f = room ? { x: 0, y: 40, z: 20 } : { x: this.cur.x, y: this.d < 200 ? this.cur.y : 60, z: this.cur.z }; this.st.focus(Math.round(f.x), Math.round(f.y), Math.round(f.z), half); for (const l of [this.st.key, this.st.rim]) l.shadow.normalBias = half * .0024;
   }
 }
