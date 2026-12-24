@@ -77,6 +77,7 @@ export class Retarget {
     for (const g in this.w) this.w[g] += ((w[g] || 0) - this.w[g]) * .25; // a part that drops out of view lets go gently
     r.fk(p); this.place(f); return this;
   }
+  aim(h) { const { rig: r, p } = this; r.fk(p); aimHead(this.head, r, this.h0, p, h.fwd, h.up); this.w.head += (1 - this.w.head) * .25; }
   fingers(s, h, p) {
     // finger directions are carried over from the seen palm to the palm of the rig
     const Mh = frame(h[0], h[5], h[17], h[9], s), Mr = frame(this.J(s + '_wrist'), this.J(s + '_index1'), this.J(s + '_pinky1'), this.J(s + '_middle1'), s), carry = v => { const l = Mh.map(e => dot(e, v)); return nrm([0, 1, 2].map(i => Mr[0][i] * l[0] + Mr[1][i] * l[1] + Mr[2][i] * l[2])); };

@@ -59,7 +59,7 @@ lab.update(dt);                // every frame, dt in seconds
 
 ```js
 const track = await lab.animate();                       // loads the tracking code, not yet the tracker
-await track.camera({ mirror: true });                    // live; 17.5 MB the first time, the picture stays on the device
+await track.camera({ mirror: true });                    // live; 7.6 MB for the face, 13.7 MB more for the body, the picture stays on the device
 const movement = await track.video(file);                // a whole MP4 or WebM file -> movement JSON
 track.play(movement, { loop: true });  track.stop();     // needs no tracker, only the JSON
 ```
@@ -89,7 +89,7 @@ Everything is in `site/js/track/` and `site/data/track/`, and is only fetched wh
 
 | File | What it does |
 | --- | --- |
-| `look.js`, `worker.js` | Runs MediaPipe Holistic off the main thread: 33 body, 21 points per hand, 478 face points, 52 face values |
+| `look.js`, `worker.js` | Runs MediaPipe in two workers side by side: face (478 points, 52 values) and body with hands (33 points, 21 per hand). On the processor, not the graphics card, where they would wait for the 3D scene 18 times per picture |
 | `retarget.js` | Fits MHR's joints to the seen directions, within the joint limits. Body proportions of the filmed person do not matter |
 | `face.js` | 52 face values to MHR's 72 expressions, gaze and head direction. Sides and leaks between values were measured with `tools/facecal.mjs` |
 | `driver.js` | Blends the result into the living character. Parts that are out of view keep their own life; planted feet stay planted |
@@ -122,6 +122,7 @@ without a GPU.
 | Recipe saved and loaded again, 6 random people | identical |
 | Male to female and back, 20 random people | identical |
 | Simulated hair points below the skin while walking, running, stopping and crouching, 6 outfits | at most 0.55 %, deepest 2.2 cm |
+| Time to read one 640 px picture, two-core machine without a GPU | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
 | Tracking maths alone, points made from known poses | 0.1 to 3 degrees per bone |
 | Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
 | Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
@@ -135,5 +136,5 @@ without a GPU.
   B. Hahne ([una-dinosauria/cmu-mocap](https://github.com/una-dinosauria/cmu-mocap)). The data was obtained from
   mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217. Free to use, also commercially, but the
   motion data itself may not be resold.
-- Tracking: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic model, Google, Apache 2.0.
+- Tracking: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
 - Rendering: [three.js](https://threejs.org) (MIT).

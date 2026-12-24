@@ -7,8 +7,10 @@ function tri(tex, p, n, k) { const w = abs(n).pow(4), s = w.x.add(w.y).add(w.z),
 function base(stage, bones, d, u, swayNode) {
   const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }); const rp = attribute('rp', 'vec3'), rn = attribute('rn', 'vec3').toVarying(), da = attribute('da', 'vec4').toVarying(), sz = attribute('sz', 'float').mul(8).toVarying(); m.positionNode = skinNode(bones, swayNode); return { m, p: rp.toVarying(), n: rn, da, sz };
 }
+// the inside of a garment faces the light like its outside, but sits in the shade
+const inside = T.faceDirection.mul(.24).add(.76);
 // bump from a scalar height in cm, using screen derivatives of the view position
-const bump = Fn(([h, k]) => { const P = T.positionView, dx = P.dFdx(), dy = P.dFdy(), N = normalView, r1 = T.cross(dy, N), r2 = T.cross(N, dx), det = dot(dx, r1), g = r1.mul(h.dFdx()).add(r2.mul(h.dFdy())).mul(T.sign(det)).mul(k); return normalize(abs(det).mul(N).sub(g)); });
+const bump = Fn(([h, k]) => { const P = T.positionView, dx = P.dFdx(), dy = P.dFdy(), N = normalView, r1 = T.cross(dy, N), r2 = T.cross(N, dx), det = dot(dx, r1), g = r1.mul(h.dFdx()).add(r2.mul(h.dFdy())).mul(T.sign(det)).mul(k); return normalize(abs(det).mul(N).sub(g)).mul(T.faceDirection); });
 // stripes and blocks in the garment's rest space: 0 plain, 1 fine stripes, 2 wide stripes, 3 two-tone
 const patterned = (u, p) => { const f = (per, w) => { const q = fract(p.y.div(per)).sub(.5).abs().mul(per), e = p.y.fwidth().max(.01); return smoothstep(float(w / 2).add(e), float(w / 2).sub(e), q); }; const e = p.y.fwidth().max(.01); return mix(u.tee, u.tee2, u.pattern.equal(1).select(f(3.4, .9), u.pattern.equal(2).select(f(9, 4.5), u.pattern.equal(3).select(smoothstep(float(121).sub(e), float(121).add(e), p.y), float(0))))); };
 export function teeMaterial(stage, bones, d, X, u, { knit = 1.7, ribbed = false, plain = false, sway = 1 } = {}) {
@@ -17,7 +19,7 @@ export function teeMaterial(stage, bones, d, X, u, { knit = 1.7, ribbed = false,
   const st = x => fract(x.mul(3.2)).sub(.5).abs().mul(2), along = p.x.add(p.z).mul(1), stitch = (dist, at) => gs(dist.sub(at), .045).mul(smoothstep(.75, .55, st(along))), groove = (dist, at, w) => gs(dist.sub(at), w);
   const tint = patterned(u, p), rib = plain ? float(0) : ribbed ? max(smoothstep(2.25, 2.15, dc), max(smoothstep(5.3, 5.2, ds), smoothstep(5.8, 5.7, dh))) : smoothstep(1.95, 1.85, dc), ra = ribbed ? smoothstep(5.4, 5.2, ds) : float(0), ribL = sin(mix(T.atan(p.x, p.z.add(1.5)).mul(ribbed ? 90 : 118), p.y.add(p.z.mul(.6)).mul(9), ra)).mul(.5).add(.5);
   const line = groove(dc, 1.95, .07).add(groove(ds, 2.0, .06).mul(.8)).add(groove(dh, 2.2, .06).mul(.8)), sideSeam = gs(sz, .07).mul(smoothstep(.35, .6, abs(n.x))), stitches = ribbed ? float(0) : (stitch(ds, 1.75).add(stitch(ds, 1.4)).add(stitch(dh, 1.95)).add(stitch(dh, 1.6)).add(stitch(dc, 2.2)));
-  m.colorNode = Fn(() => { const c = tint.mul(h.mul(.30).add(.80)).mul(nz.r.sub(.5).mul(.16).add(1)).toVar(); c.mulAssign(float(1).sub(line.mul(.34)).sub(sideSeam.mul(.18))); c.mulAssign(mix(float(1), ribL.mul(.30).add(.78), rib)); c.assign(mix(c, tint.mul(1.08), stitches.min(1).mul(.35))); return vec4(mix(c.mul(a.w.mul(.45).add(.55)), vec3(.5), stage.clay), 1); })();
+  m.colorNode = Fn(() => { const c = tint.mul(h.mul(.30).add(.80)).mul(nz.r.sub(.5).mul(.16).add(1)).toVar(); c.mulAssign(float(1).sub(line.mul(.34)).sub(sideSeam.mul(.18))); c.mulAssign(mix(float(1), ribL.mul(.30).add(.78), rib)); c.assign(mix(c, tint.mul(1.08), stitches.min(1).mul(.35))); return vec4(mix(c.mul(a.w.mul(.45).add(.55)).mul(inside), vec3(.5), stage.clay), 1); })();
   m.normalNode = bump(h.mul(knit > 2 ? .055 : .022).add(stitches.mul(.02)).sub(line.mul(.05)).add(ribL.mul(rib).mul(.045)).add(nz.b.mul(.004)), float(1).sub(stage.clay)); m.roughnessNode = float(.92); m.specularIntensity = .3; m.sheen = .35; m.sheenRoughness = .55; m.sheenColor = new THREE.Color('#ffffff'); m.aoNode = a.w.mul(.8).add(.2); return m;
 }
 export function jeansMaterial(stage, bones, d, X, u) {
@@ -35,7 +37,7 @@ export function jeansMaterial(stage, bones, d, X, u) {
   m.colorNode = Fn(() => {
     const fade = front.mul(gs(ax.sub(12.5), 4.6)).mul(gs(y.sub(66), 17)).add(front.mul(gs(ax.sub(13.5), 4)).mul(gs(y.sub(47), 7)).mul(.7)).add(backF.mul(gs(ax.sub(8.5), 5)).mul(gs(y.sub(82), 8)).mul(.6)).add(gs(sz.abs().sub(.9), .4).mul(.12)).mul(nz.r.mul(.7).add(.65));
     const w = fade.mul(u.wash).add(slub.g.sub(.5).mul(.10)).add(nz.g.sub(.5).mul(.18)).add(edges.mul(.10)).clamp(0, 1);
-    const c = mix(u.jeans.mul(.72), mix(u.jeans, vec3(.62, .68, .74), .55), w).mul(h.mul(.62).add(.62)).toVar(); c.mulAssign(float(1).sub(edges.mul(.42).min(.6))); c.assign(mix(c, vec3(.50, .27, .10), thread.mul(.85))); return vec4(mix(c.mul(a.w.mul(.45).add(.55)), vec3(.5), stage.clay), 1);
+    const c = mix(u.jeans.mul(.72), mix(u.jeans, vec3(.62, .68, .74), .55), w).mul(h.mul(.62).add(.62)).toVar(); c.mulAssign(float(1).sub(edges.mul(.42).min(.6))); c.assign(mix(c, vec3(.50, .27, .10), thread.mul(.85))); return vec4(mix(c.mul(a.w.mul(.45).add(.55)).mul(inside), vec3(.5), stage.clay), 1);
   })();
   m.normalNode = bump(h.mul(.035).add(thread.mul(.035)).sub(edges.mul(.07)).add(smoothstep(3.75, 3.6, dw).mul(.05)).add(smoothstep(.05, -.05, pd).mul(backF).mul(.05)).add(nz.b.mul(.006)), float(1).sub(stage.clay)); m.roughnessNode = float(.86); m.specularIntensity = .35; m.aoNode = a.w.mul(.8).add(.2); m.sheen = .12; m.sheenRoughness = .6; return m;
 }
@@ -58,6 +60,6 @@ export function cottonMaterial(stage, bones, d, X, u, { skirt = false } = {}) {
   const ax = abs(p.x), y = p.y, front = smoothstep(0, .35, n.z), s2 = (x, w = .05) => gs(x, w), dash = x => smoothstep(.75, .5, fract(x.mul(3)).sub(.5).abs().mul(2)), dir = p.x.add(p.y).add(p.z);
   const side = gs(sz, .09).mul(smoothstep(.3, .6, abs(n.x))), band = s2(dw.sub(skirt ? 2.6 : 3.6), .08), fly = skirt ? float(0) : s2(p.x.sub(.25), .06).mul(front).mul(smoothstep(82, 84, y)).mul(smoothstep(95.7, 95.3, y)), pk = skirt ? float(0) : s2(ax.sub(13.2).mul(.86).add(y.sub(88).mul(.32)), .08).mul(front).mul(smoothstep(82.5, 83.5, y)).mul(smoothstep(95.7, 95.3, y));
   const edges = side.mul(.7).add(band).add(fly).add(pk).add(s2(dk.sub(2.2), .06).mul(.6)).min(1.3), stitch = s2(dk.sub(2.0), .035).add(s2(dw.sub(.35), .035)).add(s2(dw.sub(skirt ? 2.35 : 3.35), .035)).min(1).mul(dash(dir));
-  m.colorNode = Fn(() => { const c = u.jeans.mul(h.mul(.20).add(.86)).mul(nz.r.sub(.5).mul(.14).add(1)).toVar(); c.mulAssign(float(1).sub(edges.mul(.34))); c.assign(mix(c, u.jeans.mul(1.15).add(.02), stitch.mul(.5))); return vec4(mix(c.mul(a.w.mul(.45).add(.55)), vec3(.5), stage.clay), 1); })();
+  m.colorNode = Fn(() => { const c = u.jeans.mul(h.mul(.20).add(.86)).mul(nz.r.sub(.5).mul(.14).add(1)).toVar(); c.mulAssign(float(1).sub(edges.mul(.34))); c.assign(mix(c, u.jeans.mul(1.15).add(.02), stitch.mul(.5))); return vec4(mix(c.mul(a.w.mul(.45).add(.55)).mul(inside), vec3(.5), stage.clay), 1); })();
   m.normalNode = bump(h.mul(.012).sub(edges.mul(.05)).add(stitch.mul(.02)).add(nz.b.mul(.005)), float(1).sub(stage.clay)); m.roughnessNode = float(.84); m.specularIntensity = .32; m.aoNode = a.w.mul(.8).add(.2); m.sheen = .18; m.sheenRoughness = .6; return m;
 }
