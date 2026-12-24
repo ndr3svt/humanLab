@@ -24,9 +24,11 @@ export class Face {
       // tiny drifts so that no feature is ever frozen
       const d = (f, p) => Math.sin(t * f + p) * .5 + Math.sin(t * f * 1.7 + p * 2.3) * .5; o[22] += .05 + .05 * d(.31, 1); o[23] += .05 + .05 * d(.31, 1.3); o[0] += Math.max(0, .06 * d(.23, 4)); o[1] += Math.max(0, .06 * d(.23, 4.2)); o[32] += .04 + .03 * d(.19, 2); o[33] += .03 + .03 * d(.21, 2.1); o[38] += Math.max(0, .10 * d(.17, 5)); o[39] += Math.max(0, .10 * d(.17, 5)); o[64] += .05 + .06 * Math.sin(t * 1.55); o[65] += .05 + .06 * Math.sin(t * 1.55);
     }
+    // a tracked face takes over; what it does not cover keeps living
+    const D = this.drive, dw = D ? D.w : 0; if (dw > .002) { for (let i = 0; i < 72; i++) o[i] += (D.e[i] - o[i]) * dw; if (dw > .5) { this.nextBlink = Math.max(this.nextBlink, .6); this.nextSac = Math.max(this.nextSac, .3); this.sac = [0, 0]; } want = [want[0] + (D.gaze[0] - want[0]) * dw, want[1] + (D.gaze[1] - want[1]) * dw]; }
     // eyes: fast saccades with small corrective jumps, micro drift, vergence handled by the caller
     if (this.auto && (this.nextSac -= dt) < 0) { const big = this.r() < .22; this.sac = [(this.r() - .5) * (big ? .22 : .045), (this.r() - .5) * (big ? .10 : .03)]; this.nextSac = .35 + this.r() * (big ? .8 : 1.9); if (big && this.r() < .4) this.nextBlink = Math.min(this.nextBlink, .02); }
-    const wx = want[0] + this.sac[0], wy = want[1] + this.sac[1], dx = wx - this.gaze[0], dy = wy - this.gaze[1], dist = Math.hypot(dx, dy), sp = Math.min(1, dt * (dist > .02 ? 8 / Math.max(dist, .05) : 14)); if (dist > .45 && this.bt < 0) this.nextBlink = Math.min(this.nextBlink, .01);
+    const wx = want[0] + this.sac[0], wy = want[1] + this.sac[1], dx = wx - this.gaze[0], dy = wy - this.gaze[1], dist = Math.hypot(dx, dy), sp = Math.min(1, dt * (dist > .02 ? 8 / Math.max(dist, .05) : 14)); if (dist > .45 && this.bt < 0 && dw < .5) this.nextBlink = Math.min(this.nextBlink, .01);
     this.gaze[0] += dx * sp; this.gaze[1] += dy * sp; const gx = this.gaze[0], gy = this.gaze[1];
     // lids follow the vertical gaze; skin around the eye follows the horizontal one
     const dn = Math.max(0, -gy) * 1.5, up = Math.max(0, gy) * 1.6; o[14] += dn; o[15] += dn; o[20] += up; o[21] += up; const l = Math.max(0, gx), r = Math.max(0, -gx); o[16] += l; o[17] += l; o[18] += r; o[19] += r;

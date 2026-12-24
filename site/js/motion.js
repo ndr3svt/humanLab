@@ -60,11 +60,11 @@ export class Motion {
     const mv = 1 - full; p[P.spine_bend0] += this.lean[0] * .12 * mv; p[4 - 1] += 0; const rl = this.lean[1] * .14 * mv; p[P.spine_lean0] += rl * Math.sign(this.hs.spine_lean0[2] || 1) * -1; p[P.spine_twist1] += clamp(dy / Math.max(dt, .001) * .045, -.22, .22) * Math.sign(this.hs.spine_twist1[1] || 1) * mv;
     const U = this.user; if (U) { p[0] += U.hips[0] / 10; p[1] += U.hips[1] / 10; p[2] += U.hips[2] / 10; }
     if (A && A.def.pose) A.def.pose(A, p, this);
-    this.pre?.(p, dt);
+    this.pre?.(p, dt); if (this.track) con = this.track.apply(p, this) || con;
     this.lookAt(dt, p, face);
     this.rig.fk(p); this.solveFeet(dt, p, con); this.solveHands(dt, p, A);
     // fingers: relaxed drift plus the requested pose
-    for (const s of 'lr') { const tg = this.reach[s]?.hand ? HANDS[this.reach[s].hand] : this.handPose[s]; let h = tg; const fist = Object.keys(this.emo).reduce((x, e) => x + this.emo[e] * (EMOTIONS[e].posture.fist || 0), 0); if (fist > .01 && tg === HANDS.relaxed) h = blendHand(tg, HANDS.fist, fist * .8); this.hands[s] = blendHand(this.hands[s], h, damp(dt, 9)); applyHand(p, P, s, this.hands[s], .03 * no(.5, s === 'l' ? 0 : 3) + .10 * wr); }
+    for (const s of 'lr') { const tg = this.reach[s]?.hand ? HANDS[this.reach[s].hand] : this.handPose[s]; let h = tg; const fist = Object.keys(this.emo).reduce((x, e) => x + this.emo[e] * (EMOTIONS[e].posture.fist || 0), 0); if (fist > .01 && tg === HANDS.relaxed) h = blendHand(tg, HANDS.fist, fist * .8); this.hands[s] = blendHand(this.hands[s], h, damp(dt, 9)); applyHand(p, P, s, this.hands[s], .03 * no(.5, s === 'l' ? 0 : 3) + .10 * wr); } this.track?.fingers(p);
     this.spring(dt); return p;
   }
   lookAt(dt, p, face) {
@@ -73,7 +73,7 @@ export class Motion {
     // facing of the animated head in the body frame
     const e = this.restHead, m = [w * -e[0] + x * e[3] + y * -e[2] - z * -e[1], w * -e[1] - x * -e[2] + y * e[3] + z * -e[0], w * -e[2] + x * -e[1] - y * -e[0] + z * e[3], w * e[3] - x * -e[0] - y * -e[1] - z * -e[2]], f = [2 * (m[0] * m[2] + m[3] * m[1]), 2 * (m[1] * m[2] - m[3] * m[0]), 1 - 2 * (m[0] * m[0] + m[1] * m[1])], hy = Math.atan2(f[0], f[2]), hp = Math.asin(clamp(f[1], -1, 1));
     const L = this.user?.head || this.look; let seen = 0; if (L) { const t = this.toLocal(L), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); seen = Math.abs(yaw) < 1.75 ? 1 : 0; }
-    const wLook = seen * (A?.def.look ?? 1); if (!wLook) { yaw = hy; pit = hp * .7; }
+    const wLook = seen * (A?.def.look ?? 1) * (1 - (this.track?.headW || 0)); if (!wLook) { yaw = hy; pit = hp * .7; }
     // the eyes jump first, the head follows on a critically damped spring and stops a little short
     const tx = clamp((yaw - hy) * .78 * (wLook || .0), -1.15, 1.15), ty = clamp((pit - hp) * .55 * (wLook || .0), -.45, .45); for (const [i, t] of [[0, tx], [1, ty]]) { const kf = 34, g = this.headAim[i] - t; this.headV[i] += (-kf * g - 2 * Math.sqrt(kf) * this.headV[i]) * dt; this.headAim[i] += this.headV[i] * dt; }
     const hs = this.hs, sg = (n, a) => hs[n][a] || 1; const ay = this.headAim[0], ap = -this.headAim[1]; const add = (n, v) => { const i = P[n]; p[i] = clamp(p[i] + v, r.lim[i * 2], r.lim[i * 2 + 1]); };
@@ -81,12 +81,14 @@ export class Motion {
     this.gaze = [clamp(yaw - hy - ay, -.62, .62), clamp(pit - hp + ap, -.45, .40)];
   }
   solveFeet(dt, p, con) {
-    const r = this.rig, idle = this.speed < 8 && !(this.act?.full && this.act.w > .3 && !this.act.def.plant), G = {}; let need = 0, gmin = 0; const lock = this.airborne ? 0 : 1, Yk = this.scale;
+    const r = this.rig, idle = this.speed < 8 && !(this.track?.legs > .5) && !(this.act?.full && this.act.w > .3 && !this.act.def.plant), G = {}; let need = 0, gmin = 0; const lock = this.airborne ? 0 : 1, Yk = this.scale;
     for (const [s, o] of [['l', 0], ['r', 2]]) {
       const F = this.feet[s], an = this.toWorld(this.J(s + '_foot')), ba = this.toWorld(this.J(s + '_ball')), pts = [an, ba], cur = [con[o] && lock, con[o + 1] && lock]; if (idle) cur[0] = cur[1] = lock;
       if (idle && !this.airborne && !F.step && F.rel?.[0] && !this.feet[s === 'l' ? 'r' : 'l'].step) { F.rel = [false, false]; F.step = { t: 0, a: pts.map((P, i) => [P[0] + F.off[i][0], P[2] + F.off[i][1]]), h: 3.5, T: .30 }; }
       if (idle && !this.airborne && !F.step && F.on[0] && F.on[1]) { // take a small step when the body has moved or turned away from a planted foot
         const O = this.feet[s === 'l' ? 'r' : 'l'], d = Math.hypot(F.lock[0][0] - an[0], F.lock[0][1] - an[2]), yL = Math.atan2(F.lock[1][0] - F.lock[0][0], F.lock[1][1] - F.lock[0][1]), yA = Math.atan2(ba[0] - an[0], ba[2] - an[2]), e = d / 7.5 + Math.abs(wrap(yL - yA)) / .42; F.err = e; if (e > 1 && !O.step && (O.err || 0) <= e + .001) F.step = { t: 0, a: [F.lock[0].slice(), F.lock[1].slice()], h: 3.2 + Math.min(4, d * .15), T: .30 }; }
+      // a tracked foot that has moved on lets go of its old place and glides to the new one
+      if (this.track?.legs > .5) { const o = Math.max(Math.hypot(...F.off[0]), Math.hypot(...F.off[1])); if (o > 7) F.slip = true; else if (o < 1.2) F.slip = false; if (F.slip) cur[0] = cur[1] = 0; } else F.slip = false;
       if (F.step) { const st = F.step; st.t += dt / st.T; const e = S(st.t); for (let i = 0; i < 2; i++) { F.on[i] = false; const P = pts[i], tx = P[0] + (this.speed ? 0 : 0); F.off[i][0] = lerp(st.a[i][0], tx, e) - P[0]; F.off[i][1] = lerp(st.a[i][1], P[2], e) - P[2]; } st.up = Math.sin(Math.PI * Math.min(1, st.t)) * st.h; if (st.t >= 1 || !idle) F.step = null; else cur[0] = cur[1] = 0; }
       // a leg about to overstretch lets go like a real one: heel first, then the toes
       F.rel ||= [false, false]; const hipW = this.toWorld(this.J(s + '_upleg')), far = (q, y) => Math.hypot(q[0] - hipW[0], q[1] - hipW[2], Math.max(0, hipW[1] - 2.2 - y)); for (let i = 0; i < 2; i++) { if (!cur[i]) F.rel[i] = false; else if (F.on[i] && !F.step && far(F.lock[i], this.thick + F.h + (i ? BALL : ANKLE)) > this.legLen * .996 + (i ? 10.5 : 0)) F.rel[i] = true; } if (F.rel[1]) F.rel[0] = true; if (F.rel[0]) cur[0] = 0; if (F.rel[1]) cur[1] = 0;

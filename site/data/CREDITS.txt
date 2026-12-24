@@ -11,3 +11,6 @@ Free to use, also commercially; the motion data itself may not be resold.
 
 Rendering: three.js, MIT licence.
 The person is invented.
+
+Camera and video tracking: Google MediaPipe Tasks Vision 1.5.0 and its Holistic model, Apache 2.0
+(track/MEDIAPIPE-LICENSE.txt). The files are unmodified apart from compression and renaming.

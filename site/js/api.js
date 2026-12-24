@@ -6,6 +6,7 @@
    lab.play('wave')            true, or a sentence that says why it cannot start; ids: lab.actionList()
    lab.lookAt([x, y, z])       the eyes lead, the head follows; lookAt(null) lets go
    lab.setEmotion('happy')     neutral, happy, sad, angry, afraid, tired: face, posture and gait together
+   const t = await lab.animate()   movement from a camera, a video or a recording: t.camera(), t.video(file), t.play(json)
    lab.update(dt)              advance the character and draw; lab.recipe() returns the current JSON
    Register your own action: ACTIONS.salute = { mask: 'arm', dur: 2, label: 'Salute', tick(a, c) { c.reach('r', {...}) } } */
 import { Stage, THREE, T } from './gfx.js';
@@ -17,7 +18,7 @@ import { expand } from './face.js';
 import { HANDS } from './hands.js';
 export { ACTIONS };
 export class HumanLab {
-  static async create(o) { const l = new HumanLab(); l.stage = new Stage(o.canvas, { webgl: o.webgl }); await l.stage.init(); const h = l.human = new Human(l.stage, o.base || './data/'); await h.loadAssets(o.onProgress); l.measures = new Measures(await (await fetch((o.base || './data/') + 'measures.json')).json()); l.world = new World(l.stage, h.X); if (o.world === false) l.world.root.visible = false; h.actions = new Actions(h, l.world); h.motion.ground = (x, z) => l.world.ground(x, z); h.motion.bounds = p => l.world.bounds(p); l.hairQ = o.hairQuality || 1; l.load(DEFAULT); await l.ready; return l; }
+  static async create(o) { const l = new HumanLab(); l.base = o.base || './data/'; l.stage = new Stage(o.canvas, { webgl: o.webgl }); await l.stage.init(); const h = l.human = new Human(l.stage, o.base || './data/'); await h.loadAssets(o.onProgress); l.measures = new Measures(await (await fetch((o.base || './data/') + 'measures.json')).json()); l.world = new World(l.stage, h.X); if (o.world === false) l.world.root.visible = false; h.actions = new Actions(h, l.world); h.motion.ground = (x, z) => l.world.ground(x, z); h.motion.bounds = p => l.world.bounds(p); l.hairQ = o.hairQuality || 1; l.load(DEFAULT); await l.ready; return l; }
   recipe() { return structuredClone(this.r); }
   load(recipe) { const r = normalise(recipe), old = this.r; this.r = r; this.apply(old); return this.recipe(); }
   // push the recipe into the character; only what changed is rebuilt
@@ -42,7 +43,8 @@ export class HumanLab {
   finishDrag() { this.dragging = false; this.human.setIdentity(); }
   setMove(dir, speed) { this.human.motion.setMove(dir, speed); }
   actionList() { return this.human.actions.list(); }
-  play(a) { return this.human.actions.play(a); }
+  play(a) { if (this.human.tracker?.mode === 'play') this.human.tracker.stop(); return this.human.actions.play(a); }
+  animate() { return this.tracking ||= import('./track/track.js').then(m => this.human.tracker = new m.Track(this)); }
   lookAt(p) { this.human.motion.look = p; }
   setEmotion(n) { this.r.mood = n; this.human.face.setEmotion(n); }
   step(dt) { this.human.update(dt); this.world.update(this.human); }
