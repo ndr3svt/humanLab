@@ -9,7 +9,7 @@
 
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
 Built after a concept from Andres Villa Torres for Human Lab, towards parametric character creation for low-weight world
-building for the web. Built with Claude Opus 5.6, December 2026.
+building for the web. Created using Claude Opus 5.6 for the [GameHunt Zurich](https://gamehunt.ch) community, December 2026.
 
 Prototype for a game character. The body comes from Meta's open MHR model; everything else is code.
 
@@ -295,6 +295,8 @@ Leave `check.mjs`, `up.sh` and `sync.sh` alone: they belong to the original mach
 repository, and `sync.sh` deletes a `site/` folder before copying over it.
 
 ## Credits
+
+Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](https://gamehunt.ch) community.
 
 - Body mesh, shapes and rig: [MHR](https://github.com/facebookresearch/MHR), Copyright Meta Platforms, Inc., Apache 2.0.
   **The mesh was modified:** cropped, split, membranes removed, weights reduced to four per vertex and quantised.
