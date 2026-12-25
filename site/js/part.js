@@ -7,7 +7,10 @@ export class Part {
     for (let i = 0; i < r; i++) { const v = d.vmap[i] * 4; for (let k = 0; k < 4; k++) { si[i * 4 + k] = d.si[v + k]; sw[i * 4 + k] = d.sw[v + k]; } uv[i * 2] = d.uv[i * 2] / 65535; uv[i * 2 + 1] = d.uv[i * 2 + 1] / 65535; }
     g.setAttribute('position', this.aP = new THREE.BufferAttribute(morph.outP, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', this.aN = new THREE.BufferAttribute(morph.outN, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('si', new THREE.BufferAttribute(si, 4)); g.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true));
-    for (const [n, [a, k]] of Object.entries(attrs)) { const o = new a.constructor(r * k); for (let i = 0; i < r; i++) for (let c = 0; c < k; c++) o[i * k + c] = a[d.vmap[i] * k + c]; g.setAttribute(n, new THREE.BufferAttribute(o, k, !(a instanceof Float32Array))); }
+// a graphics card takes eight vertex buffers at most: everything stored as floats shares one
+    const each = Object.entries(attrs), fl = each.filter(([, [a]]) => a instanceof Float32Array), one = fl.length > 1 ? fl : [];
+    if (one.length) { const st = one.reduce((s, [, [, k]]) => s + k, 0), v = new Float32Array(r * st), ib = new THREE.InterleavedBuffer(v, st); let o = 0; for (const [n, [a, k]] of one) { for (let i = 0; i < r; i++) for (let c = 0; c < k; c++) v[i * st + o + c] = a[d.vmap[i] * k + c]; g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, k, o)); o += k; } }
+    for (const [n, [a, k]] of each) { if (one.some(e => e[0] === n)) continue; const o = new a.constructor(r * k); for (let i = 0; i < r; i++) for (let c = 0; c < k; c++) o[i * k + c] = a[d.vmap[i] * k + c]; g.setAttribute(n, new THREE.BufferAttribute(o, k, !(a instanceof Float32Array))); }
     const f = index || d.rf || d.face; g.setIndex(new THREE.BufferAttribute(r > 65535 ? new Uint32Array(f) : new Uint16Array(f), 1));
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
