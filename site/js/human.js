@@ -15,9 +15,15 @@ import { Mouth } from './mouth.js';
 import { Motion } from './motion.js';
 import { Face } from './face.js';
 import { DEFAULT } from './recipe.js';
-import { buildHair, FaceHair, hairUniforms } from './hair.js';
-import { Collider } from './hairsim.js';
+import { FaceHair, hairUniforms } from './hair.js';
+import { Strands } from './hair/strands.js';
+import { V } from './hair/grow.js';
 
+// the band that holds a tail or a bun
+function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
+  const m = new THREE.MeshPhysicalNodeMaterial(), at = V.add(O, N, .15), g = new THREE.TorusGeometry(bun ? 1.25 : 1.12, .30, 10, 28), p = g.attributes.position, q = g.attributes.normal, n = p.count, si = new Uint16Array(n * 4), sw = new Uint16Array(n * 4), e = v => V.add(V.add(V.mul(ax, v[0]), ay, v[1]), N, v[2]); m.positionNode = skinNode(bones); m.colorNode = T.mix(T.vec3(.018, .017, .02), T.vec3(.5), stage.clay); m.roughnessNode = T.float(.8);
+  for (let i = 0; i < n; i++) { p.setXYZ(i, ...V.add(at, e([p.getX(i), p.getY(i), p.getZ(i)]))); q.setXYZ(i, ...e([q.getX(i), q.getY(i), q.getZ(i)])); si[i * 4] = joint; sw[i * 4] = 65535; } g.setAttribute('si', new THREE.BufferAttribute(si, 4)); g.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; return o;
+}
 export class Human {
   constructor(stage, base = './data/', opt = {}) { this.stage = stage; this.base = base; this.opt = opt; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(45); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
   async loadAssets(progress = () => {}) {
@@ -40,7 +46,7 @@ export class Human {
     this.cu = clothUniforms(); this.closet = {}; this.files = {}; this.garments = {}; this.layers = []; this.cur = {};
     this.eyes = [new Eye(stage, X, this.eu, -1), new Eye(stage, X, this.eu, 1)]; for (const e of this.eyes) this.group.add(e.mesh);
     this.mouth = new Mouth(stage, this.head); this.group.add(...this.mouth.group);
-    this.hu = hairUniforms(); this.hairCfg = { style: 'swept', seed: 11 }; this.head.update(null, null); this.head.normals();
+    this.sized = 0; this.hu = hairUniforms(); this.hairCfg = { style: 'swept', seed: 11 }; this.head.update(null, null); this.head.normals();
     this.eyes[0].fit(this.pts(D.head.rimR, D.head.pos), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.head.rimL, D.head.pos), [3.21, 162.5, 10.55]);
     this.wet = this.eyes.map((e, i) => new EyeWet(stage, this.head, e, i)); for (const w of this.wet) this.group.add(w.mesh, w.car);
     this.faceHair = new FaceHair(stage, this.bones, this.hu, this.head, this.eyes, this.rig.J); this.group.add(...this.faceHair.group);
@@ -53,7 +59,7 @@ export class Human {
   asymWarp(P) { const a = this.asym; if (!a) return; for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (y < 145) continue; const f = Math.min(1, Math.max(0, (z - 2) / 6)); P[i] += a * f * (.075 * Math.exp(-(((y - 156) / 4) ** 2)) - .03 * Math.exp(-(((y - 160) / 1.6) ** 2)) * Math.exp(-((x / 2.5) ** 2))); P[i + 1] += a * f * (.045 * Math.tanh(x / 2.5) * Math.exp(-(((y - 163.4) / 2.6) ** 2)) - .055 * Math.tanh(x / 1.6) * Math.exp(-(((y - 155.6) / 1.6) ** 2))); } }
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
-  setIdentity(quick) { this.once = false; this.solidOld = true; // quick: while a slider is moving, hair keeps its last shape
+  setIdentity(quick) { this.once = false; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
     this.measureLegs(); this.head.identity(this.coef); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base);
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
@@ -69,7 +75,7 @@ export class Human {
     const key = this.want = JSON.stringify([c.top, c.bottom, c.feet, c.under, bareOK, c.sex, c.topCut, c.bottomCut, c.topMoves, c.bottomMoves, c.topFabric, c.bottomFabric, c.tuck, this.shape]), f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], fI = FEET[f.feet];
     if (fI.file && !this.files[fI.file]) this.files[fI.file] = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin')));
     if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = []; if (bI.cut) list.push({ slot: 'bottom', id: bI.cut, cut: c.bottomCut, moves: c.bottomMoves, fabric: auto(c.bottomFabric) }); if (tI.cut) list.push({ slot: 'top', id: tI.cut, cut: c.topCut, moves: c.topMoves, fabric: auto(c.topFabric) }); if (c.tuck && list.length > 1) list.reverse();
-    if (this.sized !== this.shape) { this.sized = this.shape; await this.clothes.person(); } if (this.want !== key) return; if (await this.clothes.wear(list) === false || this.want !== key) return; this.dress(c, bareOK); this.tint();
+    await this.person(); if (this.want !== key) return; if (await this.clothes.wear(list) === false || this.want !== key) return; this.dress(c, bareOK); this.tint();
   }
   prepare(file, d) {
     const S = d.meta.rps, n = d.meta.nv, P = d.pos; d.rp1 = Float32Array.from(d.rp, v => v * S); d.vmap ||= Uint16Array.from({ length: n }, (_, i) => i); d.uv ||= new Uint16Array(n * 2); { const seen = new Map(), I = d.inner = new Uint8Array(n), F = []; for (let i = 0; i < n; i++) { const k = d.rp[i * 3] + '|' + d.rp[i * 3 + 1] + '|' + d.rp[i * 3 + 2]; if (seen.has(k)) { I[i] = 1; F.push(i * 3, seen.get(k) * 3); } else seen.set(k, i); } d.fold = Int32Array.from(F); } // the folded-in side of each hem
@@ -89,7 +95,7 @@ export class Human {
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
     const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(c); w.chest.value = f.top === 'bare' ? 1 : 0; w.bodyHair.value = fem ? 0 : .42;
     this.garments = G; this.spread = Math.max(tI.spread || 0, bI.spread || 0); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
-    this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); this.setHair();
+    this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m);
   }
   // colours and prints change without sewing anything again
   tint(c) { if (c) this.paintFit?.(c); const u = this.cu, P = this.clothes.parts; if (P.top) { P.top.u.a.value.copy(u.tee.value); P.top.u.b.value.copy(u.tee2.value); P.top.u.pattern.value = u.pattern.value; } if (P.bottom) { P.bottom.u.a.value.copy(u.jeans.value); P.bottom.u.b.value.copy(u.jeans2.value); P.bottom.u.pattern.value = u.pattern2.value; P.bottom.u.wash.value = u.wash.value; } }
@@ -100,13 +106,14 @@ export class Human {
   }
   // one surface where two skin parts meet: same place, same normal
   join(a, b, ring, ia, ib) { const A = a.cur, B = b.cur, n = a.nrm, m = b.nrm; for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3; B[q] = A[p]; B[q + 1] = A[p + 1]; B[q + 2] = A[p + 2]; } return () => { for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3, x = n[p] + m[q], y = n[p + 1] + m[q + 1], z = n[p + 2] + m[q + 2], l = Math.hypot(x, y, z); if (l < .2) continue; n[p] = m[q] = x / l; n[p + 1] = m[q + 1] = y / l; n[p + 2] = m[q + 2] = z / l; } }; }
-  setHair(cfg) { Object.assign(this.hairCfg, cfg); if (this.hair) { this.group.remove(this.hair.mesh); this.hair.geo.dispose(); this.hair.mesh.material.dispose(); } this.hair = null; if (this.hairCfg.style === 'bald') return; this.hair = buildHair(this.stage, this.bones, this.hu, this.head, this.hairCfg, this.rig.J); this.group.add(this.hair.mesh); }
-  // what hair can touch: neck, shoulders, chest, back and upper arms, plus the thickness of the cloth on them
-  moveHair(dt) {
-    const h = this.hair?.sim; if (!h) return; const b = this.solid ||= new Collider([{ m: this.body, use: (x, y) => y > 84 }, { m: this.arms, use: (x, y, z, i) => y > 116 }, { m: this.head, use: (x, y, z, i) => i % 3 === 0 && y < 159 && z < (y > 151 ? 3 : 8) && Math.abs(x) < 14 }]);
-    if (this.solidOld !== false) { b.shape(); this.solidOld = false; h.fresh = true; } const t = this.on && TOP[this.on.top].cut; b.gap = t ? ({ sweater: 1.9 }[t] || 1.25) : .8;
-    h.step(dt, this.rig.bones, { x: this.motion.pos.x, y: this.motion.pos.y, z: this.motion.pos.z, yaw: this.motion.yaw }, b);
+  // ---- hair is combed in the physics thread; the old style stays on until the new one is ready
+  setHair(cfg) { Object.assign(this.hairCfg, cfg); return this.comb(); }
+  comb() {
+    if (!this.clothes) return; this.combs = (this.combs || 0) + 1; return this.combing ||= (async () => { try { let at; do { at = this.combs; await this.person(); if (this.headAt !== this.headSent) { this.headSent = this.headAt; await this.clothes.head(); } const c = { ...this.hairCfg }, g = c.style === 'bald' ? null : await this.clothes.groom(c); if (at === this.combs) this.putHair(g); } while (at !== this.combs); } catch (e) { console.warn('hair: ' + e.message); } finally { this.combing = null; } })();
   }
+  putHair(g) { if (this.hair) { this.group.remove(this.hair.mesh); this.hair.dispose(); } this.hair = this.clothes.strands = null; if (this.hairTie) { this.group.remove(this.hairTie); this.hairTie.geometry.dispose(); this.hairTie = null; } if (!g) return; this.hair = this.clothes.strands = new Strands(this.stage, this.hu, g); this.hair.mesh.visible = !this.hideHair; this.hair.frame(this.headM || new THREE.Matrix4(), 100); this.group.add(this.hair.mesh); if (g.tie) this.group.add(this.hairTie = elastic(this.stage, this.bones, g.tie, this.rig.J.c_head)); }
+  // the tailor and the hairdresser both work on the body in its neutral pose
+  async person() { if (this.sized !== this.shape) { this.sized = this.shape; await this.clothes.person(); } }
   // leg length and hip height of the current body, so that the clips fit any stature
   measureLegs() { const r = this.rig, p = new Float32Array(NP); for (let i = 136; i < NP; i++) p[i] = this.p[i]; r.fk(p); const t = r.t, J = r.J, d = (a, b) => Math.hypot(t[J[a] * 3] - t[J[b] * 3], t[J[a] * 3 + 1] - t[J[b] * 3 + 1], t[J[a] * 3 + 2] - t[J[b] * 3 + 2]), m = this.motion; m.legLen = d('l_upleg', 'l_lowleg') + d('l_lowleg', 'l_foot'); m.scale = m.legLen / 84.03; { const a = J.l_foot * 3, b = J.l_ball * 3; m.footLen = Math.hypot(t[a] - t[b], t[a + 2] - t[b + 2]); } m.hipFix = 0; this.shoulderX = t[J.l_uparm * 3]; const j = J.c_head * 4; m.restHead = Array.from(r.q.subarray(j, j + 4)); }
   update(dt) {
@@ -131,11 +138,12 @@ export class Human {
     if (G.feet && !skip('feet')) { G.feet.m.normals(); G.feet.upload(); }
     this.clothes?.step(this.dt || 0);
     const w = (a, b) => Math.max(E[a], E[b]); this.u.wrinkle.value.set(w(66, 67) * .8 + w(22, 23) * .7, w(0, 1) + w(60, 61) * .6, w(4, 5) * .9 + w(12, 13) * .15 + w(28, 29) * .3, w(32, 33) * .75 + w(58, 59) * .8 + w(70, 71) * .4 + E[8] * .4);
-    this.moveHair(this.dt || 1 / 60); this.dt = 0;
+    this.dt = 0;
     const hm = this.boneMatrix(r.J.c_head), D = this.D.head; this.headM = hm; this.stage.camera.updateMatrixWorld();
     const cam = new THREE.Vector3().setFromMatrixPosition(this.stage.camera.matrixWorld);
     this.eyes[0].lids(this.pts(D.rimR, H.cur)); this.eyes[1].lids(this.pts(D.rimL, H.cur)); this.group.updateMatrixWorld();
     for (const w of this.wet) w.update(hm); this.mouth.update(E, hm); { const near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12], hm.elements[13] + 160 * hm.elements[5], hm.elements[14]]))); this.fh = (this.fh || 0) + 1; if (near < 220 || this.fh % 3 === 1 || !this.live) this.faceHair.update(); } this.hu.px.value = 2 * Math.tan(this.stage.camera.fov * Math.PI / 360) / this.stage.renderer.domElement.height;
+    this.hair?.frame(hm, this.near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12] + hm.elements[4] * 165, hm.elements[13] + hm.elements[5] * 165, hm.elements[14] + hm.elements[6] * 165]))));
     for (const e of this.eyes) e.pose(hm, this.gaze.yaw + (this.gaze.verge || 0) * -e.side, this.gaze.pitch, cam);
   }
 }

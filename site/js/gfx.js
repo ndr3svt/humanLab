@@ -51,31 +51,29 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   constructor(o) { super(); this.hl = o; this.mrtNode = mrt({ skin: pSkin, alb: pAlb }); this.specularIntensity = .7; }
   setupLightingModel() { return new SkinLighting(this.hl); }
 }
-// Hair: Kajiya/Marschner style lobes along the strand tangent.
+// Hair as a coloured glass fibre: light mirrored off its surface (R), through it (TT) and off its far side (TRT), after Marschner et al. 2003
+// with the short approximations of Karis (Physically Based Shading course, 2016). Light that wanders from hair to hair is a soft wrap.
+// many: how much light is passed on between hairs (a brow has little of it). open: how much of the sky each point sees through the rest of the hair, as a direction (xyz, view space) and a mean (w)
 export class HairLighting extends THREE.LightingModel {
   constructor(o) { super(); this.o = o; }
   direct({ lightDirection: L, lightColor, reflectedLight }) {
-    const { tangent: t, color: c, ao, rough, shift } = this.o, V = positionViewDirection;
-    const tl = dot(t, L).clamp(-.999, .999), tv = dot(t, V).clamp(-.999, .999), sl = tl.mul(tl).oneMinus().max(0).sqrt(), sv = tv.mul(tv).oneMinus().max(0).sqrt();
-    const lp = L.sub(t.mul(tl)).div(sl.max(.03)), vp = V.sub(t.mul(tv)).div(sv.max(.03)), cphi = dot(lp, vp).clamp(-1, 1);
-    const th = tl.asin().add(tv.asin()).mul(.5);
-    const g = (x, b) => exp(x.mul(x).div(b.mul(b).mul(-2))).div(b.mul(2.5066));
-    const R = g(th.sub(shift.mul(-1).sub(.07)), rough).mul(cphi.mul(.5).add(.5).sqrt()).mul(.020);
-    const TRT = g(th.sub(shift.add(.12)), rough.mul(1.9)).mul(pow(cphi.max(0), 2).mul(.8).add(.2)).mul(.45);
-    const TT = g(th.add(.04), rough.mul(.8)).mul(exp(cphi.add(1).mul(-3.2))).mul(.55);
-    const nl = dot(normalView, L).mul(.5).add(.5).clamp(), wrap = nl.mul(nl);
-    const irr = lightColor.mul(ao);
-    reflectedLight.directDiffuse.addAssign(irr.mul(c).mul(sl.mul(wrap)).mul(.20));
-    reflectedLight.directSpecular.addAssign(irr.mul(vec3(R).add(c.sqrt().mul(c).mul(TRT)).mul(wrap.mul(.75).add(.25)).add(c.mul(TT))).mul(sl));
+    const { tangent: t, color: c, rough: b, shift } = this.o, V = positionViewDirection, sl = dot(t, L).clamp(-1, 1).toVar(), sv = dot(t, V).clamp(-1, 1).toVar(), cl = sl.mul(sl).oneMinus().max(0).sqrt(), cv = sv.mul(sv).oneMinus().max(0).sqrt(), cd = cos(sv.asin().sub(sl.asin()).abs().mul(.5)).max(.1).toVar();
+    const lp = L.sub(t.mul(sl)), vp = V.sub(t.mul(sv)), cp = dot(lp, vp).div(cl.mul(cv).max(.02)).clamp(-1, 1).toVar(), ch = cp.mul(.5).add(.5).max(0).sqrt().toVar(), F = x => pow(x.oneMinus().clamp(), 5).mul(.954).add(.046), g = (w, x) => exp(x.mul(x).div(w.mul(w).mul(-2))).div(w.mul(2.5066)), S = sl.add(sv).add(shift), B = b.mul(b).add(.02).toVar();
+    const vis = this.visible(L), n1 = float(1.19).div(cd).add(cd.mul(.36)).reciprocal(), h = ch.mul(n1.mul(cp.mul(-.8).add(.6)).add(1)).toVar(), ft = F(cd.mul(h.mul(h).oneMinus().clamp().sqrt())).oneMinus(), fr = F(cd.mul(.5)), tint = p => pow(c.max(1e-4), vec3(p));
+    const R = g(B.mul(1.414).mul(ch).max(.02), S.add(.07)).mul(ch).mul(.25).mul(F(dot(V, L).mul(.5).add(.5).max(0).sqrt()));
+    const TT = tint(h.mul(n1).pow(2).oneMinus().clamp().sqrt().mul(.5).div(cd)).mul(g(B.mul(.5).add(.02), S.sub(.035)).mul(ft.mul(ft)).mul(exp(cp.mul(-3.65).sub(3.98))));
+    const TRT = tint(float(.8).div(cd)).mul(g(B.mul(2), S.sub(.14)).mul(fr.oneMinus().pow(2).mul(fr)).mul(exp(cp.mul(17).sub(16.78))));
+    const irr = lightColor.mul(cl).toVar(), fake = normalize(V.sub(t.mul(sv))), wrap = dot(fake, L).add(1).mul(.25).clamp(), lum = dot(c, vec3(.2126, .7152, .0722)).max(1e-4);
+    reflectedLight.directSpecular.addAssign(irr.mul(vis).mul(TT.add(TRT).add(vec3(R)))); const soft = mix(c, pow(c, vec3(.72)).mul(1.4), this.o.many ?? 1); reflectedLight.directDiffuse.addAssign(lightColor.mul(soft).mul(pow(c.div(lum), vec3(vis.oneMinus().mul(.8)))).mul(mix(wrap, cl, .33)).mul(vis.mul(vis.mul(.6).add(.4))).mul(.24));
   }
+  visible(L) { const o = this.o.open; return o ? pow(o.w.add(dot(o.xyz, L)).clamp(), 1.25).toVar() : this.o.ao; }
   indirect(builder) {
-    const { irradiance, radiance, iblIrradiance, reflectedLight } = builder.context, { color: c, ao } = this.o;
-    reflectedLight.indirectDiffuse.addAssign(iblIrradiance.add(irradiance).mul(c).mul(ao).mul(.24));
-    reflectedLight.indirectSpecular.addAssign(radiance.mul(ao).mul(.010));
+    const { irradiance, radiance, iblIrradiance, reflectedLight } = builder.context, { color: c, open } = this.o, ao = open ? open.w.mul(.85).add(.15) : this.o.ao;
+    reflectedLight.indirectDiffuse.addAssign(iblIrradiance.add(irradiance).mul(mix(c, pow(c, vec3(.72)).mul(1.4), this.o.many ?? 1)).mul(ao).mul(.15)); reflectedLight.indirectSpecular.addAssign(radiance.mul(ao).mul(c.sqrt().mul(.13).add(.014)));
   }
 }
 export class HairMaterial extends THREE.MeshPhysicalNodeMaterial {
-  constructor(o) { super(); this.hl = o; this.roughnessNode = float(.55); }
+  constructor(o) { super(); this.hl = o; this.roughnessNode = float(.55); this.mrtNode = mrt({ skin: vec4(0, 0, 0, positionView.z.negate()), alb: vec4(0) }); }
   setupLightingModel() { return new HairLighting(this.hl); }
 }
 
@@ -127,7 +125,7 @@ export class Stage {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping;
     const key = this.key = new THREE.DirectionalLight(0xffffff, 3), rim = this.rim = new THREE.DirectionalLight(0xffffff, 2);
     this.uHalf = uniform(110); this.area = { key: uniform(.1), rim: uniform(.1) };
-    for (const l of [key, rim]) { l.castShadow = true; const c = l.shadow.camera; c.left = c.bottom = -110; c.right = c.top = 110; c.near = 50; c.far = 50 + RANGE; l.shadow.bias = 0; l.shadow.normalBias = .10; this.scene.add(l, l.target); }
+    for (const l of [key, rim]) { l.castShadow = true; const c = l.shadow.camera; c.left = c.bottom = -110; c.right = c.top = 110; c.near = 50; c.far = 50 + RANGE; l.shadow.bias = 0; l.shadow.normalBias = .10; c.layers.enable(1); this.scene.add(l, l.target); }
     key.shadow.filterNode = areaShadow(this, this.area.key, 10, 16); rim.shadow.filterNode = areaShadow(this, this.area.rim, 6, 9); key.shadow.mapSize.set(2048, 2048); rim.shadow.mapSize.set(1024, 1024);
     // light directions for transmission (unshadowed), in world space
     this.uKeyD = uniform(new THREE.Vector3()); this.uKeyC = uniform(new THREE.Color()); this.uRimD = uniform(new THREE.Vector3()); this.uRimC = uniform(new THREE.Color());
@@ -154,14 +152,16 @@ export class Stage {
   post() {
     const r = this.renderer, sp = this.pass = pass(this.scene, this.camera, { samples: 4 }), proj = this.uProj = uniform(1), asp = this.uAsp = uniform(1);
     // Highlights are squeezed before the four samples of a pixel are averaged and opened again afterwards, so that bright edges stay smooth.
-    // skin.a carries the distance of everything opaque; alb.a says how much of the pixel is skin; output.a how much is covered at all
+    // skin.a carries the distance of everything opaque; alb.a says how much of the pixel is skin; cover how much is covered at all (the alpha
+    // of hair is spent on its own coverage, and glass and shadows blend without covering)
     const squeeze = c => c.div(max(c.r, max(c.g, c.b)).add(1)), open = c => c.div(max(c.r, max(c.g, c.b)).oneMinus().max(.02));
-    sp.setMRT(mrt({ output: vec4(squeeze(output.rgb.max(0).min(24)), output.a), skin: vec4(0, 0, 0, positionView.z.negate()), alb: vec4(0) }));
-    const tO = sp.getTextureNode('output'), tS = sp.getTextureNode('skin'), tA = sp.getTextureNode('alb');
+    sp.setMRT(mrt({ output: vec4(squeeze(output.rgb.max(0).min(24)), output.a), skin: vec4(0, 0, 0, positionView.z.negate()), alb: vec4(0), cover: vec4(1) }));
+    const tO = sp.getTextureNode('output'), tS = sp.getTextureNode('skin'), tA = sp.getTextureNode('alb'), tC = sp.getTextureNode('cover'); for (const [k, f] of [['alb', THREE.RGBAFormat], ['cover', THREE.RedFormat]]) { const x = sp.getTexture(k); x.type = THREE.UnsignedByteType; x.format = f; }
+    const covered = q => max(tO.sample(q).a, tC.sample(q).r);
     // light that enters skin comes out again a little further on: a sum of Gaussians, red travels furthest (cm)
     this.jitK = uniform(.9); const K = 9, E = 1.7, X = .62, wd = [.165, .092, .06];
     const blur = (src, dir, first) => Fn(() => {
-      const c = src.sample(screenUV).toVar(), a = tA.sample(screenUV).a.toVar(), k = a.max(.02), cov = o => tO.sample(o).a.max(.02);
+      const c = src.sample(screenUV).toVar(), a = tA.sample(screenUV).a.toVar(), k = a.max(.02), cov = o => covered(o).max(.02);
       const z = (first ? c.a.div(cov(screenUV)) : c.a).toVar(), sum = (first ? c.rgb.div(k) : c.rgb).toVar(), w = vec3(1).toVar();
       const jit = T.interleavedGradientNoise(T.screenCoordinate.xy.add(first ? 0 : 31)).sub(.5).toVar();
       const st = dir.mul(proj.div(z.max(1)).mul(this.sss).mul(this.sssOn)).toVar();
@@ -175,7 +175,7 @@ export class Stage {
     })();
     const half = { type: THREE.HalfFloatType }, h = T.rtt(blur(tS, vec2(float(1).div(asp), 0), true), null, null, half), v = T.rtt(blur(h, vec2(0, 1), false), null, null, half);
     // contact shade: how much of the space right in front of a surface is taken (scalable ambient obscurance), at half the resolution
-    const zAt = q => { const o = tO.sample(q).a; return tS.sample(q).a.div(o.max(.02)).add(T.step(o, .3).mul(5000)); }, eye = (q, z) => vec3(q.x.mul(2).sub(1).mul(asp), q.y.oneMinus().mul(2).sub(1), 0).mul(z).div(proj.mul(2)).add(vec3(0, 0, z.negate()));
+    const zAt = q => { const o = covered(q).toVar(); return tS.sample(q).a.div(o.max(.02)).add(T.step(o, .3).mul(5000)); }, eye = (q, z) => vec3(q.x.mul(2).sub(1).mul(asp), q.y.oneMinus().mul(2).sub(1), 0).mul(z).div(proj.mul(2)).add(vec3(0, 0, z.negate()));
     this.shadeK = uniform(1); const AN = 11;
     const ao = Fn(() => {
       const q = screenUV, z = zAt(q).toVar(), P = eye(q, z).toVar(), px = vec2(1).div(T.screenSize), dx = vec2(px.x, 0), dy = vec2(0, px.y), side = d => { const a = eye(q.add(d), zAt(q.add(d))).sub(P).toVar(), b = P.sub(eye(q.sub(d), zAt(q.sub(d)))).toVar(); return T.select(a.z.abs().lessThan(b.z.abs()), a, b); };
@@ -186,7 +186,7 @@ export class Stage {
     const calm = Fn(() => { const q = screenUV, c = aoT.sample(q).toVar(), px = vec2(1).div(T.screenSize), s = c.x.toVar(), w = float(1).toVar(); for (let x = -2; x <= 1; x++) for (let y = -2; y <= 1; y++) { const o = aoT.sample(q.add(vec2(x + .5, y + .5).mul(px))).toVar(), g = exp(abs(o.y.sub(c.y)).mul(-1.1)); s.addAssign(o.x.mul(g)); w.addAssign(g); } return vec4(s.div(w), c.y, 0, 1); })();
     const aoB = T.rtt(calm, null, null, half); aoB._resolutionScale = .5;
     const out = Fn(() => {
-      const al = tA.sample(screenUV).toVar(), o = tO.sample(screenUV).toVar(), a = o.a.toVar(), k = a.max(.004), c = open(o.rgb.div(k)).add(v.sample(screenUV).rgb.mul(al.rgb).div(k)).toVar();
+      const al = tA.sample(screenUV).toVar(), o = tO.sample(screenUV).toVar(), a = covered(screenUV).toVar(), k = a.max(.004), c = open(o.rgb.div(k)).add(v.sample(screenUV).rgb.mul(al.rgb).div(k)).toVar();
       // where skin shades skin, the shade is warm: light goes round inside before it comes back
       const s = mix(float(1), aoB.sample(screenUV).x, this.shadeK.mul(.85)).toVar(), sk = al.a.div(k).clamp(); c.mulAssign(mix(vec3(s), vec3(pow(s, float(.72)), s, pow(s, float(1.06))), sk)); c.mulAssign(this.exposure);
       return vec4(mix(this.page, film(c), a), 1);

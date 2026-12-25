@@ -1,4 +1,4 @@
-// The page's side of the clothes: sends the moving body to the physics thread, receives cloth, and draws it.
+// The page's side of clothes and hair physics: sends the moving body to the physics thread, receives cloth and hair guides, and draws the cloth.
 // A frame that arrives late is carried on by the skeleton on the graphics card, so cloth never trails behind the body.
 import { THREE, BoneTexture } from '../gfx.js';
 import { Collider, bodySets } from './collider.js';
@@ -12,13 +12,16 @@ export class Clothes {
     if (this.mode !== 'sync') try { this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no answer')), 8000); this.w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; this.w.onmessage = e => { const d = e.data, f = this.wait.get(d.id); this.wait.delete(d.id); f?.(d); }; this.ask('init', { wasm: wasm.slice(0), topo }).then(() => { clearTimeout(t); ok(); }, no); }); } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w?.terminate(); this.w = null; this.wait.clear(); }
     if (!this.w) { const { ClothEngine } = await import('./engine.js'), { instance } = await WebAssembly.instantiate(wasm, {}); this.E = new ClothEngine(instance.exports); this.E.body(topo); }
   }
-  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : null); } catch (e) { return Promise.reject(e); } }
+  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : null); } catch (e) { return Promise.reject(e); } }
   set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
   // the body in the neutral pose at its full size: what the tailor measures
   person() {
     const h = this.h, r = h.rig, p = new Float32Array(204); for (let i = 136; i < 204; i++) p[i] = h.p[i]; const keep = r.param.slice(); r.fk(p); const bones = r.updateBones().slice(), joints = {}, mesh = {}; r.joints.forEach((n, j) => joints[n] = Array.from(r.t.slice(j * 3, j * 3 + 3))); r.fk(keep); r.updateBones();
     for (const k of ['body', 'arms', 'head']) { const m = h[k]; mesh[k] = { base: m.cpuSkin(bones, undefined, m.base), tri: m.triAll || m.tri }; } return this.ask('person', { who: { mesh, joints, bones, rest: this.col.gather('base', new Float32Array(this.col.n * 4)) } });
   }
+  // the head as hair sees it: its shape, and once the maps that say where hair grows
+  head() { const m = this.h.head, d = m.d, first = !this.knows; this.knows = true; return this.ask('head', { head: { base: m.base.slice(), ...(first ? { tri: m.triAll || m.tri, pos: d.pos, face: d.face, vmap: d.vmap, hr: d.hr, fld: d.fld, si: d.si, sw: d.sw, joint: this.h.rig.J.c_head } : {}) } }); }
+  groom(cfg) { const m = this.h.motion; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list) {
     const turn = this.turn = (this.turn || 0) + 1, specs = list.map(({ slot, id, cut, moves, fabric }) => ({ slot, id, cut, moves, fabric })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const now = {}; this.keep = r.cover; this.made = r.ms;
@@ -33,14 +36,14 @@ export class Clothes {
   get any() { for (const _ in this.parts) return true; return false; }
   // called every frame with the pose that is about to be drawn
   step(dt) {
-    const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any) { this.dt = 0; return; }
+    const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
     if (!this.busy && this.dt > 0) { const bones = h.rig.bones.slice(), rest = this.col.gather('cur', new Float32Array(this.col.n * 4)), o = { dt: Math.min(this.dt, 1 / 20), bones, rest, ramp: this.settled ? null : this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.tools }; this.dt = 0; this.settled = true;
       if (this.w) { this.busy = true; this.ask('step', { o }, [rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
     this.follow();
   }
   // from the pose the clothes were fitted in to the one the body has now, so that arms and legs move the cloth aside instead of appearing inside it
   ramp(n = 16) { const r = this.h.rig, b = r.param.slice(), a = new Float32Array(204), out = new Float32Array(n * 128 * 12); for (let i = 136; i < 204; i++) a[i] = b[i]; for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = t * t * (3 - 2 * t); r.fk(a.map((v, i) => v + (b[i] - v) * e)); out.set(r.updateBones(), k * 128 * 12); } r.fk(b); r.updateBones(); return out; }
-  take(r, bones) { this.then = bones; this.ms += (r.ms - this.ms) * .1; for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key) continue; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; } }
+  take(r, bones) { if (r.hair && this.strands) this.strands.take(r.hair); this.then = bones; this.ms += (r.ms - this.ms) * .1; for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key) continue; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; } }
   // joint motion since the frame the cloth was computed for
   follow() { const T = this.then, B = this.h.rig.bones, D = this.bones.data; if (!T) return; for (let j = 0; j < 127; j++) { const o = j * 12, t = T.subarray(o, o + 12), b = B.subarray(o, o + 12); const e = back(t, 0, 0, 0), x = back(t, 1, 0, 0), y = back(t, 0, 1, 0), z = back(t, 0, 0, 1); for (let r = 0; r < 3; r++) { const q = r * 4, f = v => b[q] * v[0] + b[q + 1] * v[1] + b[q + 2] * v[2]; const c = f(e); D[o + q] = f(x) - c; D[o + q + 1] = f(y) - c; D[o + q + 2] = f(z) - c; D[o + q + 3] = c + b[q + 3]; } } this.bones.tex.needsUpdate = true; }
   show(on) { this.live = on; for (const s in this.parts) this.parts[s].mesh.visible = on; }

@@ -1,5 +1,6 @@
 // A person as a small versioned JSON recipe, the measurement solver behind the sliders, and plausible random people.
-import { rng, STYLES } from './hair.js';
+import { rng } from './hair/grow.js';
+import { STYLES } from './hair/groom.js';
 import { TOP, BOTTOM, FEET, UNDER } from './wardrobe.js';
 import { CUT } from './cloth/tailor.js';
 import { FABRICS } from './cloth/fabric.js';

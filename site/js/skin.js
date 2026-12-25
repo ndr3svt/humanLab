@@ -34,8 +34,8 @@ export function headMaterial(stage, bones, tex, u, w) {
     const pale = act.mul(.10), bl = A.g.sub(.42).mul(1.2).add(.42).max(0).mul(u.redness).add(u.flush.mul(A.g.sub(.25).max(0)).mul(1.1)).sub(pale).add(lip.mul(u.lipTint).mul(1.25)).max(0);
     const c = skinColour(mel.mul(float(1).sub(lip.mul(.25))).add(lip.mul(.34)), bl).toVar();
     // hair just under and at the surface: scalp, brows, stubble
-    const root = C.b.mul(mix(u.browShade.mul(.95), u.scalpHair, smoothstep(.85, .95, C.b))), hc = u.hairCol.mul(1.2).add(.012);
-    c.assign(mix(c, c.mul(u.scalpDark).add(hc.mul(u.scalpDark.mul(2).add(.19))), root.mul(.9)));
+    const root = C.b.mul(smoothstep(151.5, 156, attribute('rp', 'vec3').y.toVarying())).mul(mix(u.browShade.mul(.95), u.scalpHair, smoothstep(.85, .95, C.b))), hc = u.hairCol.mul(1.2).add(.012);
+    c.assign(mix(c, c.mul(u.scalpDark).add(hc.mul(u.scalpDark.mul(2.5).add(.10))), root.mul(.9)));
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
     c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15));

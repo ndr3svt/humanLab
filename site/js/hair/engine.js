@@ -1,0 +1,35 @@
+// The physics side of the hair. It shares the thread, the memory and the moving body with the clothes, so that hair lies on the collar
+// that is really there.
+import { groom } from './groom.js';
+import { restNormals } from '../cloth/collider.js';
+const N = 704, K = 20;
+export class HairEngine {
+  constructor(E) { this.E = E; this.x = E.x; this.cfg = { on: true, mu: .28, rub: .16, volume: 1, stiff: 1, hold: 1, drag: 3.2, gravity: 1, wind: 1 }; }
+  room() { const x = this.x; x.hair_new(N, K); x.field_new(230000); this.n = 0; }
+  // who grows it: the head's shape and maps
+  head(d) { if (d.face) this.maps = d; this.hd = { ...this.maps, ...d, nrm: null }; this.field = false; }
+  shape() { const { x, E } = this, h = this.hd; if (this.field) return; this.field = true; h.nrm = restNormals(h.base, h.tri, h.base.length / 3); const m = x.mark(), n = h.base.length, P = x.alloc(n * 4), Q = x.alloc(n * 4), T = x.alloc(h.tri.length * 4); E.f32(P, n).set(h.base); E.f32(Q, n).set(h.nrm); E.u32(T, h.tri.length).set(h.tri); x.field_build(P, Q, n / 3, T, h.tri.length / 3, 150.5); x.release(m); }
+  // at: the way from the neutral pose to the one the body has now, so that hair falls over the shoulders instead of appearing in them
+  groom(cfg, at) {
+    const { x, E } = this, t0 = now(); this.n = 0; if (cfg.style === 'bald') return null; this.shape(); E.pose(E.who.rest, E.who.bones); x.body_fresh(); E.pose(null, E.who.bones); const tmp = f => { const m = x.mark(), r = f(); x.release(m); return r; };
+    const g = groom(this.hd, cfg, {
+      guides: o => this.guides(o),
+      lift: (p, clear, n) => tmp(() => { const a = x.alloc(n * 16), b = x.alloc(n * 4); E.f32(a, n * 4).set(p); E.f32(b, n).set(clear); x.hair_lift(a, b, n, .25); p.set(E.f32(a, n * 4)); }),
+      shade: (p, n, k, absorb) => tmp(() => { const a = x.alloc(n * k * 16), b = x.alloc(n * k * 4); E.f32(a, n * k * 4).set(p); x.hair_shade(a, n, k, absorb, b); return E.u8(b, n * k * 4).slice(); }) });
+    this.still = g.still; const L = E.now, c = at ? Math.cos(at.yaw) : 1, s = at ? Math.sin(at.yaw) : 0; x.body_fresh();
+    if (at) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 34; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) for (const G of E.worn) x.cloth_wear(G.k, 7); this.params(1 / 60, { drag: r < n + 20 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } }
+    if (L) { x.body_fresh(); E.pose(L.rest, L.bones, Math.cos(L.yaw), Math.sin(L.yaw), L.x, L.y, L.z); } this.first = !at; g.ms = now() - t0; return g;
+  }
+  guides({ n, K: k, rest, lay, g, si, sw, settle, support, straight }) {
+    const { x, E } = this, tmp = E.f32(x.alloc(16), 4); for (let i = 0; i < n * k; i++) { const d = x.field_at(rest[i * 4], rest[i * 4 + 1], rest[i * 4 + 2], tmp.byteOffset); lay[i] = d > 900 ? .5 : d > 2.6 ? Math.max(.5, 2.2 - (d - 2.6) * .7) : Math.max(.12, d * support); }
+    E.f32(x.hair_ptr(0), n * k * 4).set(rest); E.f32(x.hair_ptr(1), n * k).set(lay); E.f32(x.hair_ptr(2), n * 4).set(g); E.u8(x.hair_ptr(5), n * 4).set(si); E.f32(x.hair_ptr(6), n * 4).set(sw); x.hair_load(n, k, this.hd.joint, straight ? 1 : 0); this.n = n; this.k = k;
+    for (let i = 0; i < settle; i++) { this.params(1 / 60, { drag: i < settle * .7 ? 9 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } x.hair_rebase(); rest.set(E.f32(x.hair_ptr(0), n * k * 4));
+  }
+  params(dt, o = {}) { const c = this.cfg, e = this.E.cfg, w = o.wind || e.wind, P = this.E.f32(this.x.hair_ptr(4), 14), k = o.wind ? 1 : c.wind; P[0] = dt; P[1] = o.steps ?? Math.max(8, Math.round(dt * 600)); P[2] = 980 * c.gravity * (e.gravity ?? 1); P[3] = o.drag ?? c.drag; P[4] = w[0] * k; P[5] = w[1] * k; P[6] = w[2] * k; P[7] = this.E.time; P[8] = c.mu; P[9] = o.rub ?? c.rub; P[10] = c.volume; P[11] = c.stiff; P[12] = .12; P[13] = c.hold; }
+  // after the clothes have moved. carry: the part of a walk, or all of a jump, that comes for free
+  step(dt, carry) {
+    const { x } = this; if (!this.n) return null; if (this.first || !this.cfg.on) { x.hair_fresh(); this.first = false; } else if (carry) x.hair_carry(...carry); this.params(dt, this.cfg.on ? {} : { steps: 1 }); if (x.hair_step() < 0) this.blown = (this.blown || 0) + 1;
+    return this.E.f32(x.hair_ptr(3), this.n * this.k * 4).slice();
+  }
+}
+const now = () => performance.now();

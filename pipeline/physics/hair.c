@@ -1,0 +1,184 @@
+// Hair: elastic fibres with a groomed shape, four strands at a time.
+//  - discrete elastic rods (Bergou et al. 2008) reduced to positions: a hair with a free end has no twist to keep, so the frame of every
+//    segment is the root's frame carried along the strand and only bending is left to solve. The stiffness is that of real hair
+//  - length and bending as small XPBD steps (Macklin et al. 2019), swept from root to tip
+//  - contact with the head (a distance field with ears and all), the body and the clothes, with Coulomb friction
+//  - hairs rub on each other and keep their volume through a coarse grid of mass and speed (after Petrovic et al. 2005)
+#include "core.h"
+IN v4 vdiv(v4 a, v4 b) { return wasm_f32x4_div(a, b); }
+IN v4 vsqrt(v4 a) { return wasm_f32x4_sqrt(a); }
+IN v4 vmin(v4 a, v4 b) { return wasm_f32x4_pmin(a, b); }
+IN v4 vmax(v4 a, v4 b) { return wasm_f32x4_pmax(a, b); }
+IN v4 pick(v4 m, v4 a, v4 b) { return wasm_v128_bitselect(a, b, m); }
+typedef struct { v4 x, y, z; } P3;
+IN P3 pad(P3 a, P3 b) { return (P3){ add(a.x, b.x), add(a.y, b.y), add(a.z, b.z) }; }
+IN P3 psub(P3 a, P3 b) { return (P3){ sub(a.x, b.x), sub(a.y, b.y), sub(a.z, b.z) }; }
+IN P3 pmul(P3 a, v4 k) { return (P3){ mul(a.x, k), mul(a.y, k), mul(a.z, k) }; }
+IN P3 pmad(P3 a, P3 b, v4 k) { return (P3){ mad(a.x, b.x, k), mad(a.y, b.y, k), mad(a.z, b.z, k) }; }
+IN v4 pdot(P3 a, P3 b) { return mad(mad(mul(a.x, b.x), a.y, b.y), a.z, b.z); }
+IN P3 pcross(P3 a, P3 b) { return (P3){ sub(mul(a.y, b.z), mul(a.z, b.y)), sub(mul(a.z, b.x), mul(a.x, b.z)), sub(mul(a.x, b.y), mul(a.y, b.x)) }; }
+typedef struct { P3 n, u; v4 off; } Plane;                    // n·x >= off at the end of the frame; u: how the surface moves during it
+static struct {
+  i32 cap, kcap, n, k, nb, head, fresh; f32 *in, *lay, *g, *out, pr[32];
+  P3 *p, *q, *r, *e, *h, *a, *b, *dl; u8 *si; f32 *sw; v4 *hold, *calm, *clear, *len, *stiff, *thick, *mass, *rho; Plane *c; f32 H[16], H0[16];
+} S;
+// room for n guides of k points. in: rest place in the head's space and how firmly it is kept (1/s2); lay: groomed height over the scalp;
+// g: per guide segment length, stiffness, thickness of the layer it lies in on the body, weight; si, sw: joints that carry its root
+EXPORT(hair_new) void hair_new(i32 n, i32 k) {
+  n = (n + 3) & ~3; S.cap = n; S.kcap = k; i32 m = n / 4 * k; S.in = NEW(f32, n * k * 4); S.lay = NEW(f32, n * k); S.g = NEW(f32, n * 4); S.out = NEW(f32, n * k * 4);
+  S.p = NEW(P3, m); S.q = NEW(P3, m); S.r = NEW(P3, m); S.e = NEW(P3, m); S.h = NEW(P3, m); S.a = NEW(P3, m); S.b = NEW(P3, m); S.hold = NEW(v4, m); S.calm = NEW(v4, m); S.dl = NEW(P3, n / 4); S.si = NEW(u8, n * 4); S.sw = NEW(f32, n * 4); S.clear = NEW(v4, m); S.rho = NEW(v4, m); S.c = NEW(Plane, m * 2);
+  S.len = NEW(v4, n / 4); S.stiff = NEW(v4, n / 4); S.thick = NEW(v4, n / 4); S.mass = NEW(v4, n / 4); S.n = 0;
+}
+EXPORT(hair_ptr) void *hair_ptr(i32 f) { void *a[] = { S.in, S.lay, S.g, S.out, S.pr, S.si, S.sw }; return a[f]; }
+#define LANE(arr, i) (((f32 *)&(arr))[i])
+// straight: the hair would like to go on in the direction it leaves the skin; otherwise the shape in `in`, curls and all, is what it was born with
+EXPORT(hair_load) void hair_load(i32 n, i32 k, i32 head, i32 straight) {
+  S.n = n; S.k = k; S.nb = (n + 3) / 4; S.head = head; S.fresh = 1;
+  for (i32 b = 0; b < S.nb; b++) for (i32 l = 0; l < 4; l++) { i32 i = mini(n - 1, b * 4 + l); const f32 *g = S.g + i * 4; LANE(S.len[b], l) = g[0]; LANE(S.stiff[b], l) = g[1]; LANE(S.thick[b], l) = g[2]; LANE(S.mass[b], l) = b * 4 + l < n ? g[3] * g[0] : 0.f;
+    for (i32 j = 0; j < k; j++) { const f32 *s = S.in + (i * k + j) * 4; i32 o = b * k + j; LANE(S.e[o].x, l) = LANE(S.r[o].x, l) = s[0]; LANE(S.e[o].y, l) = LANE(S.r[o].y, l) = s[1]; LANE(S.e[o].z, l) = LANE(S.r[o].z, l) = s[2]; LANE(S.hold[o], l) = s[3]; LANE(S.calm[o], l) = .8f * sqrtf_(s[3]); LANE(S.clear[o], l) = S.lay[i * k + j]; } }
+  for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < k; j++) { i32 o = b * k + j; i32 t = straight ? b * k : o; P3 d = straight || j < k - 1 ? psub(S.r[t + 1], S.r[t]) : psub(S.r[o], S.r[o - 1]); S.h[o] = pmul(d, vdiv(sp(1), vsqrt(vmax(pdot(d, d), sp(1e-12f))))); }
+}
+// The shape hair has come to rest in becomes the place it is measured from. What pulls it back stays the shape it was groomed in, so it
+// keeps still when nothing moves. The new shape is written back to `in`
+EXPORT(hair_rebase) void hair_rebase(void) { for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < S.k; j++) for (i32 l = 0; l < 4; l++) { i32 i = mini(S.n - 1, b * 4 + l), o = b * S.k + j; const f32 *u = S.out + (i * S.k + j) * 4; if (j > 1) { LANE(S.e[o].x, l) += u[0]; LANE(S.e[o].y, l) += u[1]; LANE(S.e[o].z, l) += u[2]; } f32 *s = S.in + (i * S.k + j) * 4; s[0] = LANE(S.e[o].x, l); s[1] = LANE(S.e[o].y, l); s[2] = LANE(S.e[o].z, l); } S.fresh = 1; }
+// how far the skin at each root has moved against the head: hair low on the neck follows the neck
+static void roots(void) { for (i32 b = 0; b < S.nb; b++) for (i32 l = 0; l < 4; l++) { i32 i = mini(S.n - 1, b * 4 + l), o = b * S.k; const f32 *H = B.col + S.head * 16; f32 x = LANE(S.r[o].x, l), y = LANE(S.r[o].y, l), z = LANE(S.r[o].z, l); v4 p = skin(S.si + i * 4, S.sw + i * 4, wasm_f32x4_make(x, y, z, 1)), h = add(add(mul(ld(H), sp(x)), mul(ld(H + 4), sp(y))), add(mul(ld(H + 8), sp(z)), ld(H + 12))), d = sub(p, h); LANE(S.dl[b].x, l) = lx(d); LANE(S.dl[b].y, l) = ly(d); LANE(S.dl[b].z, l) = lz(d); } }
+static void lean(P3 *o) { for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < S.k; j++) o[b * S.k + j] = pmad(o[b * S.k + j], S.dl[b], sp(1.f - (f32)j / (S.k - 1))); }
+// ---------------------------------------------------------------- the head as a distance field, in its own space
+static struct { f32 *d, h, o[3]; i32 n[3], cap; } F;
+EXPORT(field_new) void field_new(i32 cells) { F.cap = cells; F.d = NEW(f32, cells); F.n[0] = 0; }
+IN v4 l3(const f32 *p) { return wasm_f32x4_make(p[0], p[1], p[2], 0); }
+static v4 closest(v4 p, v4 a, v4 b, v4 c, f32 *u, f32 *v) {   // nearest point of a triangle, with its weights on b and c (Ericson 2005)
+  v4 ab = sub(b, a), ac = sub(c, a), ap = sub(p, a); f32 d1 = dot3(ab, ap), d2 = dot3(ac, ap); *u = *v = 0; if (d1 <= 0 && d2 <= 0) return a;
+  v4 bp = sub(p, b); f32 d3 = dot3(ab, bp), d4 = dot3(ac, bp); if (d3 >= 0 && d4 <= d3) { *u = 1; return b; }
+  f32 vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) { *u = d1 / (d1 - d3); return mad(a, ab, sp(*u)); }
+  v4 cp = sub(p, c); f32 d5 = dot3(ab, cp), d6 = dot3(ac, cp); if (d6 >= 0 && d5 <= d6) { *v = 1; return c; }
+  f32 vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) { *v = d2 / (d2 - d6); return mad(a, ac, sp(*v)); }
+  f32 va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { *v = (d4 - d3) / ((d4 - d3) + (d5 - d6)); *u = 1 - *v; return mad(b, sub(c, b), sp(*v)); }
+  f32 k = 1.f / (va + vb + vc); *u = vb * k; *v = vc * k; return add(a, add(mul(ab, sp(*u)), mul(ac, sp(*v))));
+}
+// P: n*3 positions, N: n*3 normals, tri: nt*3; the field starts at height y0, inside the neck
+EXPORT(field_build) void field_build(const f32 *P, const f32 *N, i32 n, const u32 *tri, i32 nt, f32 y0) {
+  f32 lo[3] = { 1e9f, y0, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }; for (i32 i = 0; i < n * 3; i += 3) if (P[i + 1] > y0) for (i32 c = 0; c < 3; c++) { if (c != 1) lo[c] = minf(lo[c], P[i + c]); hi[c] = maxf(hi[c], P[i + c]); }
+  f32 m = 2.2f, h = .55f; for (;;) { usize t = 1; for (i32 c = 0; c < 3; c++) { F.o[c] = lo[c] - (c == 1 ? 0 : m); F.n[c] = floori((hi[c] + m - F.o[c]) / h) + 2; t *= (usize)F.n[c]; } if (t <= (usize)F.cap) break; h *= 1.06f; } F.h = h;
+  i32 X = F.n[0], Y = F.n[1], Z = F.n[2], T = X * Y * Z; f32 *D = F.d, far = 1e6f; for (i32 i = 0; i < T; i++) D[i] = far; const f32 band = h * 2.1f;
+  for (i32 t = 0; t < nt * 3; t += 3) { const f32 *pa = P + tri[t] * 3, *pb = P + tri[t + 1] * 3, *pc = P + tri[t + 2] * 3; i32 a0[3], a1[3], skip = 0;
+    for (i32 c = 0; c < 3; c++) { f32 l = minf(pa[c], minf(pb[c], pc[c])) - band, u = maxf(pa[c], maxf(pb[c], pc[c])) + band; a0[c] = maxi(0, floori((l - F.o[c]) / h) + 1); a1[c] = mini(F.n[c] - 1, floori((u - F.o[c]) / h)); if (a0[c] > a1[c]) skip = 1; } if (skip) continue;
+    v4 a = l3(pa), b = l3(pb), c = l3(pc), na = l3(N + tri[t] * 3), nb = l3(N + tri[t + 1] * 3), nc = l3(N + tri[t + 2] * 3);
+    for (i32 x = a0[0]; x <= a1[0]; x++) for (i32 y = a0[1]; y <= a1[1]; y++) for (i32 z = a0[2]; z <= a1[2]; z++) { v4 p = wasm_f32x4_make(F.o[0] + x * h, F.o[1] + y * h, F.o[2] + z * h, 0); f32 u, v; v4 e = sub(p, closest(p, a, b, c, &u, &v)); f32 l = dot3(e, e); f32 *o = D + (x * Y + y) * Z + z; if (l >= *o * *o || l > band * band) continue; l = sqrtf_(l); *o = dot3(e, add(na, add(mul(sub(nb, na), sp(u)), mul(sub(nc, na), sp(v))))) >= 0 ? l : -l; } }
+  // what the surface has not reached: outside if a way leads there from the border of the box, inside otherwise
+  static i32 stack[1 << 15]; i32 s = 0; const f32 OUT = 2e6f;
+#define PUSH(i) { i32 k_ = (i); if (D[k_] == far && s < (1 << 15)) { D[k_] = OUT; stack[s++] = k_; } }
+  for (i32 pass = 0; pass < 3; pass++) { for (i32 x = 0; x < X; x++) for (i32 y = 0; y < Y; y++) for (i32 z = 0; z < Z; z++) { i32 i = (x * Y + y) * Z + z; int edge = x == 0 || x == X - 1 || z == 0 || z == Z - 1 || y == Y - 1; if (D[i] == far && (edge || (pass && ((x && D[i - Y * Z] == OUT) || (z && D[i - 1] == OUT) || (y && D[i - Z] == OUT))))) PUSH(i)
+    while (s) { i32 j = stack[--s], jz = j % Z, jy = j / Z % Y, jx = j / Z / Y; if (jx) PUSH(j - Y * Z) if (jx < X - 1) PUSH(j + Y * Z) if (jy) PUSH(j - Z) if (jy < Y - 1) PUSH(j + Z) if (jz) PUSH(j - 1) if (jz < Z - 1) PUSH(j + 1) } } }
+  for (i32 i = 0; i < T; i++) if (D[i] == far) D[i] = -OUT;
+  for (i32 pass = 0; pass < 2; pass++) { // distances further out, by the shortest way along the grid
+    for (i32 x = 0; x < X; x++) for (i32 y = 0; y < Y; y++) for (i32 z = 0; z < Z; z++) { f32 *o = D + (x * Y + y) * Z + z, sgn = *o < 0 ? -1.f : 1.f, d = *o * sgn; if (x) d = minf(d, maxf(0, o[-Y * Z] * sgn) + h); if (y) d = minf(d, maxf(0, o[-Z] * sgn) + h); if (z) d = minf(d, maxf(0, o[-1] * sgn) + h); *o = d * sgn; }
+    for (i32 x = X - 1; x >= 0; x--) for (i32 y = Y - 1; y >= 0; y--) for (i32 z = Z - 1; z >= 0; z--) { f32 *o = D + (x * Y + y) * Z + z, sgn = *o < 0 ? -1.f : 1.f, d = *o * sgn; if (x < X - 1) d = minf(d, maxf(0, o[Y * Z] * sgn) + h); if (y < Y - 1) d = minf(d, maxf(0, o[Z] * sgn) + h); if (z < Z - 1) d = minf(d, maxf(0, o[1] * sgn) + h); *o = d * sgn; } }
+}
+// distance and its direction at a point of the head's space; far away from the box: 1e3
+static f32 field(const f32 *p, f32 *g) {
+  f32 x = (p[0] - F.o[0]) / F.h, y = (p[1] - F.o[1]) / F.h, z = (p[2] - F.o[2]) / F.h; i32 i = floori(x), j = floori(y), k = floori(z); if (i < 0 || j < 0 || k < 0 || i > F.n[0] - 2 || j > F.n[1] - 2 || k > F.n[2] - 2) return 1e3f; x -= i; y -= j; z -= k;
+  i32 Z = F.n[2], YZ = F.n[1] * Z; const f32 *o = F.d + i * YZ + j * Z + k; f32 a = o[0], b = o[1], c = o[Z], d = o[Z + 1], e = o[YZ], f = o[YZ + 1], q = o[YZ + Z], r = o[YZ + Z + 1];
+  f32 ab = a + (b - a) * z, cd = c + (d - c) * z, ef = e + (f - e) * z, qr = q + (r - q) * z, l = ab + (cd - ab) * y, u = ef + (qr - ef) * y;
+  g[0] = u - l; g[1] = (cd - ab) + ((qr - ef) - (cd - ab)) * x; f32 z0 = (b - a) + ((d - c) - (b - a)) * y, z1 = (f - e) + ((r - q) - (f - e)) * y; g[2] = z0 + (z1 - z0) * x; f32 s = 1.f / sqrtf_(g[0] * g[0] + g[1] * g[1] + g[2] * g[2] + 1e-12f); g[0] *= s; g[1] *= s; g[2] *= s; return l + (u - l) * x;
+}
+EXPORT(field_at) f32 field_at(f32 x, f32 y, f32 z, f32 *g) { f32 p[3] = { x, y, z }; return field(p, g); }
+// ---------------------------------------------------------------- mass and speed of all hair on a grid
+#define GD 44
+static v4 grid[GD * GD * GD]; static f32 go[3]; static const f32 GH = 1.7f; static i32 gn[3];
+static void spread(const P3 *P, const P3 *Q) {
+  v4 lo[3] = { sp(1e9f), sp(1e9f), sp(1e9f) }, hi[3] = { sp(-1e9f), sp(-1e9f), sp(-1e9f) }; i32 m = S.nb * S.k; for (i32 i = 0; i < m; i++) { lo[0] = vmin(lo[0], P[i].x); hi[0] = vmax(hi[0], P[i].x); lo[1] = vmin(lo[1], P[i].y); hi[1] = vmax(hi[1], P[i].y); lo[2] = vmin(lo[2], P[i].z); hi[2] = vmax(hi[2], P[i].z); }
+  for (i32 c = 0; c < 3; c++) { f32 a = minf(minf(lx(lo[c]), ly(lo[c])), minf(lz(lo[c]), lw(lo[c]))), b = maxf(maxf(lx(hi[c]), ly(hi[c])), maxf(lz(hi[c]), lw(hi[c]))); go[c] = a - GH; gn[c] = mini(GD, floori((b - a) / GH) + 4); }
+  for (i32 x = 0; x < gn[0]; x++) for (i32 y = 0; y < gn[1]; y++) { v4 *o = grid + (x * GD + y) * GD; for (i32 z = 0; z < gn[2]; z++) o[z] = sp(0); }
+  for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < S.k; j++) { i32 o = b * S.k + j; for (i32 l = 0; l < 4; l++) { f32 w = LANE(S.mass[b], l); if (w == 0.f) continue; f32 px = LANE(P[o].x, l), py = LANE(P[o].y, l), pz = LANE(P[o].z, l), x = (px - go[0]) / GH, y = (py - go[1]) / GH, z = (pz - go[2]) / GH; i32 X = floori(x), Y = floori(y), Z = floori(z); if (X < 0 || Y < 0 || Z < 0 || X > gn[0] - 2 || Y > gn[1] - 2 || Z > gn[2] - 2) continue; x -= X; y -= Y; z -= Z;
+    v4 v = mul(wasm_f32x4_make(1, px - LANE(Q[o].x, l), py - LANE(Q[o].y, l), pz - LANE(Q[o].z, l)), sp(w)), *g = grid + (X * GD + Y) * GD + Z; f32 a = (1 - x) * (1 - y), c = (1 - x) * y, d = x * (1 - y), e = x * y;
+    g[0] = mad(g[0], v, sp(a * (1 - z))); g[1] = mad(g[1], v, sp(a * z)); g[GD] = mad(g[GD], v, sp(c * (1 - z))); g[GD + 1] = mad(g[GD + 1], v, sp(c * z)); g[GD * GD] = mad(g[GD * GD], v, sp(d * (1 - z))); g[GD * GD + 1] = mad(g[GD * GD + 1], v, sp(d * z)); g[GD * GD + GD] = mad(g[GD * GD + GD], v, sp(e * (1 - z))); g[GD * GD + GD + 1] = mad(g[GD * GD + GD + 1], v, sp(e * z)); } }
+}
+static v4 sample(f32 px, f32 py, f32 pz, f32 *gr) {             // mass and momentum around a point, and the slope of the mass
+  f32 x = (px - go[0]) / GH, y = (py - go[1]) / GH, z = (pz - go[2]) / GH; i32 X = floori(x), Y = floori(y), Z = floori(z); if (X < 0 || Y < 0 || Z < 0 || X > gn[0] - 2 || Y > gn[1] - 2 || Z > gn[2] - 2) { gr[0] = gr[1] = gr[2] = 0; return sp(0); } x -= X; y -= Y; z -= Z;
+  const v4 *g = grid + (X * GD + Y) * GD + Z; v4 a = mad(g[0], sub(g[1], g[0]), sp(z)), b = mad(g[GD], sub(g[GD + 1], g[GD]), sp(z)), c = mad(g[GD * GD], sub(g[GD * GD + 1], g[GD * GD]), sp(z)), d = mad(g[GD * GD + GD], sub(g[GD * GD + GD + 1], g[GD * GD + GD]), sp(z)), l = mad(a, sub(b, a), sp(y)), u = mad(c, sub(d, c), sp(y));
+  gr[0] = lx(u) - lx(l); gr[1] = (lx(b) - lx(a)) * (1 - x) + (lx(d) - lx(c)) * x; v4 z0 = mad(sub(g[1], g[0]), sub(sub(g[GD + 1], g[GD]), sub(g[1], g[0])), sp(y)), z1 = mad(sub(g[GD * GD + 1], g[GD * GD]), sub(sub(g[GD * GD + GD + 1], g[GD * GD + GD]), sub(g[GD * GD + 1], g[GD * GD])), sp(y)); gr[2] = lx(z0) + (lx(z1) - lx(z0)) * x; return mad(l, sub(u, l), sp(x));
+}
+// The surface close to a hair: like body_near, but only as far as a hair can get in a frame, and one answer is enough
+static i32 touch(v4 p, i32 cx, i32 cy, i32 cz, Contact *out) {
+  static i32 hit[96]; static f32 hd[96]; const f32 r = 1.9f; f32 fx = lx(p) - B.ox - cx * CELL, fy = ly(p) - B.oy - cy * CELL, fz = lz(p) - B.oz - cz * CELL, best = r * r, d4[4]; i32 n = 0, id = -1; v4 px = sp(lx(p)), py = sp(ly(p)), pz = sp(lz(p)), r2 = sp(r * r);
+  i32 x0 = maxi(0, cx - (fx < r)), x1 = mini(B.gx - 1, cx + (fx > CELL - r)), y0 = maxi(0, cy - (fy < r)), y1 = mini(B.gy - 1, cy + (fy > CELL - r)), z0 = maxi(0, cz - (fz < r)), z1 = mini(B.gz - 1, cz + (fz > CELL - r)); if (z0 > z1) return 0;
+  for (i32 x = x0; x <= x1; x++) for (i32 y = y0; y <= y1; y++) { i32 row = (x * B.gy + y) * B.gz, a = B.at[row + z0], e = B.at[row + z1 + 1]; for (i32 j = a; j < e; j += 4) { v4 u = sub(ld(B.sx + j), px), v = sub(ld(B.sy + j), py), w = sub(ld(B.sz + j), pz), d = add(add(mul(u, u), mul(v, v)), mul(w, w)); i32 m = wasm_i32x4_bitmask(wasm_f32x4_lt(d, r2)); if (e - j < 4) m &= (1 << (e - j)) - 1; if (!m) continue; st(d4, d);
+    while (m) { i32 q = __builtin_ctz(m), k = j + q, l = B.sl[k]; m &= m - 1; if (!(0x87 >> l & 1) || n == 96) continue; hit[n] = B.id[k]; hd[n++] = d4[q]; if (d4[q] < best) { best = d4[q]; id = B.id[k]; } } } }
+  if (id < 0) return 0; v4 n0 = ld(B.N + id * 4), N = sp(0), U = sp(0); f32 W = 0, H = 0; for (i32 q = 0; q < n; q++) { f32 w = 1.f - (hd[q] - best) * .36f; if (w <= 0.f) continue; i32 i = hit[q]; v4 ni = ld(B.N + i * 4); f32 g = dot3(ni, n0); if (g < .25f) continue; w = w * w * g; H += w * dot3(sub(p, ld(B.S + i * 4)), ni); N = mad(N, ni, sp(w)); U = mad(U, sub(ld(B.P + i * 4), ld(B.Q + i * 4)), sp(w)); W += w; }
+  if (W <= 0.f) return 0; W = 1.f / W; out->n = xyz(norm3(N)); out->u = xyz(mul(U, sp(W))); out->d = H * W; out->off = dot3(p, out->n) - H * W; return 1;
+}
+// ---------------------------------------------------------------- one frame
+EXPORT(hair_carry) void hair_carry(f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy, f32 dz) {
+  v4 x0 = sp(X), z0 = sp(Z), c = sp(cs), s = sp(sn), ax = sp(X + dx), ay = sp(dy), az = sp(Z + dz); i32 m = S.nb * S.k; for (i32 i = 0; i < m; i++) for (i32 t = 0; t < 2; t++) { P3 *p = (t ? S.q : S.p) + i; v4 x = sub(p->x, x0), z = sub(p->z, z0); p->x = add(ax, add(mul(c, x), mul(s, z))); p->y = add(p->y, ay); p->z = add(az, sub(mul(c, z), mul(s, x))); }
+  for (i32 k = 0; k < 4; k++) { f32 *h = S.H + k * 4, x = h[0] - (k == 3 ? X : 0), z = h[2] - (k == 3 ? Z : 0); h[0] = cs * x + sn * z + (k == 3 ? X + dx : 0); h[2] = cs * z - sn * x + (k == 3 ? Z + dz : 0); if (k == 3) h[1] += dy; }
+  for (i32 b = 0; b < S.nb; b++) { P3 d = S.dl[b]; S.dl[b].x = add(mul(c, d.x), mul(s, d.z)); S.dl[b].z = sub(mul(c, d.z), mul(s, d.x)); }
+}
+static void posed(const f32 *H, const P3 *r, P3 *o, i32 m) { v4 h[12]; for (i32 k = 0; k < 4; k++) for (i32 c = 0; c < 3; c++) h[k * 3 + c] = sp(H[k * 4 + c]); for (i32 i = 0; i < m; i++) { P3 a = r[i]; o[i].x = mad(mad(mad(h[9], h[0], a.x), h[3], a.y), h[6], a.z); o[i].y = mad(mad(mad(h[10], h[1], a.x), h[4], a.y), h[7], a.z); o[i].z = mad(mad(mad(h[11], h[2], a.x), h[5], a.y), h[8], a.z); } }
+static void turn(const f32 *H, f32 *q) {                        // the rotation in a matrix, as a quaternion
+  f32 s = 1.f / sqrtf_(H[0] * H[0] + H[1] * H[1] + H[2] * H[2]), a = H[0] * s, b = H[4] * s, c = H[8] * s, d = H[1] * s, e = H[5] * s, f = H[9] * s, g = H[2] * s, h = H[6] * s, i = H[10] * s, t = a + e + i;
+  if (t > 0) { f32 r = sqrtf_(1 + t), k = .5f / r; q[0] = (h - f) * k; q[1] = (c - g) * k; q[2] = (d - b) * k; q[3] = .5f * r; } else if (a > e && a > i) { f32 r = sqrtf_(1 + a - e - i), k = .5f / r; q[0] = .5f * r; q[1] = (b + d) * k; q[2] = (c + g) * k; q[3] = (h - f) * k; } else if (e > i) { f32 r = sqrtf_(1 - a + e - i), k = .5f / r; q[0] = (b + d) * k; q[1] = .5f * r; q[2] = (f + h) * k; q[3] = (c - g) * k; } else { f32 r = sqrtf_(1 - a - e + i), k = .5f / r; q[0] = (c + g) * k; q[1] = (f + h) * k; q[2] = .5f * r; q[3] = (d - b) * k; }
+}
+IN P3 rot(P3 v, P3 q, v4 w) { P3 t = pmul(pcross(q, v), sp(2)); return pad(pmad(v, t, w), pcross(q, t)); }
+IN P3 off_surface(P3 p, P3 q, const Plane *c, v4 al, v4 thick, v4 hf, v4 mu) {
+  v4 d = sub(sub(pdot(p, c->n), c->off), sub(thick, mul(pdot(c->u, c->n), sub(sp(1), al)))), in = wasm_f32x4_lt(d, sp(0)); if (!wasm_v128_any_true(in)) return p;
+  P3 a = pmad(p, c->n, mul(d, sp(-1))), s = psub(psub(a, q), pmul(c->u, hf)); s = pmad(s, c->n, mul(pdot(s, c->n), sp(-1))); v4 l = vsqrt(add(pdot(s, s), sp(1e-14f))), m = mul(vmin(mul(d, sp(-1)), sp(.03f)), mu), f = vmin(sp(1), vdiv(m, l)); a = pmad(a, s, mul(f, sp(-1)));
+  return (P3){ pick(in, a.x, p.x), pick(in, a.y, p.y), pick(in, a.z, p.z) };
+}
+// pr: 0 dt, 1 steps, 2 gravity cm/s2, 3 air drag 1/s, 4-6 wind cm/s, 7 time, 8 friction, 9 rubbing on other hair, 10 volume, 11 stiffness, 12 gap over the body, 13 hold
+EXPORT(hair_step) i32 hair_step(void) {
+  if (!S.n) return 0; const f32 *pr = S.pr; i32 K = S.k, m = S.nb * K, N = maxi(1, (i32)pr[1]); f32 dt = pr[0], h = dt / N; const f32 *Hn = B.col + S.head * 16;
+  if (S.fresh) for (i32 i = 0; i < 16; i++) S.H[i] = Hn[i]; for (i32 i = 0; i < 16; i++) { S.H0[i] = S.H[i]; S.H[i] = Hn[i]; } if (S.fresh) roots(); posed(S.H0, S.r, S.a, m); lean(S.a); roots(); posed(S.H, S.r, S.b, m); lean(S.b);
+  f32 sc = sqrtf_(S.H[0] * S.H[0] + S.H[1] * S.H[1] + S.H[2] * S.H[2]), i0 = 1.f / (S.H0[0] * S.H0[0] + S.H0[1] * S.H0[1] + S.H0[2] * S.H0[2]);
+  if (S.fresh) { posed(S.H, S.e, S.p, m); lean(S.p); for (i32 i = 0; i < m; i++) S.q[i] = S.p[i]; spread(S.p, S.q); f32 g[3]; for (i32 i = 0; i < m; i++) for (i32 l = 0; l < 4; l++) LANE(S.rho[i], l) = maxf(1e-6f, lx(sample(LANE(S.p[i].x, l), LANE(S.p[i].y, l), LANE(S.p[i].z, l), g))); S.fresh = 0; }
+  // hair rubs on hair: speeds draw together, and where it is packed tighter than it was groomed it moves apart
+  if (pr[9] > 0 || pr[10] > 0) { spread(S.p, S.q); for (i32 i = 0; i < m; i++) { if (i % K < 2) continue; for (i32 l = 0; l < 4; l++) { f32 g[3], x[3] = { LANE(S.p[i].x, l), LANE(S.p[i].y, l), LANE(S.p[i].z, l) }; v4 s = sample(x[0], x[1], x[2], g); f32 M = lx(s); if (M < 1e-6f) continue; f32 k = 1.f / M, ex = M / LANE(S.rho[i], l) - 1.05f, gl = sqrtf_(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) + 1e-9f, f = ex > 0 ? -minf(.10f, ex * .3f) * pr[10] * minf(1.f, gl * k * 2.f) / gl : 0;
+      f32 *px = &LANE(S.p[i].x, l), *qx = &LANE(S.q[i].x, l), *py = &LANE(S.p[i].y, l), *qy = &LANE(S.q[i].y, l), *pz = &LANE(S.p[i].z, l), *qz = &LANE(S.q[i].z, l); *qx -= (ly(s) * k - (*px - *qx)) * pr[9]; *qy -= (lz(s) * k - (*py - *qy)) * pr[9]; *qz -= (lw(s) * k - (*pz - *qz)) * pr[9]; *px += g[0] * f; *qx += g[0] * f; *py += g[1] * f; *qy += g[1] * f; *pz += g[2] * f; *qz += g[2] * f; } } }
+  // what each point may touch during this frame: one plane of the head, one of the body or the clothes
+  body_slice(1.f); const f32 *A = S.H0, *C = S.H;
+  for (i32 i = 0; i < m; i++) { Plane *c = S.c + i * 2; c[0].n = c[0].u = c[1].n = c[1].u = (P3){ sp(0), sp(0), sp(0) }; c[0].off = c[1].off = sp(-1e6f); if (i % K < 2) continue; for (i32 l = 0; l < 4; l++) { f32 x[3] = { LANE(S.p[i].x, l), LANE(S.p[i].y, l), LANE(S.p[i].z, l) }, r[3], g[3], e[3] = { x[0] - A[12], x[1] - A[13], x[2] - A[14] }; for (i32 q = 0; q < 3; q++) r[q] = (A[q * 4] * e[0] + A[q * 4 + 1] * e[1] + A[q * 4 + 2] * e[2]) * i0;
+      f32 d = field(r, g); if (d < 5.f) { f32 y[3], n[3]; for (i32 q = 0; q < 3; q++) { y[q] = C[q] * r[0] + C[4 + q] * r[1] + C[8 + q] * r[2] + C[12 + q]; n[q] = (C[q] * g[0] + C[4 + q] * g[1] + C[8 + q] * g[2]) / sc; } LANE(c[0].n.x, l) = n[0]; LANE(c[0].n.y, l) = n[1]; LANE(c[0].n.z, l) = n[2]; LANE(c[0].u.x, l) = y[0] - x[0]; LANE(c[0].u.y, l) = y[1] - x[1]; LANE(c[0].u.z, l) = y[2] - x[2]; LANE(c[0].off, l) = n[0] * y[0] + n[1] * y[1] + n[2] * y[2] - d * sc; }
+      v4 p = wasm_f32x4_make(x[0], x[1], x[2], 0); i32 cx, cy, cz; Contact k[1]; if (!cell_of(p, &cx, &cy, &cz) || !touch(p, cx, cy, cz, k)) continue; LANE(c[1].n.x, l) = lx(k[0].n); LANE(c[1].n.y, l) = ly(k[0].n); LANE(c[1].n.z, l) = lz(k[0].n); LANE(c[1].u.x, l) = lx(k[0].u); LANE(c[1].u.y, l) = ly(k[0].u); LANE(c[1].u.z, l) = lz(k[0].u); LANE(c[1].off, l) = k[0].off; } }
+  f32 q0[4], q1[4]; turn(S.H0, q0); turn(S.H, q1); if (q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2] + q0[3] * q1[3] < 0) for (i32 i = 0; i < 4; i++) q1[i] = -q1[i];
+  const f32 dr = minf(.5f, pr[3] * h), vmax_ = 900.f * h; const v4 keep = sp(1.f - dr), G = sp(-pr[2] * h * h), hf = sp(1.f / N), mu = sp(pr[8]), one = sp(1), two = sp(2), four = sp(4), zero = sp(0), eps = sp(1e-9f);
+  for (i32 t = 1; t <= N; t++) { f32 a = (f32)t / N, T = pr[7] - dt + a * dt, Q[4], ql = 0; for (i32 i = 0; i < 4; i++) { Q[i] = q0[i] + (q1[i] - q0[i]) * a; ql += Q[i] * Q[i]; } ql = 1.f / sqrtf_(ql); v4 al = sp(a);
+    for (i32 b = 0; b < S.nb; b++) { P3 *p = S.p + b * K, *q = S.q + b * K, *ga = S.a + b * K, *gb = S.b + b * K, *hd = S.h + b * K; Plane *c = S.c + b * K * 2; const v4 *hold = S.hold + b * K, *calm = S.calm + b * K, *clear = S.clear + b * K; f32 ph = b * 1.7f, gu = (1.f + .55f * sinf_(T * 2.1f + ph) + .35f * sinf_(T * 5.3f + ph * 2.3f)) * dr * h; v4 wx = sp(pr[4] * gu), wy = sp(pr[5] * gu), wz = sp(pr[6] * gu);
+      for (i32 j = 0; j < 2; j++) { q[j] = p[j]; p[j] = pmad(ga[j], psub(gb[j], ga[j]), al); }
+      for (i32 j = 2; j < K; j++) { P3 v = pmul(psub(p[j], q[j]), keep); q[j] = p[j]; { P3 gv = pmul(psub(gb[j], ga[j]), hf); v4 f = mul(calm[j], sp(h)); v = pmad(v, psub(gv, v), vdiv(f, add(one, f))); } v.x = add(v.x, wx); v.y = add(v.y, wy); v.z = add(v.z, wz); v4 l = vsqrt(add(pdot(v, v), eps)); v = pmul(v, vmin(one, vdiv(sp(vmax_), l))); v.y = add(v.y, G); p[j] = pad(p[j], v); v4 r = mul(hold[j], sp(h * h * pr[13])); r = vdiv(r, add(one, r)); p[j] = pmad(p[j], psub(pmad(ga[j], psub(gb[j], ga[j]), al), p[j]), r); }
+      v4 L = mul(S.len[b], sp(sc)), iL = vdiv(one, L), soft = vdiv(mul(mul(L, L), mul(L, L)), mul(S.stiff[b], sp(pr[11] * h * h))); P3 R = { sp(Q[0] * ql), sp(Q[1] * ql), sp(Q[2] * ql) }; v4 Rw = sp(Q[3] * ql);
+      for (i32 j = 1; j < K - 1; j++) { v4 w0 = j > 2 ? one : zero, w1 = j > 1 ? one : zero; P3 tg = rot(hd[j], R, Rw), e = psub(p[j + 1], p[j]);
+        P3 C_ = pmul(psub(pmul(e, iL), tg), vdiv(L, add(add(w0, mul(four, w1)), add(one, soft)))); p[j + 1] = psub(p[j + 1], C_); if (j > 1) p[j] = pmad(p[j], C_, two); if (j > 2) p[j - 1] = psub(p[j - 1], C_);
+        e = psub(p[j + 1], p[j]); v4 l = vsqrt(add(pdot(e, e), eps)), f = vdiv(sub(one, vdiv(L, l)), add(one, w1)); p[j + 1] = pmad(p[j + 1], e, mul(f, sp(-1))); if (j > 1) p[j] = pmad(p[j], e, f);
+        e = psub(p[j + 1], p[j]); P3 d = pmul(e, vdiv(one, vsqrt(add(pdot(e, e), eps)))), x = pcross(tg, d); v4 c1 = add(one, pdot(tg, d)), ok = wasm_f32x4_gt(c1, sp(.02f)), s = vdiv(one, vsqrt(vmax(mul(two, c1), sp(.02f)))); x = pmul(x, s); v4 w = mul(c1, s);
+        x.x = pick(ok, x.x, zero); x.y = pick(ok, x.y, zero); x.z = pick(ok, x.z, zero); w = pick(ok, w, one); P3 xr = pcross(x, R); v4 nw = sub(mul(w, Rw), pdot(x, R)); R = (P3){ add(xr.x, add(mul(w, R.x), mul(Rw, x.x))), add(xr.y, add(mul(w, R.y), mul(Rw, x.y))), add(xr.z, add(mul(w, R.z), mul(Rw, x.z))) }; Rw = nw; }
+      v4 th = add(S.thick[b], sp(pr[12])); for (i32 j = 2; j < K; j++) { p[j] = off_surface(p[j], q[j], c + j * 2 + 1, al, th, hf, mu); p[j] = off_surface(p[j], q[j], c + j * 2, al, mul(clear[j], sp(sc)), hf, mu); }
+    } }
+  // back into the head's space, as the distance from the groomed place
+  f32 i1 = 1.f / (sc * sc); i32 bad = 0; for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < K; j++) { i32 o = b * K + j; for (i32 l = 0; l < 4; l++) { i32 i = b * 4 + l; if (i >= S.n) break; f32 e[3] = { LANE(S.p[o].x, l) - C[12], LANE(S.p[o].y, l) - C[13], LANE(S.p[o].z, l) - C[14] }, *u = S.out + (i * K + j) * 4, r[3] = { LANE(S.e[o].x, l), LANE(S.e[o].y, l), LANE(S.e[o].z, l) }; for (i32 q = 0; q < 3; q++) { u[q] = (C[q * 4] * e[0] + C[q * 4 + 1] * e[1] + C[q * 4 + 2] * e[2]) * i1 - r[q]; if (!(absf(u[q]) < 400.f)) bad = 1; } u[3] = 0; } }
+  if (bad) { S.fresh = 1; for (i32 i = 0; i < S.n * K * 4; i++) S.out[i] = 0; return -1; } return 0;
+}
+EXPORT(hair_fresh) void hair_fresh(void) { S.fresh = 1; }
+
+// ---------------------------------------------------------------- grooming aids
+// lift points (x, y, z, any; head's space) to their clearance over the head, and off the body as it stands now
+EXPORT(hair_lift) void hair_lift(f32 *p, const f32 *clear, i32 n, f32 gap) {
+  const f32 *H = B.col + S.head * 16; f32 g[3], s = 1.f / (H[0] * H[0] + H[1] * H[1] + H[2] * H[2]);
+  for (i32 i = 0; i < n; i++, p += 4) { if (clear[i] < -1.f) continue; for (i32 t = 0; t < 3; t++) { f32 d = field(p, g); if (d >= clear[i]) break; for (i32 c = 0; c < 3; c++) p[c] += g[c] * (clear[i] - d); }
+    v4 x = add(add(mul(ld(H), sp(p[0])), mul(ld(H + 4), sp(p[1]))), add(mul(ld(H + 8), sp(p[2])), ld(H + 12))); i32 a, b, c; Contact k[2]; if (!cell_of(x, &a, &b, &c) || !body_near(x, a, b, c, 0x87, k) || k[0].d >= gap || k[0].d < -4.f) continue; v4 e = mul(k[0].n, sp((gap - k[0].d) * s)); for (i32 q = 0; q < 3; q++) p[q] += dot3(ld(H + q * 4), e); }
+}
+// How much light reaches each point through the rest of the hair and past the head, from every side: a mean and a direction per point,
+// so that hair shades itself softly and correctly for any lamp. P: n strands of k points (x, y, z, width); out: 4 bytes per point
+EXPORT(hair_shade) void hair_shade(const f32 *P, i32 n, i32 k, f32 absorb, u8 *out) {
+  f32 lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }; for (i32 i = 0; i < n * k * 4; i += 4) for (i32 c = 0; c < 3; c++) { lo[c] = minf(lo[c], P[i + c]); hi[c] = maxf(hi[c], P[i + c]); }
+  f32 h = .45f; i32 N[3]; for (;;) { usize t = 1; for (i32 c = 0; c < 3; c++) { N[c] = floori((hi[c] - lo[c]) / h) + 5; t *= (usize)N[c]; } if (t < 420000) break; h *= 1.05f; } for (i32 c = 0; c < 3; c++) lo[c] -= 2 * h;
+  usize keep_ = mark(); i32 X = N[0], Y = N[1], Z = N[2], T = X * Y * Z; f32 *D = NEW(f32, T), *E1 = NEW(f32, T), *E2 = NEW(f32, T), *E3 = NEW(f32, T), *V = NEW(f32, T); v4 *M = NEW(v4, T); for (i32 i = 0; i < T; i++) { D[i] = 0; M[i] = sp(0); }
+  for (i32 i = 0; i < n; i++) for (i32 j = 0; j < k - 1; j++) { const f32 *a = P + (i * k + j) * 4, *b = a + 4; f32 dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], area = sqrtf_(dx * dx + dy * dy + dz * dz) * a[3]; i32 m = 1 + (area > 0 ? floori(sqrtf_(dx * dx + dy * dy + dz * dz) / h) : 0); area /= m; for (i32 s = 0; s < m; s++) { f32 t = (s + .5f) / m, x = (a[0] + dx * t - lo[0]) / h, y = (a[1] + dy * t - lo[1]) / h, z = (a[2] + dz * t - lo[2]) / h; i32 u = floori(x), v = floori(y), w = floori(z); x -= u; y -= v; z -= w; f32 *d = D + (u * Y + v) * Z + w; f32 A = area * (1 - x), C = area * x;
+      d[0] += A * (1 - y) * (1 - z); d[1] += A * (1 - y) * z; d[Z] += A * y * (1 - z); d[Z + 1] += A * y * z; d += Y * Z; d[0] += C * (1 - y) * (1 - z); d[1] += C * (1 - y) * z; d[Z] += C * y * (1 - z); d[Z + 1] += C * y * z; } }
+  for (i32 x = 0; x < X; x++) for (i32 y = 0; y < Y; y++) for (i32 z = 0; z < Z; z++) { i32 i = (x * Y + y) * Z + z; f32 g[3], p[3] = { lo[0] + x * h, lo[1] + y * h, lo[2] + z * h }, d = field(p, g), t = D[i] / (h * h * h) * absorb * h + (d < -.5f ? 9.f : 0.f), e = 1.f / (1.f + t + .5f * t * t + .1667f * t * t * t); D[i] = t; E1[i] = e; E2[i] = 1.f / (1.f + 1.414f * t + t * t + .4714f * t * t * t); E3[i] = 1.f / (1.f + 1.732f * t + 1.5f * t * t + .866f * t * t * t); }
+  for (i32 a = -1; a <= 1; a++) for (i32 b = -1; b <= 1; b++) for (i32 c = -1; c <= 1; c++) { i32 q = (a != 0) + (b != 0) + (c != 0); if (!q) continue; const f32 *E = q == 1 ? E1 : q == 2 ? E2 : E3; f32 il = 1.f / sqrtf_(q); v4 w = mul(wasm_f32x4_make(a * il * 3.f, b * il * 3.f, c * il * 3.f, 1), sp(1.f / 26.f)); i32 st_ = (a * Y + b) * Z + c;   // light comes from (a, b, c)
+    for (i32 xi = 0; xi < X; xi++) { i32 x = a > 0 ? X - 1 - xi : xi; for (i32 yi = 0; yi < Y; yi++) { i32 y = b > 0 ? Y - 1 - yi : yi; for (i32 zi = 0; zi < Z; zi++) { i32 z = c > 0 ? Z - 1 - zi : zi, i = (x * Y + y) * Z + z; i32 in = x + a >= 0 && x + a < X && y + b >= 0 && y + b < Y && z + c >= 0 && z + c < Z; f32 v = in ? V[i + st_] * E[i + st_] : 1.f; V[i] = v; M[i] = mad(M[i], w, sp(v)); } } } }
+  for (i32 i = 0; i < n * k; i++) { const f32 *a = P + i * 4; f32 x = (a[0] - lo[0]) / h, y = (a[1] - lo[1]) / h, z = (a[2] - lo[2]) / h; i32 u = floori(x), v = floori(y), w = floori(z); x -= u; y -= v; z -= w; const v4 *g = M + (u * Y + v) * Z + w, *f = g + Y * Z; v4 p = mad(g[0], sub(g[1], g[0]), sp(z)), q = mad(g[Z], sub(g[Z + 1], g[Z]), sp(z)), r = mad(f[0], sub(f[1], f[0]), sp(z)), s = mad(f[Z], sub(f[Z + 1], f[Z]), sp(z)); p = mad(p, sub(q, p), sp(y)); r = mad(r, sub(s, r), sp(y)); p = mad(p, sub(r, p), sp(x));
+    f32 o[4] = { lx(p) * .5f + .5f, ly(p) * .5f + .5f, lz(p) * .5f + .5f, lw(p) }; for (i32 c = 0; c < 4; c++) out[i * 4 + c] = (u8)(minf(1.f, maxf(0.f, o[c])) * 255.f + .5f); }
+  release(keep_);
+}
