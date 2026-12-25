@@ -33,7 +33,7 @@ export class Clothes {
   get any() { for (const _ in this.parts) return true; return false; }
   // called every frame with the pose that is about to be drawn
   step(dt) {
-    const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; this.col.shoe = h.garments.feet ? 1.25 : 0; if (!this.any) { this.dt = 0; return; }
+    const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any) { this.dt = 0; return; }
     if (!this.busy && this.dt > 0) { const bones = h.rig.bones.slice(), rest = this.col.gather('cur', new Float32Array(this.col.n * 4)), o = { dt: Math.min(this.dt, 1 / 20), bones, rest, ramp: this.settled ? null : this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.tools }; this.dt = 0; this.settled = true;
       if (this.w) { this.busy = true; this.ask('step', { o }, [rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
     this.follow();

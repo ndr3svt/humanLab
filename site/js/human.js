@@ -89,7 +89,7 @@ export class Human {
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
     const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(c); w.chest.value = f.top === 'bare' ? 1 : 0; w.bodyHair.value = fem ? 0 : .42;
     this.garments = G; this.spread = Math.max(tI.spread || 0, bI.spread || 0); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
-    this.cover(); this.setIdentity(true); this.setHair();
+    this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); this.setHair();
   }
   // colours and prints change without sewing anything again
   tint(c) { if (c) this.paintFit?.(c); const u = this.cu, P = this.clothes.parts; if (P.top) { P.top.u.a.value.copy(u.tee.value); P.top.u.b.value.copy(u.tee2.value); P.top.u.pattern.value = u.pattern.value; } if (P.bottom) { P.bottom.u.a.value.copy(u.jeans.value); P.bottom.u.b.value.copy(u.jeans2.value); P.bottom.u.pattern.value = u.pattern2.value; P.bottom.u.wash.value = u.wash.value; } }

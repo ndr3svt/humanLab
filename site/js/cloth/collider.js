@@ -23,15 +23,20 @@ export class Collider {
     // points that lost all their triangles in the thinning have no surface to offer
     { const used = new Uint8Array(refs.length); for (const v of tris) used[v] = 1; const to = new Int32Array(refs.length); let n = 0; for (let i = 0; i < refs.length; i++) if (used[i]) { to[i] = n; refs[n] = refs[i]; label[n] = label[i]; for (let q = 0; q < 4; q++) { si[n * 4 + q] = si[i * 4 + q]; sw[n * 4 + q] = sw[i * 4 + q]; } n++; } refs.length = label.length = n; si.length = sw.length = n * 4; tris.forEach((v, i) => tris[i] = to[v]); }
     this.refs = refs; this.n = refs.length; this.label = Uint8Array.from(label); this.tri = Uint32Array.from(tris); this.si = Uint8Array.from(si); this.sw = Float32Array.from(sw); this.rest = new Float32Array(this.n * 4);
-    { const m = sets.at(-1).m, N = restNormals(m.d.pos, m.triAll || m.tri, m.n); this.nor = new Float32Array(this.n * 3); this.low = []; refs.forEach(([q, v], i) => { if (q === m && m.d.pos[v * 3 + 1] < 13) { this.low.push(i); for (let c = 0; c < 3; c++) this.nor[i * 3 + c] = N[v * 3 + c]; } }); }
+    { const N = new Map(sets.map(({ m }) => [m, null])); this.nor = new Float32Array(this.n * 3); this.low = []; refs.forEach(([m, v], i) => { if (m.d.pos[v * 3 + 1] > 17) return; if (!N.get(m)) N.set(m, restNormals(m.d.pos, m.triAll || m.tri, m.n)); this.low.push(i); for (let c = 0; c < 3; c++) this.nor[i * 3 + c] = N.get(m)[v * 3 + c]; }); }
     this.groups = []; for (let i = 0; i < refs.length;) { const m = refs[i][0]; let j = i; while (j < refs.length && refs[j][0] === m) j++; this.groups.push([m, i, Int32Array.from(refs.slice(i, j), r => r[1] * 3)]); i = j; }
+  }
+  // how far the shoe (a mesh with .pos) stands off the skin, measured along the skin's normals
+  shod(shoe) {
+    if (!shoe) { this.over = null; return; } const S = shoe.pos, N = this.nor, O = this.over = new Float32Array(this.low.length);
+    this.low.forEach((i, k) => { const v = this.refs[i][1] * 3, m = this.refs[i][0], F = m.base || m.d.pos, x = F[v], y = F[v + 1], z = F[v + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2]; let t = 0; for (let j = 0; j < S.length; j += 3) { const p = S[j] - x, q = S[j + 1] - y, r = S[j + 2] - z, d = p * a + q * b + r * c; if (d > t && d < 5 && p * p + q * q + r * r - d * d < 1.1) t = d; } O[k] = t ? t + .15 : y < 9 ? .4 : 0; });
   }
   // marks the points of a mesh that the collider reads, so that they keep moving even when clothes hide them
   uses(m) { const u = new Uint8Array(m.n); for (const [q, , v] of this.groups) if (q === m) for (const i of v) u[i / 3] = 1; return u; }
   // rest positions with the current shape, expression and muscle bulges; src: 'cur' while moving, 'base' for the resting shape
   gather(src = 'cur', out = this.rest) { for (const [m, at, v] of this.groups) { const P = m[src] || m.cur; for (let k = 0, o = at * 4; k < v.length; k++, o += 4) { const i = v[k]; out[o] = P[i]; out[o + 1] = P[i + 1]; out[o + 2] = P[i + 2]; out[o + 3] = 1; } }
-    // a shoe is the foot, a little thicker
-    if (this.shoe) for (const i of this.low) { const o = i * 4, w = this.shoe * Math.min(1, Math.max(0, (13 - out[o + 1]) / 3)); out[o] += this.nor[i * 3] * w; out[o + 1] += this.nor[i * 3 + 1] * w; out[o + 2] += this.nor[i * 3 + 2] * w; } return out; }
+    // a shoe is the foot, as much thicker as the shoe stands off it
+    if (this.over) this.low.forEach((i, k) => { const o = i * 4, w = this.over[k]; out[o] += this.nor[i * 3] * w; out[o + 1] += this.nor[i * 3 + 1] * w; out[o + 2] += this.nor[i * 3 + 2] * w; }); return out; }
 }
 export function restNormals(P, tri, n) {
   const N = new Float32Array(n * 3); for (let t = 0; t < tri.length; t += 3) { const a = tri[t] * 3, b = tri[t + 1] * 3, c = tri[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } }

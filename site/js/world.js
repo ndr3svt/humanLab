@@ -12,8 +12,8 @@ export class World {
     this.feet = T.uniformArray([0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 1)), 'vec4');
     const box = Fn(([p]) => p.sub(vec2(STEP.x, STEP.z)).abs().sub(vec2(STEP.w / 2, STEP.d / 2)).max(0).length()), stool = Fn(([p]) => p.sub(vec2(STOOL.x, STOOL.z)).length());
     const sm = new THREE.ShadowNodeMaterial(); sm.opacityNode = Fn(() => { const p = positionWorld.xz.toVar(); return smoothstep(150, 40, p.sub(mid).length()).max(smoothstep(95, 15, box(p)).mul(kS)).max(smoothstep(110, 30, stool(p)).mul(kT)).mul(stage.shade); })();
-    const plane = () => new THREE.CircleGeometry(3000, 48).rotateX(-Math.PI / 2), fl = add(plane(), sm); fl.castShadow = false; this.floor = fl;
-    const om = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); om.colorNode = vec3(0, 0, 0);
+    sm.mrtNode = T.mrt({ skin: vec4(0), alb: vec4(0) }); const plane = () => new THREE.CircleGeometry(3000, 48).rotateX(-Math.PI / 2), fl = add(plane(), sm); fl.castShadow = false; this.floor = fl;
+    const om = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); om.colorNode = vec3(0, 0, 0); om.mrtNode = T.mrt({ skin: vec4(0), alb: vec4(0) });
     om.opacityNode = Fn(() => { const p = positionWorld.xz.toVar(); let o = float(1); for (let i = 0; i < 4; i++) { const f = this.feet.element(i), d = p.sub(f.xz).length(), h = f.y.max(0); o = o.mul(float(1).sub(exp(d.mul(d).negate().div(h.mul(5).add(34))).mul(exp(h.mul(-.22))).mul(.6))); }
       o = o.mul(float(1).sub(smoothstep(34, 8, stool(p)).mul(.16).mul(kT))).mul(float(1).sub(exp(box(p).mul(-.16)).mul(.26).mul(kS))); return float(1).sub(o).mul(.9); })();
     const ol = add(plane(), om, 0, .05); ol.castShadow = ol.receiveShadow = false; ol.renderOrder = 1;
