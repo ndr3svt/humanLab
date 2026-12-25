@@ -1,0 +1,38 @@
+# Publishes the live demo on GitHub Pages:
+#   /        site/ from main
+#   /airy/   site/ from the airy-ui branch, which stays independent and is never merged by this
+# Runs on every push to main. After a change on airy-ui, start it by hand: Actions > Live demo > Run workflow (branch: main).
+name: Live demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: main, path: main }
+      - uses: actions/checkout@v6
+        with: { ref: airy-ui, path: airy }
+      - name: Put both versions side by side
+        run: |
+          cp -r main/site public
+          cp -r airy/site public/airy
+          rm public/dev.html public/airy/dev.html
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: public }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: pages
+        uses: actions/deploy-pages@v5

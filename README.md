@@ -5,6 +5,8 @@
 ![WebGPU, WebGL 2 fallback](https://img.shields.io/badge/WebGPU-WebGL_2_fallback-2f4a6d)
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-2f4a6d)](LICENSE)
 
+**[Open the live demo](https://ndr3svt.github.io/humanLab/)** or its [quiet white version](https://ndr3svt.github.io/humanLab/airy/) (branch `airy-ui`). Nothing to install; about 35 MB to load.
+
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
