@@ -64,14 +64,41 @@ export class Layer {
   }
   run(bones) {
     const { a, b, ia, ib, A, pb, gap, fd } = this, C = 1 / 3.4, NA = ia.length, NB = ib.length, X = this.X ||= new Float32Array(NA * 3), D = this.D ||= new Float32Array(NA * 3);
-    if (!this.nf) { this.nf = Int32Array.from(this.nb.flatMap(n => [...n])); this.ns = new Int32Array(NA + 1); this.nb.forEach((n, k) => this.ns[k + 1] = this.ns[k] + n.length); this.lst = new Int32Array(NA); this.stamp = new Int32Array(NA); this.tick = 0; }
+    if (!this.nf) { this.nf = Int32Array.from(this.nb.flatMap(n => [...n])); this.ns = new Int32Array(NA + 1); this.nb.forEach((n, k) => this.ns[k + 1] = this.ns[k] + n.length); this.closest = new Int32Array(NA).fill(-1); this.lst = new Int32Array(NA); this.stamp = new Int32Array(NA); this.tick = 0; }
     this.pose(b, ib, bones, pb, 6); this.pose(a, ia, bones, X, 3, A);
     let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let o = 0; o < NB * 6; o += 6) { const x = pb[o], y = pb[o + 1], z = pb[o + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     const nx = Math.floor((x1 - x0) * C) + 1, ny = Math.floor((y1 - y0) * C) + 1, nz = Math.floor((z1 - z0) * C) + 1, NC = nx * ny * nz; if (NC > 200000) return 0; if (!this.head || this.head.length < NC) this.head = new Int32Array(NC * 2); const head = this.head, next = this.next; head.fill(-1, 0, NC);
     for (let k = 0, o = 0; k < NB; k++, o += 6) { const c = (Math.floor((pb[o] - x0) * C) * ny + Math.floor((pb[o + 1] - y0) * C)) * nz + Math.floor((pb[o + 2] - z0) * C); next[k] = head[c]; head[c] = k; }
     D.fill(0); let any = 0; const lst = this.lst, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, core = this.core;
     for (let k = 0; k < NA; k++) { if (fd[k] < .01) continue; const o = k * 3, x = X[o], y = X[o + 1], z = X[o + 2], gx = Math.floor((x - x0) * C), gy = Math.floor((y - y0) * C), gz = Math.floor((z - z0) * C); if (gx < -1 || gy < -1 || gz < -1 || gx > nx || gy > ny || gz > nz) continue; let bd = 1e9, bi = -1;
-      for (let u = Math.max(0, gx - 1), ue = Math.min(nx - 1, gx + 1); u <= ue; u++) for (let v = Math.max(0, gy - 1), ve = Math.min(ny - 1, gy + 1); v <= ve; v++) { const r = (u * ny + v) * nz; for (let w = Math.max(0, gz - 1), we = Math.min(nz - 1, gz + 1); w <= we; w++) for (let q = head[r + w]; q >= 0; q = next[q]) { const j = q * 6, dx = pb[j] - x, dy = pb[j + 1] - y, dz = pb[j + 2] - z, e = dx * dx + dy * dy + dz * dz; if (e < bd) { bd = e; bi = j; } } }
+      // Last frame's closest sample is an upper bound, never a substitute
+      // for the search. Skip whole cells whose box is farther than that bound.
+      const prev = this.closest[k];
+      if (prev >= 0) {
+        const dx=pb[prev]-x, dy=pb[prev+1]-y, dz=pb[prev+2]-z;
+        const d2=dx*dx+dy*dy+dz*dz;
+        if (d2 < 3.4*3.4) { bd=d2; bi=prev; }
+      }
+      const Xc=x-x0-3.4*gx, Yc=y-y0-3.4*gy, Zc=z-z0-3.4*gz;
+      for (let u=Math.max(0,gx-1); u<=Math.min(nx-1,gx+1); u++) {
+        const du=u===gx?0:u<gx?Xc:3.4-Xc;
+        if (du*du>bd) continue;
+        for (let v=Math.max(0,gy-1); v<=Math.min(ny-1,gy+1); v++) {
+          const dv=v===gy?0:v<gy?Yc:3.4-Yc;
+          const uv=du*du+dv*dv;
+          if (uv>bd) continue;
+          const r=(u*ny+v)*nz;
+          for (let w=Math.max(0,gz-1); w<=Math.min(nz-1,gz+1); w++) {
+            const dw=w===gz?0:w<gz?Zc:3.4-Zc;
+            if (uv+dw*dw>bd) continue;
+            for (let q=head[r+w]; q>=0; q=next[q]) {
+              const j=q*6, dx=pb[j]-x, dy=pb[j+1]-y, dz=pb[j+2]-z, e=dx*dx+dy*dy+dz*dz;
+              if (e<bd) { bd=e; bi=j; }
+            }
+          }
+        }
+      }
+      this.closest[k]=bi;
       if (bi >= 0) { let g = gap - ((x - pb[bi]) * pb[bi + 3] + (y - pb[bi + 1]) * pb[bi + 4] + (z - pb[bi + 2]) * pb[bi + 5]); if (g > 0 && g < this.max && bd < (g + this.reach) * (g + this.reach)) { if (core) { const u = x - mx, w = z - mz; if (u * pb[bi + 3] + w * pb[bi + 5] < -.2 * Math.hypot(u, w)) continue; } g *= fd[k]; D[o] = pb[bi + 3] * g; D[o + 1] = pb[bi + 4] * g * this.ky; D[o + 2] = pb[bi + 5] * g; lst[any++] = k; } } }
     if (!any) return 0;
     // spread the push outwards ring by ring so that it reads as cloth being lifted, never less than needed
