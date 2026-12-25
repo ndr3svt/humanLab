@@ -2,16 +2,19 @@
 import { shoeMaterial } from './cloth.js';
 export const TOP = {
   bare: { label: 'None' }, sports: { label: 'Sports top', fit: 'sports' }, fitted: { label: 'Fitted tank', fit: 'fitted' }, long: { label: 'Base layer', fit: 'long' }, swim: { label: 'Swimsuit', fit: 'swim', one: true },
-  tee: { label: 'T-shirt', cut: 'tee' }, tank: { label: 'Loose tank', cut: 'tank' }, crop: { label: 'Cropped tee', cut: 'crop' }, longsleeve: { label: 'Long sleeve', cut: 'longsleeve' }, blouse: { label: 'Blouse', cut: 'blouse' }, sweater: { label: 'Sweater', cut: 'sweater', spread: 1 },
+  tee: { label: 'T-shirt', cut: 'tee' }, tank: { label: 'Loose tank', cut: 'tank' }, crop: { label: 'Cropped tee', cut: 'crop' }, longsleeve: { label: 'Long sleeve', cut: 'longsleeve' }, blouse: { label: 'Blouse', cut: 'blouse' }, sweater: { label: 'Sweater', cut: 'sweater', spread: 1 }, hoodie: { label: 'Hoodie', cut: 'hoodie', spread: 1.2 },
   dress: { label: 'Dress', cut: 'dress', one: true, open: true, spread: 1.6 }, shift: { label: 'Shift dress', cut: 'shift', one: true, open: true, spread: 1.6 } };
 export const BOTTOM = {
   none: { label: 'None' }, cycling: { label: 'Cycling shorts', fit: 'cycling' }, leggings: { label: 'Leggings', fit: 'leggings' }, shorts: { label: 'Shorts', cut: 'shorts' }, denim: { label: 'Denim shorts', cut: 'denim' },
-  jeans: { label: 'Jeans', cut: 'jeans', long: true }, chinos: { label: 'Chinos', cut: 'chinos', long: true }, wide: { label: 'Wide trousers', cut: 'wide', long: true }, skirt: { label: 'Skirt', cut: 'skirt', open: true, spread: 1.4 }, circle: { label: 'Circle skirt', cut: 'circle', open: true, spread: 2.4 }, gathered: { label: 'Gathered skirt', cut: 'gathered', open: true, spread: 2.4 } };
+  jeans: { label: 'Jeans', cut: 'jeans', long: true }, chinos: { label: 'Chinos', cut: 'chinos', long: true }, wide: { label: 'Wide trousers', cut: 'wide', long: true }, skirt: { label: 'Skirt', cut: 'skirt', open: true, spread: 1.4 }, circle: { label: 'Circle skirt', cut: 'circle', open: true, spread: 2.4 }, gathered: { label: 'Gathered skirt', cut: 'gathered', full: true, open: true, spread: 2.4 } };
+export const OUTER = { none: { label: 'None' }, cardigan: { label: 'Cardigan', cut: 'cardigan', dye: '#b9a98a', spread: 4 }, zip: { label: 'Zip hoodie', cut: 'zip', dye: '#4d5a4c', spread: 4.6 }, jacket: { label: 'Denim jacket', cut: 'jacket', dye: '#3a5478', spread: 5 }, coat: { label: 'Wool coat', cut: 'coat', dye: '#8a6f4e', spread: 8, open: true } };
 export const FEET = { bare: { label: 'Barefoot' }, socks: { label: 'Socks', sock: 17 }, trainers: { label: 'Trainers', file: 'shoes', mat: shoeMaterial, sole: 2.12 } };
 export const UNDER = { briefs: 'Briefs', trunks: 'Trunks' };
 // What a person really wears once the pieces are put together. The recipe keeps every choice, so trousers come back when the
 // dress comes off. bare: the chest may be uncovered. The editor and the human both go by this.
 export function outfit(c, sex, bare) {
   const top = c.top === 'bare' && !bare ? 'sports' : c.top, tI = TOP[top], dress = !!(tI.one && tI.cut), bottom = dress && BOTTOM[c.bottom].cut ? 'none' : c.bottom, bI = BOTTOM[bottom], under = UNDER[c.under] ? c.under : sex === 'f' ? 'briefs' : 'trunks', swim = top === 'swim', over = !!bI.fit;
-  return { top, bottom, feet: c.feet, under, dress, swim, over, cut: over ? bI.fit : swim ? 'swim' : under, pattern: !!tI.cut, underSeen: !swim && !over && (!!bI.open || bottom === 'none') };
+  return { top, bottom, outer: OUTER[c.outer] && c.outerOn !== false ? c.outer : 'none', feet: c.feet, under, dress, swim, over, cut: over ? bI.fit : swim ? 'swim' : under, pattern: !!tI.cut, underSeen: !swim && !over && (!!bI.open || bottom === 'none') };
 }
+// everything that decides how the clothes are cut and sewn; colours and prints are not among it
+export const sewn = c => JSON.stringify([c.feet, c.under, c.tuck, c.outerOn !== false, ...['top', 'bottom', 'outer'].map(s => [c[s], c[s + 'Cut'], c[s + 'Moves'], c[s + 'Fabric'], Object.entries(c[s + 'Parts'] || {}).filter(([, v]) => v.f).map(([k, v]) => k + v.f)])]);

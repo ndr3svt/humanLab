@@ -37,7 +37,9 @@ f32 sinf_(f32 x);
 #define NEW(T, n) ((T *)alloc(sizeof(T) * (usize)(n)))
 
 // ---------------------------------------------------------------- the moving body, and anything else worn underneath
-#define LABELS 8
+// torso, left and right arm, left and right leg, neck, hands; 7: a garment underneath, 8 and 9: its left and right sleeve
+#define LABELS 10
+#define LIMB_OF(l) ((l) == 8 ? 1 : (l) == 9 ? 2 : (l))
 typedef struct {
   i32 nv, nt;            // skinned vertices and triangles
   i32 cap, n;            // points in the collider: skin first, then the garments that lie under the current one
@@ -51,7 +53,7 @@ typedef struct {
   f32 speed;             // farthest any skin point moved during this frame
   f32 col[128 * 16];     // joint matrices in the world, as columns
   i32 fresh;
-  f32 mid[8 * 40 * 4];   // middle of each limb, by height
+  f32 mid[LABELS * 40 * 4];   // middle of each limb, by height
 } Body;
 extern Body B;
 #define CELL 3.f

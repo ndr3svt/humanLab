@@ -15,6 +15,7 @@ import { Human } from './human.js';
 import { World } from './world.js';
 import { Actions, ACTIONS } from './actions.js';
 import { Measures, normalise, DEFAULT, PATTERNS } from './recipe.js';
+import { sewn } from './wardrobe.js';
 import { expand } from './face.js';
 import { HANDS } from './hands.js';
 import { setMakeup } from './makeup.js';
@@ -33,12 +34,12 @@ export class HumanLab {
     const s = r.skin, u = h.u; u.tone.value = s.tone; u.redness.value = s.redness; u.freckles.value = s.freckles; u.stubble.value = s.stubble; u.oil.value = s.oil; u.relief.value = s.relief; u.veins.value = s.veins; u.lipTint.value = s.lips; u.sun.value = s.sun;
     const e = r.eyes, E = h.eu; E.iris.value.set(e.color); E.iris2.value.set(e.inner); E.pupil.value = e.pupil; E.ring.value = e.ring; E.red.value = e.red;
     const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; h.hu.roots.value = H.roots; st.hair.tint(col); st.hair.gloss.value = 2 * H.gloss; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = H.style === 'buzz' ? .36 : .06; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes * (1 + .2 * r.makeup.mascara); h.hu.mascara.value = r.makeup.mascara; setMakeup(h.mu, r.makeup);
-    const c = r.clothes; for (const k of ['tee', 'tee2', 'jeans', 'jeans2', 'shoe', 'accent']) this.dye(h.cu[k].value.set(c[k])); h.cu.wash.value = c.wash; h.cu.pattern.value = PATTERNS.indexOf(c.pattern); h.cu.pattern2.value = PATTERNS.indexOf(c.pattern2); h.tint(c); if (r.sex === 'f') u.stubble.value = 0;
+    const c = r.clothes; for (const k of ['tee', 'tee2', 'jeans', 'jeans2', 'coat', 'coat2', 'shoe', 'accent']) this.dye(h.cu[k].value.set(c[k])); h.cu.wash.value = c.wash; h.cu.pattern.value = PATTERNS.indexOf(c.pattern); h.cu.pattern2.value = PATTERNS.indexOf(c.pattern2); h.cu.pattern3.value = PATTERNS.indexOf(c.pattern3); h.tint(c); if (r.sex === 'f') u.stubble.value = 0;
     const cfg = { style: H.style, length: H.length, volume: H.volume, density: H.density, curl: H.curl, side: H.side, tie: H.tie, front: H.front, clump: H.clump, frizz: H.frizz, hold: H.hold, stiff: H.stiff, seed: H.seed, quality: this.hairQ, brush: null }, touched = H.brush[H.style]?.s === H.seed ? H.brush[H.style] : null, bk = JSON.stringify([H.style, touched]); if (touched?.d || touched?.l) cfg.brush = { d: touched.d, l: touched.l }; if (bk !== this.bk) { this.bk = bk; h.setBrush(touched, H.style); } const hairNew = JSON.stringify(cfg) !== this.hk; this.hk = JSON.stringify(cfg); Object.assign(h.hairCfg, cfg);
     if (!this.dragging) h.shape = JSON.stringify([r.coef, r.scale, r.asym]);
     if (!same('sculpt')) h.setSculpt(r.sculpt || {}); else if (!same('coef') || !same('scale') || !same('asym')) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
-    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c.top, c.bottom, c.feet, c.under, c.topCut, c.bottomCut, c.topMoves, c.bottomMoves, c.topFabric, c.bottomFabric, c.tuck, r.sex, bare, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; }
+    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([sewn(c), r.sex, bare, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; }
     h.face.user.set(expand(r.expr)); h.motion.handPose = { l: HANDS[r.hands.l], r: HANDS[r.hands.r] }; h.motion.userHand = { ...h.motion.handPose }; if (h.face.target !== r.mood) h.face.setEmotion(r.mood); if (st.lightName !== r.light) st.light(r.light);
   }
   // real dye is never as pure as a screen colour

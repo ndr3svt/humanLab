@@ -31,16 +31,16 @@ EXPORT(body_carry) void body_carry(f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy,
 EXPORT(body_fresh) void body_fresh(void) { B.fresh = 1; }
 EXPORT(body_speed) f32 body_speed(void) { return B.speed; }
 // a finished garment becomes part of what the next one lies on
-void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, i32 n, u8 label) { for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = label; } }
+void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, i32 n) { for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = home[i] == 1 ? 8 : home[i] == 2 ? 9 : 7; } }
 // put the points, as they are at the fraction a of this frame, into the grid
 void body_slice(f32 a) {
   f32 x0 = 1e9f, y0 = 1e9f, z0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z1 = -1e9f; v4 A = sp(a);
   for (i32 i = 0; i < B.n; i++) { v4 q = ld(B.Q + i * 4), p = mad(q, sub(ld(B.P + i * 4), q), A); st(B.S + i * 4, p); f32 x = lx(p), y = ly(p), z = lz(p); x0 = minf(x0, x); x1 = maxf(x1, x); y0 = minf(y0, y); y1 = maxf(y1, y); z0 = minf(z0, z); z1 = maxf(z1, z); }
   B.ox = x0; B.oy = y0; B.oz = z0; B.gx = mini(64, floori((x1 - x0) / CELL) + 1); B.gy = mini(64, floori((y1 - y0) / CELL) + 1); B.gz = mini(64, floori((z1 - z0) / CELL) + 1);
   while (B.gx * B.gy * B.gz > B.cells) { if (B.gx > B.gz) B.gx--; else B.gz--; }
-  for (i32 i = 0; i < 8 * 40 * 4; i++) B.mid[i] = 0;
+  for (i32 i = 0; i < LABELS * 40 * 4; i++) B.mid[i] = 0;
   for (i32 i = 0; i < B.nv; i++) { const f32 *p = B.S + i * 4; f32 *m = B.mid + (B.label[i] * 40 + mini(39, maxi(0, floori((p[1] - y0) / BIN)))) * 4; m[0] += p[0]; m[1] += p[2]; m[2] += 1.f; }
-  for (i32 l = 0; l < 8; l++) { f32 *m = B.mid + l * 160; i32 last = -1; for (i32 b = 0; b < 40; b++) if (m[b * 4 + 2] > 0) { f32 k = 1.f / m[b * 4 + 2]; m[b * 4] *= k; m[b * 4 + 1] *= k; last = b; } else if (last >= 0) { m[b * 4] = m[last * 4]; m[b * 4 + 1] = m[last * 4 + 1]; } last = -1; for (i32 b = 39; b >= 0; b--) if (m[b * 4 + 2] > 0) last = b; else if (last >= 0) { m[b * 4] = m[last * 4]; m[b * 4 + 1] = m[last * 4 + 1]; m[b * 4 + 2] = 1.f; } }
+  for (i32 l = 0; l < 7; l++) { f32 *m = B.mid + l * 160; i32 last = -1; for (i32 b = 0; b < 40; b++) if (m[b * 4 + 2] > 0) { f32 k = 1.f / m[b * 4 + 2]; m[b * 4] *= k; m[b * 4 + 1] *= k; last = b; } else if (last >= 0) { m[b * 4] = m[last * 4]; m[b * 4 + 1] = m[last * 4 + 1]; } last = -1; for (i32 b = 39; b >= 0; b--) if (m[b * 4 + 2] > 0) last = b; else if (last >= 0) { m[b * 4] = m[last * 4]; m[b * 4 + 1] = m[last * 4 + 1]; m[b * 4 + 2] = 1.f; } }
   i32 L = B.gx * B.gy * B.gz; for (i32 i = 0; i <= L; i++) B.at[i] = 0;
   for (i32 i = 0; i < B.n; i++) { const f32 *p = B.S + i * 4; i32 x = mini(B.gx - 1, floori((p[0] - x0) / CELL)), y = mini(B.gy - 1, floori((p[1] - y0) / CELL)), z = mini(B.gz - 1, floori((p[2] - z0) / CELL)), c = (x * B.gy + y) * B.gz + z; B.where[i] = c; B.at[c + 1]++; }
   for (i32 i = 0; i < L; i++) B.at[i + 1] += B.at[i];
@@ -59,8 +59,9 @@ i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out) {
       while (m) { i32 q = __builtin_ctz(m), k = j + q, l = B.sl[k]; m &= m - 1; if (!(mask >> l & 1)) continue; if (n < 256) { hit[n] = k; hd[n++] = d4[q]; if (d4[q] < best[l]) { best[l] = d4[q]; near[l] = B.id[k]; } } } } }
   // A sleeve must never lose its own arm to a hip that happens to be closer; and where a garment lies underneath, it hides the skin below
   if (near[7] >= 0) for (i32 i = 0; i < 6; i++) if (i != 1 && i != 2 && near[i] >= 0 && best[7] < best[i] + 4.f) near[i] = -1;
+  for (i32 s = 1; s < 3; s++) if (near[7 + s] >= 0 && near[s] >= 0 && best[7 + s] < best[s] + 4.f) near[s] = -1;
   i32 m = 0; for (i32 t = 0; t < 2; t++) {
-    i32 l = -1; f32 b = 1e8f, r = 1e8f; for (i32 i = 0; i < LABELS; i++) if (near[i] >= 0) { f32 k = best[i] - (i == own ? 200.f : i == 6 && (own == 1 || own == 2) ? 100.f : i == 7 ? 50.f : 0.f); if (k < r) { r = k; b = best[i]; l = i; } } if (l < 0) break;
+    i32 l = -1; f32 b = 1e8f, r = 1e8f; for (i32 i = 0; i < LABELS; i++) if (near[i] >= 0) { f32 k = best[i] - (LIMB_OF(i) == own ? 200.f : i == 6 && (own == 1 || own == 2) ? 100.f : i == 7 ? 50.f : 0.f); if (k < r) { r = k; b = best[i]; l = i; } } if (l < 0) break;
     v4 n0 = ld(B.N + near[l] * 4), N = sp(0), U = sp(0); f32 W = 0, H = 0, k = 1.f / (l == 6 ? 1.6f : 4.6f); near[l] = -1;
     for (i32 q = 0; q < n; q++) { if (B.sl[hit[q]] != l) continue; f32 w = 1.f - (hd[q] - b) * k; if (w <= 0.f) continue; i32 i = B.id[hit[q]]; v4 ni = ld(B.N + i * 4); f32 g = dot3(ni, n0); if (g < .25f) continue; w = w * w * w * g; H += w * dot3(sub(p, ld(B.S + i * 4)), ni); N = mad(N, ni, sp(w)); U = mad(U, sub(ld(B.P + i * 4), ld(B.Q + i * 4)), sp(w)); W += w; }
     if (W <= 0.f) continue; f32 iw = 1.f / W; H *= iw; out[m].n = xyz(norm3(N)); out[m].u = xyz(mul(U, sp(iw))); out[m].d = H; out[m].off = dot3(p, out[m].n) - H; out[m].label = l; m++;
