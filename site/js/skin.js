@@ -62,15 +62,15 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   return dress(m, stage, bones, tex, w);
 }
 
-export function armMaterial(stage, bones, tex, u, w, mu) {
+export function armMaterial(stage, bones, tex, u, w, mu, hand) {
   const m = new SkinMaterial({ spec: u.spec.mul(.7), cavity: float(1) }), st = uv(); m.positionNode = skinNode(bones);
-  const A = texture(tex.aa, st), N = texture(tex.an, st), C = texture(tex.ac, st), nail = C.b;
+  const A = texture(tex.aa, st), N = texture(tex.an, st), C = texture(tex.ac, st), nail = C.b, rise = hand.relief(attribute('rp', 'vec3').toVarying()), bent = hand.bent, tight = bent.max(0), creased = bent.negate().max(0);       // skin that is stretched over a joint is smooth, pale and shiny; on the other side it folds
   m.colorNode = Fn(() => {
-    const mel = A.r.sub(.47).mul(float(1.5).div(u.tone.max(1).pow(.5))).add(.47).max(.02).mul(2).mul(u.tone), vein = C.g.mul(u.veins), bl = A.g.sub(.40).mul(1.25).add(.42).max(0).mul(u.redness);
+    const mel = A.r.sub(.47).mul(float(1.5).div(u.tone.max(1).pow(.5))).add(.47).max(.02).mul(2).mul(u.tone), vein = C.g.mul(u.veins).mul(tight.mul(.5).oneMinus()), bl = A.g.sub(.40).mul(1.25).add(.42).max(0).mul(u.redness).mul(tight.mul(.30).oneMinus()).add(creased.mul(.10));
     const c = skinColour(mel, bl).toVar(); c.mulAssign(mix(vec3(1), vec3(.80, .93, .96), vein.mul(.55))); c.assign(mix(c, u.hairCol.mul(1.4).add(.02), C.r.mul(u.stubble.mul(.5).add(.25)).mul(.55)));
-    c.assign(mix(c, c.mul(vec3(1.05, 1.02, 1.0)).add(vec3(.03, .02, .02)), nail)); c.assign(mix(c, mu.nailColor, polish(nail, mu))); c.mulAssign(N.b.mul(.55).add(.45)); return vec4(mix(c, vec3(.5), stage.clay), 1); })();
-  m.roughnessNode = steady(mix(varnish(A.b.add(.09).sub(u.oil.sub(1).mul(.12)).sub(nail.mul(.12)), nail, mu), float(.6), stage.clay).clamp(.1, 1)); m.hl.spec = m.hl.spec.mul(polish(nail, mu).mul(mu.nailGloss).mul(1.2).add(1));
-  m.normalNode = Fn(() => { const xy = unp(N).mul(u.relief.mul(.75)); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
+    c.assign(mix(c, c.mul(vec3(1.05, 1.02, 1.0)).add(vec3(.03, .02, .02)), nail)); c.assign(mix(c, mu.nailColor, polish(nail, mu))); c.mulAssign(N.b.mul(.55).add(.45).sub(creased.mul(N.b.oneMinus()).mul(.5))); c.mulAssign(rise.w.mul(.7).add(1)); return vec4(mix(c, vec3(.5), stage.clay), 1); })();
+  m.roughnessNode = steady(mix(varnish(A.b.add(.09).sub(tight.mul(.09)).sub(u.oil.sub(1).mul(.12)).sub(nail.mul(.12)), nail, mu), float(.6), stage.clay).clamp(.1, 1)); m.hl.spec = m.hl.spec.mul(polish(nail, mu).mul(mu.nailGloss).mul(1.2).add(1));
+  m.normalNode = Fn(() => { const xy = unp(N).mul(u.relief.mul(.75)).mul(tight.mul(.8).oneMinus()).mul(creased.mul(.9).add(1)), n = T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))).toVar(); return n.sub(rise.xyz.sub(n.mul(dot(n, rise.xyz)))).normalize(); })();
   const ao = mix(float(1), N.b, .85); m.aoNode = ao; m.hl.cavity = ao; return dress(m, stage, bones, tex, w);
 }
 

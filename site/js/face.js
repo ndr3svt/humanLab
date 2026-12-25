@@ -37,7 +37,7 @@ export class Face {
     let b = 0; if (this.bt >= 0) { this.bt += dt; const q = this.bt; b = q < .075 ? q / .075 : q < .11 ? 1 : Math.max(0, 1 - (q - .11) / .17); b = b * b * (3 - 2 * b); if (q > .29) this.bt = -1; } this.blink = b;
     // speech: rhythm of visemes inside phrases
     if (this.talk > .01) { if ((this.nextVis -= dt) < 0) { const phrase = Math.sin(t * .9) + .5 * Math.sin(t * 2.3) > -.75; this.vis = phrase ? VIS[Math.floor(this.r() * VIS.length)] : null; this.nextVis = .075 + this.r() * .10; this.va = .6 + this.r() * .6; } this.vc ||= new Float32Array(72); const q = 1 - Math.exp(-dt * 20); for (let i = 0; i < 72; i++) { this.vc[i] += ((this.vis ? this.vis[i] * this.va : 0) - this.vc[i]) * q; o[i] += this.vc[i] * this.talk; } const em = Math.max(0, Math.sin(t * 1.7) * Math.sin(t * .77)); o[66] += em * .3 * this.talk; o[67] += em * .3 * this.talk; o[22] += em * .25 * this.talk; o[23] += em * .25 * this.talk; }
-    for (let i = 0; i < 72; i++) o[i] = Math.min(1.15, Math.max(0, o[i] + this.user[i] + this.extra[i]));
+    for (let i = 0; i < 72; i++) o[i] = Math.min(1.15, Math.max(0, o[i] + this.user[i] + this.extra[i] + (this.show ? this.show[i] : 0)));
     for (const i of [12, 13]) { const e = o[i]; o[i] = Math.min(1, e + (1 - e) * b); } if (b > 0) { o[68] *= 1 - b; o[69] *= 1 - b; o[14] *= 1 - b * .8; o[15] *= 1 - b * .8; o[20] *= 1 - b; o[21] *= 1 - b; }
     let fl = 0; for (const n in this.emo) fl += this.emo[n] * EMOTIONS[n].flush; this.flush = fl; return o;
   }

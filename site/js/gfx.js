@@ -63,9 +63,10 @@ const areaShadow = (stage, name, look, soft) => Fn(({ depthTexture, shadowCoord 
   const turn = T.interleavedGradientNoise(T.screenCoordinate.xy).mul(6.2832).toVar(), c = cos(turn).toVar(), s = sin(turn).toVar(), uvcm = float(.5).div(stage.uHalf).toVar(), z = shadowCoord.z.mul(RANGE).toVar(), at = ([x, y], r) => texture(depthTexture, shadowCoord.xy.add(vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y))).mul(r).mul(uvcm))).r.mul(RANGE);
   const area = stage.area[name], R = area.mul(14).clamp(.7, 3.2).toVar(), sum = float(0).toVar(), n = float(0).toVar();
   for (let k = 0; k < look; k++) { const t = disc(look, k), d = at(t, R).toVar(), hit = T.step(d, z.sub(float(.12).add(R.mul(t[2] * .55)))); sum.addAssign(d.mul(hit)); n.addAssign(hit); }
-  const pen = z.sub(sum.div(n.max(1))).mul(area).mul(1.6).clamp(.10, 5).toVar(), lit = float(0).toVar();
-  for (let k = 0; k < soft; k++) { const t = disc(soft, k); lit.addAssign(T.step(z.sub(float(.08).add(pen.mul(t[2] * .5))), at(t, pen))); }
-  return n.greaterThan(0).select(lit.div(soft), float(1)).mul(pow(stage.cloud.through(positionWorld, name), float(1.35)));
+  // where the search meets nothing the point can still lie close behind an edge: a small sharp test decides, or single bright grains stay in the shade
+  const some = n.greaterThan(0), pen = some.select(z.sub(sum.div(n.max(1))).mul(area).mul(1.6).clamp(.10, 5), float(.12)).toVar(), near = some.select(float(.08), float(.20)).toVar(), lit = float(0).toVar();
+  for (let k = 0; k < soft; k++) { const t = disc(soft, k); lit.addAssign(T.step(z.sub(near.add(pen.mul(t[2] * .5))), at(t, pen))); }
+  return lit.div(soft).mul(pow(stage.cloud.through(positionWorld, name), float(1.35)));
 });
 // ---------------------------------------------------------------- stage
 // key and rim: position, strength, colour, size of the light; env: the room it stands in; paper: colour of the page

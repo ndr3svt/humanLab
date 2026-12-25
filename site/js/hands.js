@@ -10,6 +10,8 @@ export const HANDS = {
 };
 const F = ['index', 'middle', 'ring', 'pinky'];
 export function blendHand(a, b, t) { const o = {}; for (const f of [...F, 'thumb']) o[f] = a[f].map((v, i) => v + (b[f][i] - v) * t); return o; }
+// a pose with single fingers bent further (up to a fist) or stretched. c: index, middle, ring, little finger, thumb; -1 to 1
+export function fingered(name, c) { const h = HANDS[name] || HANDS.relaxed; if (!c || c.every(v => !v)) return h; const o = {}; [...F, 'thumb'].forEach((f, i) => { const v = c[i] || 0, to = (v > 0 ? HANDS.fist : HANDS.open)[f], k = Math.abs(v); o[f] = h[f].map((x, j) => f !== 'thumb' && j === 3 ? x : x + (to[j] - x) * k); }); return o; }
 export function applyHand(p, P, side, h, add = 0) {
   const s = side + '_'; for (const f of F) { const v = h[f]; p[P[s + f + '1_rz']] = v[0] + add; p[P[s + f + '2_rz']] = v[1] + add * 1.2; p[P[s + f + '3_rz']] = v[2] + add * .7; p[P[s + f + '1_ry']] = v[3]; }
   const t = h.thumb; p[P[s + 'thumb0_ry']] = t[0]; p[P[s + 'thumb0_rz']] = t[1]; p[P[s + 'thumb1_ry']] = t[2]; p[P[s + 'thumb1_rz']] = t[3]; p[P[s + 'thumb2_rz']] = t[4]; p[P[s + 'thumb3_rz']] = t[5];

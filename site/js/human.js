@@ -7,6 +7,8 @@ import { Part } from './part.js';
 import { skinUniforms, headMaterial, armMaterial, bodyMaterial, loadTex } from './skin.js';
 import { makeupUniforms, eyeField } from './makeup.js';
 import { wearUniforms, TOPS, BOTTOMS } from './wear.js';
+import { HandForm, HAND } from './hand.js';
+import { Nails } from './nails.js';
 import { TOP, BOTTOM, OUTER, FEET, outfit, sewn } from './wardrobe.js';
 import { PARTS as CLOTH_PARTS } from './cloth/tailor.js';
 import { METAL } from './cloth/solid.js';
@@ -46,7 +48,7 @@ export class Human {
     this.head = new Morph(D.head);
     this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
-    this.arms = new Morph(D.arms); this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.arms.pos, 3] } }); this.group.add(this.armPart.mesh);
+    this.arms = new Morph(D.arms); this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
     const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.body = new Morph(D.body); this.bodyPart = new Part(this.body, skin, { attrs: { rp: [D.body.pos, 3] } }); this.group.add(this.bodyPart.mesh);
     { const d = D.feet, rp = Float32Array.from(d.rp, v => v * d.meta.rps); d.face0 = d.face; this.feet = new Garment(d); this.feetPart = new Part(this.feet, skin, { attrs: { rp: [rp, 3] } }); this.group.add(this.feetPart.mesh); }
     this.cu = clothUniforms(); this.closet = {}; this.files = {}; this.garments = {}; this.layers = []; this.cur = {};
@@ -71,7 +73,7 @@ export class Human {
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
     for (const e of this.eyes) e.R -= .03;
     const warp = P => { const o = [0, 0, 0]; for (let i = 0; i < P.length; i += 3) { this.neckAt(P[i], P[i + 1], P[i + 2], o); P[i] += o[0]; P[i + 2] += o[2]; } };
-    this.arms.identity(this.coef); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
+    this.arms.identity(this.coef); this.hand.shape(this.arms.base, this.handCfg); this.nails.sink(this.arms.base, this.hand.normals); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
     this.restArms(quick);
     this.mouth.fit(); this.head.update(null, null); this.head.normals(); if (!quick) this.setHair();
   }
@@ -174,7 +176,7 @@ export class Human {
     if (!skipHead) for (let s = 0; s < 2; s++) { const e = this.eyes[s], c = e.c, re = this.D.head.re, P = H.cur, gy = this.gaze.yaw - (this.gaze.verge || 0) * e.side, gp = this.gaze.pitch, gx = Math.sin(gy) * Math.cos(gp), gu = Math.sin(gp), gz = Math.cos(gy) * Math.cos(gp), near = Math.cos(DOME); for (const i of this.lidV[s]) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, l = Math.hypot(x, y, z), q = (x * gx + y * gu + z * gz) / l, m = (q > near ? e.R * prof(Math.acos(Math.min(1, q))) + .012 : e.R) + .02 + .05 * Math.min(1, re[i] / 7); if (l < m) { const k = m / l; P[i * 3] = c.x + x * k; P[i * 3 + 1] = c.y + y * k; P[i * 3 + 2] = c.z + z * k; } } }
     if (!skipHead) H.normals();
     const G = this.garments, B = this.body, A = this.arms, F = this.feet, foot = this.feetPart.mesh.visible, D_ = this.D, skip = k => k === 'feet' && skipShoes;
-    A.update(null, act); if (A.shown !== 0) A.normals(); let joins = [];
+    A.update(null, act); this.hand.flex(this.p, A.cur, this.handCfg); if (!this.live || !far || this.tick % 3 === 0) this.nails.update(); if (A.shown !== 0) A.normals(); let joins = [];
     B.update(null, act); if (B.shown !== 0) { joins.push(this.join(H, B, D_.body.headr, 0, 1), this.join(A, B, D_.body.armr, 0, 1)); B.normals(); }
     if (foot) { F.update(act); if (B.shown !== 0) joins.push(this.join(B, F, D_.feet.ring, 0, 1)); F.normals(); }
     for (const j of joins) j(); if (!skipHead || B.shown) this.headPart.upload(); if (A.shown !== 0) this.armPart.upload(); if (B.shown !== 0) this.bodyPart.upload(); if (foot) this.feetPart.upload();
