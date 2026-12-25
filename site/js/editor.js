@@ -1,3 +1,4 @@
+import { cut, fabrics } from './studio.js';
 // The live editor: tabs, measured sliders, pose handles, undo, recipes, views.
 import { TOP, BOTTOM, FEET, UNDER, outfit } from './wardrobe.js';
 import { setSex } from './recipe.js';
@@ -9,7 +10,7 @@ import { BODY_M, FACE_M, randomPerson, normalise, DEFAULT } from './recipe.js';
 import { SHOTS } from './controls.js';
 import { animatePane } from './animate.js';
 const el = (t, a = {}, ...c) => { const e = document.createElement(t); for (const k in a) { if (k === 'class') e.className = a[k]; else if (k.startsWith('on')) e[k] = a[k]; else if (a[k] !== undefined && (a[k] !== false || k.startsWith('aria'))) e.setAttribute(k, a[k] === true && !k.startsWith('aria') ? '' : a[k]); } e.append(...c.filter(x => x != null)); return e; };
-const TABS = ['Body', 'Face', 'Skin', 'Makeup', 'Eyes', 'Hair', 'Clothes', 'Expression', 'Pose', 'Actions', 'Animate', 'Light'];
+const TABS = ['Body', 'Face', 'Skin', 'Makeup', 'Eyes', 'Hair', 'Clothes', 'Tailor', 'Physics', 'Expression', 'Pose', 'Actions', 'Animate', 'Light'];
 const EXP = [['Brows', { 'Inner brows up': 'innerBrowRaiser', 'Outer brows up': 'outerBrowRaiser', 'Brows together': 'browLowerer' }], ['Eyes and nose', { 'Eyes closed': 'eyesClosed', 'Eyes wide': 'upperLidRaiser', 'Squint': 'lidTightener', 'Cheeks up': 'cheekRaiser', 'Nose wrinkle': 'noseWrinkler', 'Nostrils flared': 'nostrilDilator' }], ['Mouth', { 'Smile': 'lipCornerPuller', 'Corners down': 'lipCornerDepressor', 'Dimples': 'dimpler', 'Upper lip up': 'upperLipRaiser', 'Lower lip down': 'lowerLipDepressor', 'Lips stretched': 'lipStretcher', 'Pucker': 'lipPucker', 'Funnel': 'lipFunneler', 'Lips pressed': 'lipPressor', 'Lips rolled in': 'lipSuck', 'Smile lines': 'nasolabialFurrow' }], ['Jaw and cheeks', { 'Jaw open': 'jawDrop', 'Jaw forward': 'jawThrust', 'Jaw left': 'jawSidewaysLeft', 'Jaw right': 'jawSidewaysRight', 'Chin up': 'chinRaiser', 'Cheeks puffed': 'cheekPuff', 'Cheeks sucked in': 'cheekSuck' }]];
 export class Editor {
   constructor(lab, rig, input, root) {
@@ -27,7 +28,7 @@ export class Editor {
   shot(k) { this.rig.shot(k); this.root.querySelectorAll('[data-shot]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shot === k)); }
   show(t) {
     this.tab = t; for (const x of TABS) { const on = x === t, id = x.toLowerCase(), b = this.$('#tab-' + id); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; this.$('#pane-' + id).hidden = !on; if (on) { const n = this.$('#tabs'); n.scrollLeft = b.offsetLeft - n.clientWidth / 2 + b.clientWidth / 2; } } this.$('#panes').scrollTop = 0; this.root.dataset.tab = t;
-    if (this.root.classList.contains('folded')) this.$('#fold').click(); const want = { Body: 'full', Clothes: 'full', Pose: 'full', Actions: 'full', Face: 'portrait', Skin: 'portrait', Makeup: 'portrait', Hair: 'portrait', Expression: 'portrait', Eyes: 'eyes' }[t]; if (want) this.shot(want); this.poseMode(t === 'Pose' && this.posing);
+    if (this.root.classList.contains('folded')) this.$('#fold').click(); const want = { Body: 'full', Clothes: 'full', Tailor: 'full', Physics: 'full', Pose: 'full', Actions: 'full', Face: 'portrait', Skin: 'portrait', Makeup: 'portrait', Hair: 'portrait', Expression: 'portrait', Eyes: 'eyes' }[t]; if (want) this.shot(want); this.poseMode(t === 'Pose' && this.posing);
   }
   say(t) { const s = this.$('#say'); s.textContent = t; clearTimeout(this.st); this.st = setTimeout(() => s.textContent = '', 4500); }
   // --- state
@@ -89,6 +90,41 @@ export class Editor {
       this.when(() => o().bottom !== 'none', C('Bottom colour', 'jeans', ['#334b6b', '#22303f', '#b39b74', '#5d6048', '#6e4436', '#2a2c31'])), this.when(() => ['jeans', 'denim'].includes(o().bottom), this.s('Denim wear', 'clothes', 'wash', 0, 1)),
       this.when(() => o().underSeen, this.h('Underwear'), wear('Underwear', 'under', UNDER), C('Underwear colour', 'base', ['#2f3136', '#e4e2dc', '#8c8378', '#3d5573', '#7a2f28'])),
       this.h('Feet'), wear('Feet', 'feet', FEET), this.when(() => o().feet === 'trainers', C('Trainers', 'shoe', ['#eeece7', '#3a3d42', '#b9b4a8', '#7a2f28']), C('Trainer panel', 'accent', ['#4b5a62', '#a94c3a', '#2f3136', '#d9d4c7']))];
+  }
+  pTailor() {
+    const item = slot => {
+      const r = this.lab.r;
+      const id = outfit(r.clothes,r.sex,this.lab.bare)[slot];
+      return (slot==='top'?TOP:BOTTOM)[id].file ? id : null;
+    };
+    const piece = slot => {
+      const id = () => item(slot);
+      const value = key => (this.lab.r.cuts[id()] || cut)[key];
+      const assign = (r,k,v) => (r.cuts[id()] ||= {...cut})[k]=v;
+      const slider = (label,k,unit,lo=-1) => this.slider(label,lo,1,.01,()=>value(k),(r,v)=>assign(r,k,v),
+        v=>unit ? (v*unit()).toFixed(1)+' cm' : Math.round(v*100)+'%');
+      return this.when(()=>!!id(), this.h(slot==='top'?'Top':'Bottom'),
+        this.note(()=> (slot==='top'?TOP:BOTTOM)[id()]?.label),
+        this.choice('Fabric '+slot,[['auto','Original'],...Object.keys(fabrics).map(k=>[k,k[0].toUpperCase()+k.slice(1)])],
+          ()=>value('fabric'),v=>this.edit(r=>assign(r,'fabric',v))),
+        slider('Ease','ease'),slider('Hem length','length',()=>['dress','skirt'].includes(id())?11:['jeans','chinos'].includes(id())?2:3),
+        slider('Flare','flare'),slider('Pleats','pleats',null,0),
+        this.when(()=>['tee','sweater'].includes(id()),slider('Sleeve length','sleeve',()=>2.8)),
+        el('button',{class:'wide',onclick:()=>this.edit(r=>delete r.cuts[id()])},'Reset cut and fabric'));
+    };
+    return [this.note(()=>item('top') || item('bottom') ? 'Each garment keeps its own cut and fabric.' : 'Choose a loose garment in Clothes to edit its cut.'),
+      el('button',{class:'wide',onclick:()=>this.show('Clothes')},'Change outfit'),piece('top'),piece('bottom')];
+  }
+  pPhysics() {
+    const s = (label,k,a=0,b=1,fmt) => this.s(label,'physics',k,a,b,fmt);
+    return [this.h('Cloth simulation'),
+      this.choice('Cloth simulation',[['off','Baked'],['live','Live'],['fine','Fine']],()=>this.lab.r.physics.cloth,v=>this.edit(r=>r.physics.cloth=v)),
+      this.note(()=>this.lab.r.physics.cloth==='off'?'Only pose folds and sway are active.':'Live uses two constraint passes. Fine uses five. Choose a fabric in Tailor.'),
+      this.when(()=>this.lab.r.physics.cloth!=='off',s('Cloth stiffness','stiffness',.25,2)),
+      this.h('Environment'),s('Wind','wind'),s('Wind direction','direction',-180,180,v=>Math.round(v)+'°'),
+      s('Gravity','gravity',0,2,v=>v.toFixed(2)+' g'),s('Damping','damping',.3,2),
+      this.h('Hair'),s('Bend resistance','bend'),s('Contact friction','friction'),
+      el('button',{class:'wide',onclick:()=>this.edit(r=>r.physics={...DEFAULT.physics})},'Reset physics')];
   }
   pExpression() { const one = (label, key) => this.slider(label, 0, 1, .01, () => this.lab.r.expr[key] || 0, (r, v) => { r.expr = { ...r.expr }; if (v < .005) delete r.expr[key]; else r.expr[key] = Math.round(v * 100) / 100; }); const all = el('details', {}, el('summary', {}, 'All 72 single controls')); all.ontoggle = () => { if (all.open && !all.dataset.f) { all.dataset.f = 1; EXPR.forEach(n => all.append(one(n.replace(/([a-z])([A-Z])/g, '$1 $2').replace('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase()).replace(/ l$/, ' (left)').replace(/ r$/, ' (right)'), n))); this.live(); } }; return [this.h('Mood'), this.choice('Mood', Object.keys(EMOTIONS).map(k => [k, k[0].toUpperCase() + k.slice(1)]), () => this.lab.r.mood, v => this.edit(r => r.mood = v)), el('p', { class: 'note' }, 'The mood also changes posture and gait.'), el('button', { class: 'wide', onclick: () => this.edit(r => r.expr = {}) }, 'Clear expression'), ...EXP.flatMap(([t, o]) => [this.h(t), ...Object.entries(o).map(([l, k]) => one(l, k))]), all]; }
   pPose() { const names = [['relaxed', 'Relaxed'], ['flat', 'Flat'], ['open', 'Spread'], ['fist', 'Fist'], ['point', 'Point'], ['grip', 'Grip'], ['pinch', 'Pinch']], hand = (s, t) => [this.h(t), this.choice(t, names, () => this.lab.r.hands[s], v => this.edit(r => r.hands[s] = v))]; const b = el('button', { class: 'wide', onclick: () => { this.posing = !this.posing; this.poseMode(this.posing); } }, 'Pose by dragging'); this.poseBtn = b; return [b, el('p', { class: 'note' }, 'Drag the round handles: hands, feet, hips and head. The limbs follow and respect their joint limits.'), el('button', { class: 'wide', onclick: () => { this.clearPose(); this.say('Pose cleared'); } }, 'Clear pose'), ...hand('r', 'Right hand'), ...hand('l', 'Left hand')]; }
