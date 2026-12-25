@@ -29,6 +29,12 @@ export class HumanLab {
       const dh = sc.height - 172.6 - 0, legs = sc.legs * 4; const S = { scale_uplegs: (dh * .27 + legs * .52) / 10, scale_lowlegs: (dh * .25 + legs * .48) / 10, scale_spine_length: (dh * .41 - legs * .85) / 10, scale_neck_length: (dh * .07 - legs * .15) / 10, scale_uparms: (dh * .165 + sc.arms * 1.8) / 10, scale_lowarms: (dh * .13 + sc.arms * 1.5) / 10, scale_shoulder_width: sc.shoulders * .17, scale_r_hands: dh * .0025 + sc.hands * .11, scale_l_hands: dh * .0025 + sc.hands * .11 }; for (const k in S) h.p[P[k]] = S[k];
     }
     const s = r.skin, u = h.u; u.tone.value = s.tone; u.redness.value = s.redness; u.freckles.value = s.freckles; u.stubble.value = s.stubble; u.oil.value = s.oil; u.relief.value = s.relief; u.veins.value = s.veins; u.lipTint.value = s.lips; u.sun.value = s.sun;
+    h.physics = r.physics;
+    for (const [key, v] of Object.entries(r.makeup)) {
+      if (key === 'gloss') u.wet.value = v;
+      else if (typeof v === 'string') u[key].value.set(v);
+      else u[key].value = v;
+    }
     const e = r.eyes, E = h.eu; E.iris.value.set(e.color); E.iris2.value.set(e.inner); E.pupil.value = e.pupil; E.ring.value = e.ring; E.red.value = e.red;
     const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = ['bob', 'long', 'pony', 'bun'].includes(H.style) ? .07 : .18; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes;
     const c = r.clothes; for (const k of ['tee', 'tee2', 'jeans', 'shoe', 'accent']) this.dye(h.cu[k].value.set(c[k])); h.cu.wash.value = c.wash; h.cu.pattern.value = PATTERNS.indexOf(c.pattern); if (r.sex === 'f') u.stubble.value = 0;
@@ -45,7 +51,7 @@ export class HumanLab {
   actionList() { return this.human.actions.list(); }
   play(a) { if (this.human.tracker?.mode === 'play') this.human.tracker.stop(); return this.human.actions.play(a); }
   animate() { return this.tracking ||= import('./track/track.js').then(m => this.human.tracker = new m.Track(this)); }
-  lookAt(p) { this.human.motion.look = p; }
+  lookAt(p, eyesOnly = false) { this.human.motion.look = p; this.human.motion.eyesOnly = eyesOnly; }
   setEmotion(n) { this.r.mood = n; this.human.face.setEmotion(n); }
   step(dt) { this.human.update(dt); this.world.update(this.human); }
   update(dt) { this.step(dt); this.stage.render(); }

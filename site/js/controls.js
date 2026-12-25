@@ -33,3 +33,25 @@ export class Input {
   // walking direction relative to the camera; returns true while the user is steering
   update() { const k = this.k; let x = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0), z = (k.has('u') ? 1 : 0) - (k.has('d') ? 1 : 0), s = this.run ? 350 : 142; if (this.stick) { const l = Math.hypot(...this.stick); if (l > .12) { x = this.stick[0]; z = -this.stick[1]; s = l < .85 ? 50 + 110 * l : 350; } } if (!x && !z) { if (this.was) { this.h.motion.setMove(null, 0); this.was = false; } return false; } const a = this.rig.yaw + Math.PI, c = Math.cos(a), q = Math.sin(a), l = Math.hypot(x, z); const X = (-x * c + z * q) / l, Z = (x * q + z * c) / l; this.h.motion.setMove([X, Z], s); this.was = true; return true; }
 }
+
+// Place a virtual target in front of the face, using only the visible viewport.
+export class PointerGaze {
+  constructor(rig) {
+    this.rig = rig;
+    this.point = new THREE.Vector3();
+    rig.el.addEventListener('pointermove', e => {
+      if (!e.buttons && e.isPrimary) this.cursor = [e.clientX, e.clientY];
+    });
+    rig.el.addEventListener('pointerleave', () => this.cursor = null);
+  }
+  target(eyes) {
+    const { el, inset, st, h } = this.rig, camera = st.camera;
+    const r = el.getBoundingClientRect(), w = r.width - inset.r, height = r.height - inset.t - inset.b;
+    const x = this.cursor ? clamp(2*(this.cursor[0]-r.left)/w-1,-1,1) : 0;
+    const y = this.cursor ? clamp(1-2*(this.cursor[1]-r.top-inset.t)/height,-1,1) : 0;
+    const origin = h.motion.toWorld(h.motion.J('c_head'));
+    // Avoid feeding simulated head rotation back into the cursor target.
+    return this.point.set(x*(eyes?68:126), y*(eyes?46:81), -100)
+      .applyQuaternion(camera.quaternion).add(new THREE.Vector3(...origin)).add(new THREE.Vector3(0,9,7)).toArray();
+  }
+}

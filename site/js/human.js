@@ -4,7 +4,7 @@ import { unpack, inflate } from './data.js';
 import { Rig, NP } from './rig.js';
 import { Morph } from './morph.js';
 import { Part } from './part.js';
-import { skinUniforms, headMaterial, armMaterial, bodyMaterial, loadTex } from './skin.js';
+import { skinUniforms, lashMask, headMaterial, armMaterial, bodyMaterial, loadTex } from './skin.js';
 import { wearUniforms, TOPS, BOTTOMS } from './wear.js';
 import { TOP, BOTTOM, FEET, outfit } from './wardrobe.js';
 import { Garment, Layer, foldWeights, Ease } from './garment.js';
@@ -31,7 +31,7 @@ export class Human {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
     this.u = skinUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
     this.head = new Morph(D.head);
-    this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w), { attrs: { rp: [D.head.pos, 3], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
+    this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w), { attrs: { liner: [lashMask(D.head), 1], rp: [D.head.pos, 3], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
     this.arms = new Morph(D.arms); this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w), { attrs: { rp: [D.arms.pos, 3] } }); this.group.add(this.armPart.mesh); this.slim = this.slimSleeves(D.arms);
     const skin = bodyMaterial(stage, this.bones, X, this.u, this.w); this.body = new Morph(D.body); this.bodyPart = new Part(this.body, skin, { attrs: { rp: [D.body.pos, 3] } }); this.group.add(this.bodyPart.mesh);
