@@ -1,7 +1,6 @@
 // The live editor: tabs, measured sliders, pose handles, undo, recipes, views.
 import { setSex } from './recipe.js';
 import { THREE } from './gfx.js';
-import { STYLES } from './hair/groom.js';
 import { EXPR, EMOTIONS, expand } from './face.js';
 import { HANDS } from './hands.js';
 import { BODY_M, FACE_M, randomPerson, normalise, DEFAULT } from './recipe.js';
@@ -11,6 +10,7 @@ import { el } from './ui/el.js';
 import { sculptPane } from './ui/sculpt.js';
 import { makeupPane } from './ui/makeup.js';
 import { clothesPane } from './ui/clothes.js';
+import { hairPane } from './ui/hair.js';
 const TABS = ['Body', 'Face', 'Sculpt', 'Skin', 'Makeup', 'Eyes', 'Hair', 'Clothes', 'Expression', 'Pose', 'Actions', 'Animate', 'Light'];
 const EXP = [['Brows', { 'Inner brows up': 'innerBrowRaiser', 'Outer brows up': 'outerBrowRaiser', 'Brows together': 'browLowerer' }], ['Eyes and nose', { 'Eyes closed': 'eyesClosed', 'Eyes wide': 'upperLidRaiser', 'Squint': 'lidTightener', 'Cheeks up': 'cheekRaiser', 'Nose wrinkle': 'noseWrinkler', 'Nostrils flared': 'nostrilDilator' }], ['Mouth', { 'Smile': 'lipCornerPuller', 'Corners down': 'lipCornerDepressor', 'Dimples': 'dimpler', 'Upper lip up': 'upperLipRaiser', 'Lower lip down': 'lowerLipDepressor', 'Lips stretched': 'lipStretcher', 'Pucker': 'lipPucker', 'Funnel': 'lipFunneler', 'Lips pressed': 'lipPressor', 'Lips rolled in': 'lipSuck', 'Smile lines': 'nasolabialFurrow' }], ['Jaw and cheeks', { 'Jaw open': 'jawDrop', 'Jaw forward': 'jawThrust', 'Jaw left': 'jawSidewaysLeft', 'Jaw right': 'jawSidewaysRight', 'Chin up': 'chinRaiser', 'Cheeks puffed': 'cheekPuff', 'Cheeks sucked in': 'cheekSuck' }]];
 export class Editor {
@@ -63,13 +63,7 @@ export class Editor {
   // who or what the eyes follow; with a pointer they can leave the head behind
   look(label = 'Look at', more = []) { return this.choice(label, [['cam', 'Camera'], ['pointer', 'Pointer'], ['eyes', 'Pointer, eyes only'], ...more, ['free', 'Nothing']], () => this.lookMode || 'cam', v => { this.lookMode = v; this.live(); }); }
   pEyes() { const c = [['#5f7f93', '#8a7a55'], ['#50605b', '#6f5a3c'], ['#5d7355', '#80663a'], ['#6b4a26', '#7a5229'], ['#38220f', '#4a2c14'], ['#6c7276', '#7c7360']]; return [this.look(), this.colour('Iris', () => this.lab.r.eyes.color, (r, v) => { r.eyes.color = v; const q = c.find(x => x[0] === v); if (q) r.eyes.inner = q[1]; }, c.map(x => x[0])), this.colour('Inner ring', () => this.lab.r.eyes.inner, (r, v) => r.eyes.inner = v), this.s('Pupil', 'eyes', 'pupil', .18, .65), this.s('Dark rim', 'eyes', 'ring', 0, 1), this.s('Redness of the white', 'eyes', 'red', 0, 1), this.s('Lashes', 'hair', 'lashes', .4, 1.7)]; }
-  pHair() {
-    const st = () => this.lab.r.hair.style, is = (...k) => () => k.includes(st()), not = (...k) => () => !k.includes(st()), H = (n, k, a, b) => this.s(n, 'hair', k, a, b);
-    return [this.choice('Style', [...Object.entries(STYLES).map(([k, v]) => [k, v.name]), ['bald', 'Shaved']], st, v => this.edit(r => r.hair.style = v)), this.colour('Colour', () => this.lab.r.hair.color, (r, v) => r.hair.color = v, ['#1c1614', '#3f2f24', '#5b4230', '#8a4526', '#a98a5a']), H('Grey', 'grey', 0, 1),
-      this.when(is('pony', 'bun'), H('Tie height', 'tie', 0, 1)), this.when(not('bun', 'bald'), H('Length', 'length', .3, 1.6)), this.when(not('bald'), H('Volume', 'volume', .2, 1.8), H('Density', 'density', .3, 1.3)), this.when(not('bun', 'buzz', 'bald'), H('Curl', 'curl', 0, 1.5)), this.when(not('buzz', 'bald'), H('Locks', 'clump', 0, 1.5), H('Flyaways', 'frizz', 0, 3)), H('Brows', 'brows', .3, 1.6),
-      this.when(is('bob', 'long', 'waves'), H('Off the face', 'front', 0, 1)), this.when(not('buzz', 'bald', 'bun'), this.h('Movement'), H('Stiffness', 'stiff', .2, 5), H('Hold', 'hold', .1, 4), el('p', { class: 'note' }, 'Stiffness is the hair itself, hold is what keeps the style in place. Wind is in Clothes.')),
-      this.when(is('swept', 'bob', 'long', 'waves'), this.h('Parting'), this.choice('Parting', [[1, 'Falls to left'], [-1, 'Falls to right']], () => this.lab.r.hair.side, v => this.edit(r => r.hair.side = v)))];
-  }
+  pHair() { return hairPane(this); }
   pClothes() { return clothesPane(this); }
   pExpression() { const one = (label, key) => this.slider(label, 0, 1, .01, () => this.lab.r.expr[key] || 0, (r, v) => { r.expr = { ...r.expr }; if (v < .005) delete r.expr[key]; else r.expr[key] = Math.round(v * 100) / 100; }); const all = el('details', {}, el('summary', {}, 'All 72 single controls')); all.ontoggle = () => { if (all.open && !all.dataset.f) { all.dataset.f = 1; EXPR.forEach(n => all.append(one(n.replace(/([a-z])([A-Z])/g, '$1 $2').replace('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase()).replace(/ l$/, ' (left)').replace(/ r$/, ' (right)'), n))); this.live(); } }; return [this.h('Mood'), this.choice('Mood', Object.keys(EMOTIONS).map(k => [k, k[0].toUpperCase() + k.slice(1)]), () => this.lab.r.mood, v => this.edit(r => r.mood = v)), el('p', { class: 'note' }, 'The mood also changes posture and gait.'), el('button', { class: 'wide', onclick: () => this.edit(r => r.expr = {}) }, 'Clear expression'), ...EXP.flatMap(([t, o]) => [this.h(t), ...Object.entries(o).map(([l, k]) => one(l, k))]), all]; }
   pPose() { const names = [['relaxed', 'Relaxed'], ['flat', 'Flat'], ['open', 'Spread'], ['fist', 'Fist'], ['point', 'Point'], ['grip', 'Grip'], ['pinch', 'Pinch']], hand = (s, t) => [this.h(t), this.choice(t, names, () => this.lab.r.hands[s], v => this.edit(r => r.hands[s] = v))]; const b = el('button', { class: 'wide', onclick: () => { this.posing = !this.posing; this.poseMode(this.posing); } }, 'Pose by dragging'); this.poseBtn = b; return [b, el('p', { class: 'note' }, 'Drag the round handles: hands, feet, hips and head. The limbs follow and respect their joint limits.'), el('button', { class: 'wide', onclick: () => { this.clearPose(); this.say('Pose cleared'); } }, 'Clear pose'), ...hand('r', 'Right hand'), ...hand('l', 'Left hand')]; }

@@ -4,7 +4,7 @@ import { rng, V, S, Roots } from './hair/grow.js';
 import { LAYER, fibreMaterial } from './hair/fibre.js';
 import { strip, hairColor } from './hair/strands.js';
 const { vec3, vec4, float, uniform, attribute, mix, normalize } = T;
-export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), widthK: uniform(1), fibre: uniform(.0055), px: uniform(.001), mascara: uniform(0) }; }
+export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), roots: uniform(0), widthK: uniform(1), fibre: uniform(.0055), px: uniform(.001), mascara: uniform(0) }; }
 // hairs that are one bend each: where they start and how long they are, the direction they leave in and how thick they are, the direction they end in and a number of their own
 export class Arcs {
   constructor(stage, u, count, seg, o) {
@@ -24,7 +24,7 @@ export class FaceHair {
     this.lash = []; const d = head.d, re = d.re; for (const s of [0, 1]) { const c = eyes[s].c, side = eyes[s].side, P = []; for (let i = 0; i < head.n; i++) if ((re[i] === 5) && Math.sign(d.pos[i * 3]) === side) { const x = d.pos[i * 3] - c.x, y = d.pos[i * 3 + 1] - c.y, z = d.pos[i * 3 + 2] - c.z; P.push([Math.atan2(x, z), Math.asin(y / Math.hypot(x, y, z)), i]); }
       P.sort((a, b) => a[0] - b[0]); const a0 = P[0], a1 = P[P.length - 1], line = a => a0[1] + (a1[1] - a0[1]) * (a - a0[0]) / (a1[0] - a0[0]); const U = P.filter(p => p[1] > line(p[0]) + .02), Lo = P.filter(p => p[1] < line(p[0]) - .02);
       const add = (Q, cnt, upper) => { let cj = 0; for (let i = 0; i < cnt; i++) { if (R() < .38) cj = (R() - .5) * .5; const f = (upper ? .08 : .12) + (upper ? .90 : .84) * (i + R() * .9) / cnt, o = side < 0 ? 1 - f : f, x = o * (Q.length - 1), k = Math.min(Q.length - 2, Math.floor(x)); this.lash.push({ s, upper, a: Q[k][2], b: Q[k + 1][2], f: x - k, out: f, L: (upper ? .36 + .26 * f + .16 * R() : .18 + .14 * R()) * (upper ? S(0, .25, f) * .5 + .5 : 1), j: [cj + (R() - .5) * .2, (R() - .5) * .22], z: R() }); } }; add(U, 135, true); add(Lo, 60, false); }
-    this.la = new Arcs(stage, u, this.lash.length, 8, { open: .75, rough: [.32, .34], shift: .05, shine: .35, thick: u.mascara.mul(.8).add(1), color: (t, h, h2) => mix(ink(t, h, h2).mul(.45), vec3(.004), u.mascara.mul(.95)), tip: t => float(1).sub(t).mul(1.12).clamp().pow(.8) });
+    this.la = new Arcs(stage, u, this.lash.length, 8, { open: .75, rough: [.32, .34], shift: .05, shine: .35, thick: u.mascara.mul(.8).add(1), color: (t, h, h2, cm) => mix(ink(t, h, h2, cm).mul(.45), vec3(.004), u.mascara.mul(.95)), tip: t => float(1).sub(t).mul(1.12).clamp().pow(.8) });
     this.group = [this.br.mesh, this.la.mesh]; this.lashK = 1; this.browK = 1;
   }
   update() {

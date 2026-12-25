@@ -12,13 +12,14 @@ import { Garment } from './garment.js';
 import { Clothes } from './cloth/client.js';
 import { LIMB } from './cloth/collider.js';
 import { clothUniforms } from './cloth.js';
-import { Eye, EyeWet, eyeUniforms } from './eyes.js';
+import { Eye, EyeWet, eyeUniforms, prof, DOME } from './eyes.js';
 import { Mouth } from './mouth.js';
 import { Motion } from './motion.js';
 import { Face } from './face.js';
 import { DEFAULT } from './recipe.js';
 import { FaceHair, hairUniforms } from './hair.js';
 import { Strands } from './hair/strands.js';
+import { Edits } from './hair/edits.js';
 import { V } from './hair/grow.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
 
@@ -139,7 +140,10 @@ export class Human {
   comb() {
     if (!this.clothes) return; this.combs = (this.combs || 0) + 1; return this.combing ||= (async () => { try { let at; do { at = this.combs; await this.person(); if (this.headAt !== this.headSent) { this.headSent = this.headAt; await this.clothes.head(); } const c = { ...this.hairCfg }, g = c.style === 'bald' ? null : await this.clothes.groom(c); if (at === this.combs) this.putHair(g); } while (at !== this.combs); } catch (e) { console.warn('hair: ' + e.message); } finally { this.combing = null; } })();
   }
-  putHair(g) { if (this.hair) { this.group.remove(this.hair.mesh); this.hair.dispose(); } this.hair = this.clothes.strands = null; this.stage.cloud.fill(null); if (this.hairTie) { this.group.remove(this.hairTie); this.hairTie.geometry.dispose(); this.hairTie = null; } if (!g) return; this.hair = this.clothes.strands = new Strands(this.stage, this.hu, g); this.hair.mesh.visible = !this.hideHair; this.hair.frame(this.headM || new THREE.Matrix4(), 100); this.group.add(this.hair.mesh); this.stage.cloud.fill(this.hair); if (g.tie) this.group.add(this.hairTie = elastic(this.stage, this.bones, g.tie, this.rig.J.c_head)); }
+  putHair(g) { if (this.hair) { this.group.remove(this.hair.mesh); this.hair.dispose(); } this.hair = this.clothes.strands = null; this.stage.cloud.fill(null); if (this.hairTie) { this.group.remove(this.hairTie); this.hairTie.geometry.dispose(); this.hairTie = null; } if (!g) return; this.hair = this.clothes.strands = new Strands(this.stage, this.hu, g); this.hair.mesh.visible = !this.hideHair; this.hair.frame(this.headM || new THREE.Matrix4(), 100); this.group.add(this.hair.mesh); this.stage.cloud.fill(this.hair); this.brushed(); if (g.tie) this.group.add(this.hairTie = elastic(this.stage, this.bones, g.tie, this.rig.J.c_head)); }
+  // what the hair brushes did to this style, as kept in the recipe: { d, l, c } or nothing. Shown at once, and laid into the strands by the next groom
+  setBrush(o, style) { this.brushText = o || null; this.brushStyle = style; this.edits = null; this.brushed(); }
+  brushed() { const H = this.hair; if (!H) return; if (H.style !== this.brushStyle) { H.take(); return; } const { guides: n, GK: K } = H.g; if (this.edits?.n !== n || this.edits.K !== K || this.edits.style !== H.style) { this.edits = Edits.read(this.brushText, n, K); this.edits.style = H.style; } H.brush(this.edits); }
   // the tailor and the hairdresser both work on the body in its neutral pose
   async person() { const k = this.shape + '|' + this.sculptAt; if (this.sized !== k) { this.sized = k; await this.clothes.person(); } }
   // leg length and hip height of the current body, so that the clips fit any stature
@@ -155,7 +159,7 @@ export class Human {
     // far from the camera the face and shoes refresh less often; nobody can see the difference
     this.tick = (this.tick || 0) + 1; const cp = this.stage.camera.position, gp = this.group.position, far = this.live && Math.hypot(cp.x - gp.x, cp.z - gp.z) > 300, skipHead = far && this.tick % 2 === 1 && this.once, skipShoes = this.live && this.tick % 4 !== 0 && this.once; this.once = true;
     if (!skipHead) H.update(E, act);
-    if (!skipHead) for (let s = 0; s < 2; s++) { const e = this.eyes[s], c = e.c, re = this.D.head.re, P = H.cur; for (const i of this.lidV[s]) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, l = Math.hypot(x, y, z), m = e.R + .02 + .05 * Math.min(1, re[i] / 7); if (l < m) { const k = m / l; P[i * 3] = c.x + x * k; P[i * 3 + 1] = c.y + y * k; P[i * 3 + 2] = c.z + z * k; } } }
+    if (!skipHead) for (let s = 0; s < 2; s++) { const e = this.eyes[s], c = e.c, re = this.D.head.re, P = H.cur, gy = this.gaze.yaw - (this.gaze.verge || 0) * e.side, gp = this.gaze.pitch, gx = Math.sin(gy) * Math.cos(gp), gu = Math.sin(gp), gz = Math.cos(gy) * Math.cos(gp), near = Math.cos(DOME); for (const i of this.lidV[s]) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, l = Math.hypot(x, y, z), q = (x * gx + y * gu + z * gz) / l, m = (q > near ? e.R * prof(Math.acos(Math.min(1, q))) + .012 : e.R) + .02 + .05 * Math.min(1, re[i] / 7); if (l < m) { const k = m / l; P[i * 3] = c.x + x * k; P[i * 3 + 1] = c.y + y * k; P[i * 3 + 2] = c.z + z * k; } } }
     if (!skipHead) H.normals();
     const G = this.garments, B = this.body, A = this.arms, F = this.feet, foot = this.feetPart.mesh.visible, D_ = this.D, skip = k => k === 'feet' && skipShoes;
     A.update(null, act); if (A.shown !== 0) A.normals(); let joins = [];

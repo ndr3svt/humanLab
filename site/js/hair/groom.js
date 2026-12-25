@@ -2,6 +2,7 @@
 // tens of thousands of strands are laid between them, in locks, with waves, curls and flyaways. No DOM in here: it runs in the worker.
 import { rng, V, S, Roots, Skull } from './grow.js';
 import { restNormals } from '../cloth/collider.js';
+import { Edits } from './edits.js';
 const { min, max, abs, hypot, sin, cos, floor, round, sign, sqrt, PI } = Math;
 // n strands, w their width in cm, hairs drawn on each; g guides of K points; seg steps along a strand; hold: how firmly the comb's work stays (1/s2)
 export const STYLES = {
@@ -18,13 +19,15 @@ export const STYLES = {
 };
 const C = [0, 163, 2.6];
 // head: { base, tri, pos, face, vmap, hr, fld, si, sw } in the head's rest space. tools: { drape(guides) -> points, lift(p, clear), shade(p, n, k, absorb) }
-export function groom(head, cfg, tools) {
+// was: the guides of an earlier call that only differed in what the brushes did; then only the strands are laid anew
+export function groom(head, cfg, tools, was) {
   const name = STYLES[cfg.style] ? cfg.style : 'crop', st = STYLES[name], B = head.base, N = head.nrm ||= restNormals(B, head.tri, B.length / 3), sk = new Skull(B, C, head.fld, N), roots = new Roots(head, 0), R = rng(cfg.seed || 11), x = { head, cfg, st, B, N, sk, roots, R, tools, side: cfg.side ?? 1, K: cfg.length ?? 1, vol: cfg.volume ?? 1, curl: (cfg.curl ?? 0) * (st.curl ? .6 : 1) + (st.curl || 0), wave: st.wave * (cfg.wave ?? 1), part: 2.2 * (cfg.side ?? 1) };
-  const G = st.flow === 'tied' ? tied(x) : loose(x); return strands(x, G);
+  const G = was || (st.flow === 'tied' ? tied(x) : loose(x)); x.R = rng((cfg.seed || 11) * 31 + 7); return strands(x, G);
 }
 // ---------------------------------------------------------------- guides
-// evenly spread roots: of many candidates take the one farthest from all taken
-function even(x, count) { const { roots, R, B, head } = x, all = []; for (let i = 0; i < count * 9; i++) { const r = roots.pick(R); if (roots.at(r, head.hr, 4)[0] / 255 < .25) continue; all.push({ r, p: roots.at(r, B) }); } const d = new Float32Array(all.length).fill(1e9), out = []; let m = 0; while (out.length < min(count, all.length)) { const a = all[m]; out.push(a.r); let f = -1; for (let i = 0; i < all.length; i++) { const p = all[i].p, e = (p[0] - a.p[0]) ** 2 + (p[1] - a.p[1]) ** 2 + (p[2] - a.p[2]) ** 2; if (e < d[i]) d[i] = e; if (d[i] > f) { f = d[i]; m = i; } } } return out; }
+// evenly spread roots: of many candidates take the one farthest from all taken. Measured on the average head, so that a guide stays the same guide when
+// the head changes its shape
+function even(x, count) { const { roots, R, head } = x, all = []; for (let i = 0; i < count * 9; i++) { const r = roots.pick(R); if (roots.at(r, head.hr, 4)[0] / 255 < .25) continue; all.push({ r, p: roots.at(r, head.pos) }); } const d = new Float32Array(all.length).fill(1e9), out = []; let m = 0; while (out.length < min(count, all.length)) { const a = all[m]; out.push(a.r); let f = -1; for (let i = 0; i < all.length; i++) { const p = all[i].p, e = (p[0] - a.p[0]) ** 2 + (p[1] - a.p[1]) ** 2 + (p[2] - a.p[2]) ** 2; if (e < d[i]) d[i] = e; if (d[i] > f) { f = d[i]; m = i; } } } return out; }
 const proj = (d, n) => V.norm(V.add(d, n, -V.dot(d, n)));
 function loose(x) {
   const { st, cfg, R, roots, B, N, sk, head, side, vol, K } = x, long = st.flow === 'part', GK = st.K, wh = [1.6 * side, 171.6, -3.5], pts = [], root = even(x, st.g);
@@ -62,12 +65,24 @@ function tied(x) {
   return { list, GK, scalp, tie: { T, N: Nn, ax, ay, bun, dir, path, L }, hold: (g, t) => g.fixed ? 1e7 : 3000 * S(.2, .02, t), settle: bun ? 2 : 80 };
 }
 // ---------------------------------------------------------------- strands
+// scissors leave ends that are not quite equal
+const trimmed = (l, r) => l > .995 ? 1 : l * (.95 + .08 * r);
 function strands(x, G) {
   const { head, cfg, st, B, N, roots, R, tools, vol } = x, { list, GK } = G, n0 = list.length, long = st.flow === 'part', isTied = st.flow === 'tied';
   // give the guides to the physics; it returns them as they hang
-  const rest = new Float32Array(n0 * GK * 4), lay = new Float32Array(n0 * GK), g4 = new Float32Array(n0 * 4), si = new Uint8Array(n0 * 4), sw = new Float32Array(n0 * 4), stiff = 92000 * (st.stiff ?? 8) * (cfg.stiff ?? 1);
-  list.forEach((g, i) => { g.pts.forEach((p, k) => { rest.set(p, (i * GK + k) * 4); rest[(i * GK + k) * 4 + 3] = G.hold(g, k / (GK - 1), p) * (g.fixed ? 1 : cfg.hold ?? 1); }); g4.set([g.L / (GK - 1), stiff, long || isTied ? .12 + .95 * g.layer * min(1.4, vol) : -1.2, 1], i * 4); if (g.r) { const v = g.r.v[g.r.b.indexOf(max(...g.r.b))] * 4; for (let c = 0; c < 4; c++) { si[i * 4 + c] = head.si[v + c]; sw[i * 4 + c] = head.sw[v + c] / 65535; } } else { si[i * 4] = head.joint; sw[i * 4] = 1; } });
-  tools.guides({ n: n0, K: GK, rest, lay, g: g4, si, sw, settle: G.settle, support: isTied ? .5 : .86, straight: long || isTied });
+  if (!G.hang) {
+    const rest = new Float32Array(n0 * GK * 4), g4 = new Float32Array(n0 * 4), si = new Uint8Array(n0 * 4), sw = new Float32Array(n0 * 4), stiff = 92000 * (st.stiff ?? 8) * (cfg.stiff ?? 1);
+    list.forEach((g, i) => { g.pts.forEach((p, k) => { rest.set(p, (i * GK + k) * 4); rest[(i * GK + k) * 4 + 3] = G.hold(g, k / (GK - 1), p) * (g.fixed ? 1 : cfg.hold ?? 1); }); g4.set([g.L / (GK - 1), stiff, long || isTied ? .12 + .95 * g.layer * min(1.4, vol) : -1.2, 1], i * 4); if (g.r) { const v = g.r.v[g.r.b.indexOf(max(...g.r.b))] * 4; for (let c = 0; c < 4; c++) { si[i * 4 + c] = head.si[v + c]; sw[i * 4 + c] = head.sw[v + c] / 65535; } } else { si[i * 4] = head.joint; sw[i * 4] = 1; } });
+    G.fall = (rest, g) => { tools.guides({ n: n0, K: GK, rest, lay: new Float32Array(n0 * GK), g, si, sw, settle: G.settle, support: isTied ? .5 : .86, straight: long || isTied }); return rest; }; G.grown = rest.slice(); G.g4 = g4; G.hang = G.fall(rest, g4); G.now = G.hang; G.done = '';
+  }
+  // What a brush has moved stays there as if it had been sprayed: it gets the shape it was given and is held in it, close to the head more than at the
+  // tips. Then it falls into place once more, so that it lies on the shoulders and not in them
+  const E = cfg.brush ? Edits.read(cfg.brush, n0, GK) : null, D = cfg.brush?.d || '';
+  if (D !== G.done) {
+    const rest = G.grown.slice(), g = G.g4.slice(); if (E) for (let i = 0; i < n0; i++) { if (list[i].fixed) continue; let far = 0; const seg = list[i].L / (GK - 1); for (let k = 0; k < GK; k++) far = max(far, hypot(E.d[(i * GK + k) * 3], E.d[(i * GK + k) * 3 + 1], E.d[(i * GK + k) * 3 + 2])); if (far < .05) continue; g[i * 4 + 3] = -1; for (let k = 0; k < GK; k++) { const o = (i * GK + k) * 4, q = (i * GK + k) * 3, m = hypot(E.d[q], E.d[q + 1], E.d[q + 2]); for (let c = 0; c < 3; c++) rest[o + c] = G.hang[o + c] + E.d[q + c]; rest[o + 3] = max(rest[o + 3], 2200 * min(1, m / .8) * Math.exp(-max(0, k * seg - 9) / 11)); } }
+    G.now = G.fall(rest, g); G.done = D;
+  }
+  const rest = G.now, cutOf = (a, b, c, u, v, w) => E ? E.l[a] * u + E.l[b] * v + E.l[c] * w : 1;
   const P = rest, q = cfg.quality ?? 1, seg = min(40, round(st.seg * (x.curl > (st.curl || 0) + .15 && !st.turn ? 1.8 : 1))), K1 = seg + 1, dn = cfg.density ?? 1, n1 = round(st.n * dn * q), n2 = isTied ? round(st.nt * dn * q) : 0, n = n1 + n2;
   const pos = new Float32Array(n * K1 * 4), ga = new Float32Array(n * 4), gb = new Float32Array(n * 4), gc = new Float32Array(n * 4), clear = new Float32Array(n * K1), rim = new Float32Array(n), cell = 1.7, H = new Map(), hk = (a, b, c) => (a + 60) * 65536 + b * 256 + c + 60; let made = 0;
   for (let i = 0; i < (G.scalp ?? n0); i++) { const p = list[i].p, k = hk(floor(p[0] / cell), floor(p[1] / cell), floor(p[2] / cell)); (H.get(k) || H.set(k, []).get(k)).push(i); }
@@ -82,7 +97,7 @@ function strands(x, G) {
     rim[i] = S(1.5, .3, hl); if (isTied) { overScalp(x, G, i, p, nn, hr, hl); made++; continue; }
     const sd = long && p[2] > -1.5 ? sign(p[0] - x.part + (R() - .5) * .9) || 1 : 0;  // a few hairs cross the parting
     near(p[0], p[1], p[2], sd); let w0 = 1 / (nd[0] + .05), w1 = 1 / (nd[1] + .05), w2 = nd[2] < 1e8 ? 1 / (nd[2] + .05) : 0; { const s = w0 + w1 + w2; w0 /= s; w1 /= s; w2 /= s; } const a0 = nid[0], a1 = nid[1], a2 = nid[2], g = list[a0];
-    const round_ = st.flow === 'round', isLead = i < lead, stray = !isLead && st !== STYLES.buzz && R() < (long ? .045 : round_ ? .03 : .07) * frizz, len = (stray ? .75 + R() * .5 : st.cut ? .93 + R() * .10 : round_ ? .86 + .16 * R() : .74 + R() * .32) * (hl < .6 ? .42 + .5 * R() * S(-.2, .6, hl) : 1), lock = isLead ? .55 + .4 * R() : (st.cut ? .5 : .5 + .45 * R()) * (stray ? .5 : 1), ph = g.ph + (R() - .5) * (x.curl > .04 ? .9 : 1.6), fr = (.8 + R() * .9) * (long ? .5 : 1), amp = x.wave * (stray ? 2.6 : 1), clump = clump0 * (long ? 1 : .35 + .65 * S(.3, .75, nn[1])) * (stray ? .35 : 1), j0 = R() - .5, j1 = R() - .5, j2 = R() - .5, cr = (.75 + .5 * R()) * (stray ? 1.35 : 1);
+    const round_ = st.flow === 'round', isLead = i < lead, stray = !isLead && st !== STYLES.buzz && R() < (long ? .045 : round_ ? .03 : .07) * frizz, len = (stray ? .75 + R() * .5 : st.cut ? .93 + R() * .10 : round_ ? .86 + .16 * R() : .74 + R() * .32) * (hl < .6 ? .42 + .5 * R() * S(-.2, .6, hl) : 1) * trimmed(cutOf(a0, a1, a2, w0, w1, w2), R()), lock = isLead ? .55 + .4 * R() : (st.cut ? .5 : .5 + .45 * R()) * (stray ? .5 : 1), ph = g.ph + (R() - .5) * (x.curl > .04 ? .9 : 1.6), fr = (.8 + R() * .9) * (long ? .5 : 1), amp = x.wave * (stray ? 2.6 : 1), clump = clump0 * (long ? 1 : .35 + .65 * S(.3, .75, nn[1])) * (stray ? .35 : 1), j0 = R() - .5, j1 = R() - .5, j2 = R() - .5, cr = (.75 + .5 * R()) * (stray ? 1.35 : 1);
     let ld = -1, lb = lc * lc; if (!isLead && !stray) { const a = floor(p[0] / lc), b = floor(p[1] / lc), c = floor(p[2] / lc); for (let X = a - 1; X <= a + 1; X++) for (let Y = b - 1; Y <= b + 1; Y++) for (let Z = c - 1; Z <= c + 1; Z++) for (const m of LH.get(hk(X, Y, Z)) || []) { const e = (pos[m * K1 * 4] - p[0]) ** 2 + (pos[m * K1 * 4 + 1] - p[1]) ** 2 + (pos[m * K1 * 4 + 2] - p[2]) ** 2; if (e < lb && (!sd || gc[m * 4 + 2] === sd)) { lb = e; ld = m; } } }
     const G0 = a0 * GK * 4, G1 = a1 * GK * 4, G2 = a2 * GK * 4, L = g.L * len, ox = p[0] - (P[G0] * w0 + P[G1] * w1 + P[G2] * w2), oy = p[1] - (P[G0 + 1] * w0 + P[G1 + 1] * w1 + P[G2 + 1] * w2), oz = p[2] - (P[G0 + 2] * w0 + P[G1 + 2] * w1 + P[G2 + 2] * w2), mc = (stray ? 0 : .35 + .5 * R()) * (st === STYLES.buzz ? 0 : 1) * min(1.2, cfg.clump ?? 1);
     for (let k = 0; k <= seg; k++) {
@@ -105,12 +120,14 @@ function strands(x, G) {
     const { T, N: Nn, ax, ay } = G.tie, RB = 2.75 * (.75 + .3 * vol) * (.85 + .2 * x.K), BC = V.add(T, Nn, RB * .80), locks = Array.from({ length: 9 }, (_, i) => ({ a: i * .698, tilt: .28 + .16 * R(), ph: R() * 6.28, r: .78 + .22 * R() })), gi = list.reduce((b, g, i) => V.len(V.sub(g.pts[GK - 1], T)) < V.len(V.sub(list[b].pts[GK - 1], T)) ? i : b, 0);
     for (let j = 0; j < cnt; j++) { const i = at + j, l = locks[j % 9], rr = sqrt(R()) * .92, th = R() * 6.28, a0 = l.a + (R() - .5) * .5, turn = 2.5 + 1.2 * R(), free = R() < .03 * frizz ? .5 + .6 * R() : 0, lat0 = (j % 9) / 8 * 1.9 - .62; for (let k = 0; k <= seg; k++) { const t = k / seg, a = a0 + t * turn, tw = th + t * 4.5, la = lat0 * (1 - .15 * t) + l.tilt * sin(a + l.ph), rB = RB * l.r + cos(tw) * rr * .85 + free * sin(t * PI), lb = la + sin(tw) * rr * .85 / RB; pos.set(V.add(V.add(V.add(BC, ax, cos(a) * cos(lb) * rB), ay, sin(a) * cos(lb) * rB), Nn, sin(lb) * rB * .82), (i * K1 + k) * 4); clear[i * K1 + k] = -9; } ga.set([gi, gi, gi, 0], i * 4); gb.set([1, 0, 0, 0], i * 4); gc.set([wid * (.7 + .6 * R()), R(), 0, 1], i * 4); made++; } }
   function tail(x, G, at, cnt) { const L0 = G.tie.L, s0 = G.scalp, tg = list.slice(s0);
-    for (let j = 0; j < cnt; j++) { const i = at + j, a = R() * 6.28, r = sqrt(R()), len = (.72 + .30 * R()) * (R() < .1 ? .75 : 1), ph = floor(a * 2.2) * 1.7, id = tg.map((g, m) => [(cos(g.a) * g.rr - cos(a) * r) ** 2 + (sin(g.a) * g.rr - sin(a) * r) ** 2, m]).sort((p, q) => p[0] - q[0]).slice(0, 3), ws = id.map(q => 1 / (q[0] + .01)), sw_ = ws[0] + ws[1] + ws[2], W = ws.map(q => q / sw_), jx = R() - .5, jz = R() - .5;
-      for (let k = 0; k <= seg; k++) { const t = k / seg, u = min(GK - 1.0001, t * len * (GK - 1)), b = floor(u), f = u - b; let p = [0, 0, 0]; id.forEach(([, m], c) => { const o = ((s0 + m) * GK + b) * 4; for (let e = 0; e < 3; e++) p[e] += W[c] * (P[o + e] + (P[o + 4 + e] - P[o + e]) * f); }); const l = L0 * t * len, o = .55 * (1 - .75 * S(.45, 1, t)); p[0] += cos(ph + a * 3) * o * S(0, .2, t) + jx * .3 + sin(l * .55 + ph) * st.wave * S(1, 8, l); p[2] += sin(ph + a * 3) * o * S(0, .2, t) + jz * .3 + cos(l * .5 + ph) * st.wave * S(1, 8, l); if (x.curl > .04) { const w = l * min(1.15, 6.283 * seg / (6.5 * L0 * len)) + ph, c = x.curl * .9 * S(.5, 8, l); p[0] += cos(w) * c; p[2] += sin(w) * c; } pos.set(p, (i * K1 + k) * 4); clear[i * K1 + k] = .1; }
-      ga.set([s0 + id[0][1], s0 + id[1][1], s0 + id[2][1], 0], i * 4); gb.set([...W, len * (GK - 1) / seg], i * 4); gc.set([wid * (.7 + .6 * R()), R(), 0, L0 / (GK - 1)], i * 4); made++; } }
+    for (let j = 0; j < cnt; j++) { const i = at + j, a = R() * 6.28, r = sqrt(R()), len = (.72 + .30 * R()) * (R() < .1 ? .75 : 1), ph = floor(a * 2.2) * 1.7, id = tg.map((g, m) => [(cos(g.a) * g.rr - cos(a) * r) ** 2 + (sin(g.a) * g.rr - sin(a) * r) ** 2, m]).sort((p, q) => p[0] - q[0]).slice(0, 3), ws = id.map(q => 1 / (q[0] + .01)), sw_ = ws[0] + ws[1] + ws[2], W = ws.map(q => q / sw_), len_ = len * trimmed(E ? id.reduce((a, [, m], c) => a + W[c] * E.l[s0 + m], 0) : 1, R()), jx = R() - .5, jz = R() - .5;
+      for (let k = 0; k <= seg; k++) { const t = k / seg, u = min(GK - 1.0001, t * len_ * (GK - 1)), b = floor(u), f = u - b; let p = [0, 0, 0]; id.forEach(([, m], c) => { const o = ((s0 + m) * GK + b) * 4; for (let e = 0; e < 3; e++) p[e] += W[c] * (P[o + e] + (P[o + 4 + e] - P[o + e]) * f); }); const l = L0 * t * len_, o = .55 * (1 - .75 * S(.45, 1, t)); p[0] += cos(ph + a * 3) * o * S(0, .2, t) + jx * .3 + sin(l * .55 + ph) * st.wave * S(1, 8, l); p[2] += sin(ph + a * 3) * o * S(0, .2, t) + jz * .3 + cos(l * .5 + ph) * st.wave * S(1, 8, l); if (x.curl > .04) { const w = l * min(1.15, 6.283 * seg / (6.5 * L0 * len_)) + ph, c = x.curl * .9 * S(.5, 8, l); p[0] += cos(w) * c; p[2] += sin(w) * c; } pos.set(p, (i * K1 + k) * 4); clear[i * K1 + k] = .1; }
+      ga.set([s0 + id[0][1], s0 + id[1][1], s0 + id[2][1], 0], i * 4); gb.set([...W, len_ * (GK - 1) / seg], i * 4); gc.set([wid * (.7 + .6 * R()), R(), 0, L0 / (GK - 1)], i * 4); made++; } }
   // off the head and the shoulders, then the light that finds its way in. Along the hairline strands begin as fine as single hairs
   tools.lift(pos, clear, n * K1); for (let i = 0; i < n; i++) for (let k = 0; k <= seg; k++) pos[(i * K1 + k) * 4 + 3] = gc[i * 4] * (1 - .35 * k / seg) * (k < 2 ? 1 - rim[i] * (k ? .3 : .94) : 1); const open = tools.shade(pos, n, K1, .0099 * st.hairs / st.w);      // what the hairs of a ribbon really cover
   // in a random order, so that any first part of the list is an even thinning of the whole
   const ord = Uint32Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = floor(R() * (i + 1)), t = ord[i]; ord[i] = ord[j]; ord[j] = t; } const mix = (A, k) => { const O = new A.constructor(A.length); for (let i = 0; i < n; i++) O.set(A.subarray(ord[i] * k, ord[i] * k + k), i * k); return O; };
-  return { style: x.cfg.style, n, seg, hairs: st.hairs, w: wid, guides: n0, GK, pos: mix(pos, K1 * 4), open: mix(open, K1 * 4), ga: mix(ga, 4), gb: mix(gb, 4), gc: mix(gc, 4), tie: G.tie && { T: G.tie.T, N: G.tie.N, ax: G.tie.ax, ay: G.tie.ay, bun: G.tie.bun }, still: st.hold >= 1e6 };
+  return { style: x.cfg.style, n, seg, hairs: st.hairs, w: wid, guides: n0, GK, pos: mix(pos, K1 * 4), open: mix(open, K1 * 4), ga: mix(ga, 4), gb: mix(gb, 4), gc: mix(gc, 4), tie: G.tie && { T: G.tie.T, N: G.tie.N, ax: G.tie.ax, ay: G.tie.ay, bun: G.tie.bun }, still: st.hold >= 1e6, plan: G,
+    // for the brushes: where every guide hangs, how long it is, whether it may be moved, and what had been moved and cut when the strands were laid
+    hang: rest.slice(), lengths: Float32Array.from(list, g => g.L), free: Uint8Array.from(list, g => g.fixed ? 0 : 1), baked: E?.d || null, left: E?.l || null };
 }

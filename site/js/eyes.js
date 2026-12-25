@@ -3,8 +3,10 @@
 import { THREE, T, pSkin, pAlb } from './gfx.js';
 const { Fn, vec2, vec3, vec4, float, uniform, uniformArray, texture, mix, smoothstep, dot, normalize, positionLocal, normalLocal, positionViewDirection, cameraPosition, cross, atan, abs, max, min, sin, cos, exp, pow, mrt } = T;
 const LIMB = .40;                                  // limbus angle (rad)
+// the eyeball's radius (1) at an angle from the line of sight: the cornea stands out like a watch glass
+export const DOME = LIMB * 1.12, prof = a => { const t = Math.max(0, 1 - a / DOME); return 1 + .075 * t * t * (3 - 2 * t) * (1 - .25 * t); };
 function ballGeometry() {
-  const nr = 48, ns = 64, p = [], n = [], ix = [], prof = a => { const t = Math.max(0, 1 - a / (LIMB * 1.12)); return 1 + .075 * t * t * (3 - 2 * t) * (1 - .25 * t); };
+  const nr = 48, ns = 64, p = [], n = [], ix = [];
   for (let i = 0; i <= nr; i++) { const a = (i / nr) ** 1.35 * 1.9; for (let j = 0; j <= ns; j++) { const f = j / ns * 2 * Math.PI, r = prof(a); p.push(Math.sin(a) * Math.cos(f) * r, Math.sin(a) * Math.sin(f) * r, Math.cos(a) * r); const e = 1e-3, r2 = prof(a + e), dx = Math.sin(a + e) * r2 - Math.sin(a) * r, dz = Math.cos(a + e) * r2 - Math.cos(a) * r, l = Math.hypot(dx, dz); n.push(-dz / l * Math.cos(f), -dz / l * Math.sin(f), dx / l); } }
   for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const a = i * (ns + 1) + j, b = a + ns + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix); return g;
