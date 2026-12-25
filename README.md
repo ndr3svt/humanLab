@@ -7,6 +7,18 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
+> **This is the `airy-ui` branch:** the same person and the same features in a quiet white interface. It is an independent version
+> and is not meant to be merged into `main`.
+>
+> - The page, the room and the controls share one colour. There is no floor, only the shadows; the stool, step and mug appear when an action needs them.
+> - Sliders are a hairline and a dot, options are words, and the section menu is a slider as well. While you drag one control, the others step back.
+> - Night light turns the whole page dark. *Hide* leaves the person alone on the page.
+>
+> Changed files: `site/index.html`, `editor.js`, `animate.js`, `app.js`, `controls.js`, `gfx.js` (backdrop) and `world.js` (floor and furniture). `tools/air.mjs` takes the pictures.
+
+| ![Body sliders beside a standing man on white](docs/media/airy-body.jpg) | ![Face sliders in night light](docs/media/airy-night.jpg) |
+| --- | --- |
+
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
 Built after a concept from Andres Villa Torres for Human Lab, towards parametric character creation for low-weight world
 building for the web. Created using Claude Opus 5.6 for the [GameHunt Zurich](https://gamehunt.ch) community, December 2026.

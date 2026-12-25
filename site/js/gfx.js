@@ -87,10 +87,15 @@ const softShadow = Fn(({ depthTexture, shadowCoord, shadow }) => {
 });
 // ---------------------------------------------------------------- stage
 export const LIGHTS = {
-  studio: { key: [[-150, 330, 260], 3.4, '#fff1e2'], rim: [[190, 270, -230], 2.6, '#dfe9ff'], env: 'studio', envI: .62, bg: ['#8d9196', '#3c4045'], floor: '#6d7074', exp: 1.0 },
-  daylight: { key: [[210, 360, 190], 5.2, '#fff0d8'], rim: [[-220, 200, -200], 1.0, '#bcd6ff'], env: 'day', envI: 1.0, bg: ['#c7d3de', '#9fa9b0'], floor: '#a7a49d', exp: .82 },
-  night: { key: [[-190, 250, 150], 1.9, '#9fbcff'], rim: [[160, 190, -190], 3.4, '#ff9a57'], env: 'night', envI: .42, bg: ['#141b2a', '#06080d'], floor: '#23262d', exp: 1.25 },
+  studio: { key: [[-150, 400, 260], 3.4, '#fff1e2'], rim: [[150, 400, -200], 2.6, '#dfe9ff'], env: 'studio', envI: .62, paper: ['#f7f7f7', '#f7f7f7'], shade: .5, exp: 1.0 },
+  daylight: { key: [[210, 360, 190], 5.2, '#fff0d8'], rim: [[-220, 200, -200], 1.0, '#bcd6ff'], env: 'day', envI: 1.0, paper: ['#f1f5f8', '#f1f5f8'], shade: .55, exp: .82 },
+  night: { key: [[-190, 250, 150], 1.9, '#9fbcff'], rim: [[160, 190, -190], 3.4, '#ff9a57'], env: 'night', envI: .42, paper: ['#171b23', '#171b23'], shade: .75, exp: 1.25 },
 };
+// the scene colour that comes out of the film curve as exactly this page colour, so that canvas and page are one sheet
+function paper(hex, exposure, out) {
+  const c = new THREE.Color(hex), f = x => x * (2.2 * x + .05) / (x * (2.1 * x + .62) + .14), inv = y => { let a = 0, b = 60; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (f(m) < y) a = m; else b = m; } return a; };
+  const v = [c.r, c.g, c.b].map(inv), l = (v[0] * .2126 + v[1] * .7152 + v[2] * .0722); return out.setRGB(...v.map(x => Math.max(0, l + (x - l) / 1.04) / exposure));
+}
 function envScene(kind) {
   const s = new THREE.Scene(), box = (w, h, p, c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };
   const dome = (top, mid, bot) => { const g = new THREE.SphereGeometry(50, 32, 24), n = g.attributes.position, col = new Float32Array(n.count * 3), a = new THREE.Color(top), b = new THREE.Color(mid), c = new THREE.Color(bot), o = new THREE.Color(); for (let i = 0; i < n.count; i++) { const y = n.getY(i) / 50; o.copy(b).lerp(y > 0 ? a : c, Math.min(1, Math.abs(y) * 2.2)); col.set([o.r, o.g, o.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); };
@@ -115,7 +120,7 @@ export class Stage {
     key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 3.6; rim.shadow.mapSize.set(1024, 1024); rim.shadow.radius = 2.4;
     // light directions for transmission (unshadowed), in world space
     this.uKeyD = uniform(new THREE.Vector3()); this.uKeyC = uniform(new THREE.Color()); this.uRimD = uniform(new THREE.Vector3()); this.uRimC = uniform(new THREE.Color());
-    this.bgA = uniform(new THREE.Color()); this.bgB = uniform(new THREE.Color()); this.floorC = uniform(new THREE.Color());
+    this.bgA = uniform(new THREE.Color()); this.bgB = uniform(new THREE.Color()); this.shade = uniform(.5);
     this.scene.backgroundNode = Fn(() => { const d = screenUV.sub(vec2(.5, .42)).mul(vec2(1.1, 1)); return vec4(mix(this.bgA, this.bgB, smoothstep(.05, .85, d.length())), 1); })();
     this.pmrem = new THREE.PMREMGenerator(r); this.envs = {};
     this.exposure = uniform(1); this.sssOn = uniform(1); this.sss = uniform(1);
@@ -129,7 +134,7 @@ export class Stage {
     this.uKeyC.value.copy(this.key.color).multiplyScalar(L.key[1]); this.uRimC.value.copy(this.rim.color).multiplyScalar(L.rim[1]);
     this.envs[L.env] ||= this.pmrem.fromScene(envScene(L.env), .02).texture;
     this.scene.environment = this.envs[L.env]; this.scene.environmentIntensity = L.envI;
-    this.bgA.value.set(L.bg[0]); this.bgB.value.set(L.bg[1]); this.floorC.value.set(L.floor); this.exposure.value = L.exp;
+    paper(L.paper[0], L.exp, this.bgA.value); paper(L.paper[1], L.exp, this.bgB.value); this.shade.value = L.shade; this.exposure.value = L.exp;
   }
   // keep the shadow frustum tight around the subject
   focus(x, y, z, half) {
@@ -160,12 +165,10 @@ export class Stage {
     const out = Fn(() => {
       const al = tA.sample(screenUV), base = tO.sample(screenUV).rgb;
       let c = base.add(v.sample(screenUV).rgb.mul(al.rgb)).mul(this.exposure).toVar();
-      // film curve (fitted ACES, slightly softened), then a little vignette and grain
+      // film curve (fitted ACES, slightly softened); no vignette and no grain, the backdrop has to be exactly the page colour
       const a = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.04);
       const f = a.mul(a.mul(2.2).add(.05)).div(a.mul(a.mul(2.1).add(.62)).add(.14)).clamp();
-      const d = screenUV.sub(.5); const vg = float(1).sub(dot(d, d).mul(.32));
-      const n = T.interleavedGradientNoise(T.screenCoordinate.xy).sub(.5).mul(.008);
-      return vec4(f.mul(vg).add(n), 1);
+            return vec4(f, 1);
     })();
     this.pipe = new THREE.RenderPipeline(r); this.pipe.outputNode = out;
   }
