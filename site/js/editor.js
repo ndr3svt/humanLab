@@ -1,3 +1,4 @@
+import { Brush } from './sculpt.js';
 import { cut, fabrics } from './studio.js';
 // The live editor: tabs, measured sliders, pose handles, undo, recipes, views.
 import { TOP, BOTTOM, FEET, UNDER, outfit } from './wardrobe.js';
@@ -10,25 +11,25 @@ import { BODY_M, FACE_M, randomPerson, normalise, DEFAULT } from './recipe.js';
 import { SHOTS } from './controls.js';
 import { animatePane } from './animate.js';
 const el = (t, a = {}, ...c) => { const e = document.createElement(t); for (const k in a) { if (k === 'class') e.className = a[k]; else if (k.startsWith('on')) e[k] = a[k]; else if (a[k] !== undefined && (a[k] !== false || k.startsWith('aria'))) e.setAttribute(k, a[k] === true && !k.startsWith('aria') ? '' : a[k]); } e.append(...c.filter(x => x != null)); return e; };
-const TABS = ['Body', 'Face', 'Skin', 'Makeup', 'Eyes', 'Hair', 'Clothes', 'Tailor', 'Physics', 'Expression', 'Pose', 'Actions', 'Animate', 'Light'];
+const TABS = ['Body', 'Face', 'Sculpt', 'Skin', 'Eyes', 'Makeup', 'Hair', 'Light', 'Clothes', 'Tailor', 'Physics', 'Pose', 'Expression', 'Actions', 'Animate'];
 const EXP = [['Brows', { 'Inner brows up': 'innerBrowRaiser', 'Outer brows up': 'outerBrowRaiser', 'Brows together': 'browLowerer' }], ['Eyes and nose', { 'Eyes closed': 'eyesClosed', 'Eyes wide': 'upperLidRaiser', 'Squint': 'lidTightener', 'Cheeks up': 'cheekRaiser', 'Nose wrinkle': 'noseWrinkler', 'Nostrils flared': 'nostrilDilator' }], ['Mouth', { 'Smile': 'lipCornerPuller', 'Corners down': 'lipCornerDepressor', 'Dimples': 'dimpler', 'Upper lip up': 'upperLipRaiser', 'Lower lip down': 'lowerLipDepressor', 'Lips stretched': 'lipStretcher', 'Pucker': 'lipPucker', 'Funnel': 'lipFunneler', 'Lips pressed': 'lipPressor', 'Lips rolled in': 'lipSuck', 'Smile lines': 'nasolabialFurrow' }], ['Jaw and cheeks', { 'Jaw open': 'jawDrop', 'Jaw forward': 'jawThrust', 'Jaw left': 'jawSidewaysLeft', 'Jaw right': 'jawSidewaysRight', 'Chin up': 'chinRaiser', 'Cheeks puffed': 'cheekPuff', 'Cheeks sucked in': 'cheekSuck' }]];
 export class Editor {
   constructor(lab, rig, input, root) {
-    this.lab = lab; this.rig = rig; this.input = input; this.root = root; this.undo = []; this.redo = []; this.last = JSON.stringify(lab.recipe()); this.sync = []; this.tab = 'Body'; this.build(); lab.human.motion.onNote = t => this.say(t);
+    this.lab = lab; this.rig = rig; this.input = input; this.root = root; this.undo = []; this.redo = []; this.last = JSON.stringify(lab.recipe()); this.sync = []; this.tab = 'Body'; this.brush = new Brush(this); this.build(); lab.human.motion.onNote = t => this.say(t);
   }
   $(s) { return this.root.querySelector(s); }
   build() {
     const tabs = this.$('#tabs'), body = this.$('#panes'); TABS.forEach((t, i) => { const id = t.toLowerCase(); tabs.append(el('button', { role: 'tab', id: 'tab-' + id, 'aria-controls': 'pane-' + id, 'aria-selected': i === 0, tabindex: i ? -1 : 0, onclick: () => this.show(t) }, t)); body.append(el('div', { role: 'tabpanel', id: 'pane-' + id, 'aria-labelledby': 'tab-' + id, hidden: i > 0 }, ...this['p' + t]())); });
     tabs.onkeydown = e => { const i = TABS.indexOf(this.tab), d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const n = TABS[(i + d + TABS.length) % TABS.length]; this.show(n); this.$('#tab-' + n.toLowerCase()).focus(); } };
-    const shots = this.$('#shots'); for (const [k, n] of [['full', 'Full body'], ['portrait', 'Portrait'], ['hands', 'Hands'], ['eyes', 'Eyes']]) shots.append(el('button', { 'data-shot': k, 'aria-pressed': k === 'full', onclick: () => this.shot(k) }, n));
+    const shots = this.$('#shots'); for (const [k, n] of [['full', 'Full body'], ['portrait', 'Portrait'], ['hands', 'Hands'], ['feet','Feet'], ['eyes', 'Eyes']]) shots.append(el('button', { 'data-shot': k, 'aria-pressed': k === 'full', onclick: () => this.shot(k) }, n));
     this.$('#undo').onclick = () => this.step(this.undo, this.redo); this.$('#redo').onclick = () => this.step(this.redo, this.undo); this.$('#random').onclick = () => this.set(randomPerson(), 'New person'); this.$('#reset').onclick = () => this.set(DEFAULT, 'Back to the default person');
     addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/TEXTAREA/.test(e.target.tagName) && !(e.target.tagName === 'INPUT' && e.target.type !== 'range')) { e.preventDefault(); e.shiftKey ? this.step(this.redo, this.undo) : this.step(this.undo, this.redo); } });
     this.$('#fold').onclick = () => { const c = this.root.classList.toggle('folded'); this.$('#fold').setAttribute('aria-expanded', !c); this.$('#fold').textContent = c ? 'Edit' : 'Hide'; this.onResize?.(); }; this.handles(); this.refresh();
   }
   shot(k) { this.rig.shot(k); this.root.querySelectorAll('[data-shot]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shot === k)); }
   show(t) {
-    this.tab = t; for (const x of TABS) { const on = x === t, id = x.toLowerCase(), b = this.$('#tab-' + id); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; this.$('#pane-' + id).hidden = !on; if (on) { const n = this.$('#tabs'); n.scrollLeft = b.offsetLeft - n.clientWidth / 2 + b.clientWidth / 2; } } this.$('#panes').scrollTop = 0; this.root.dataset.tab = t;
-    if (this.root.classList.contains('folded')) this.$('#fold').click(); const want = { Body: 'full', Clothes: 'full', Tailor: 'full', Physics: 'full', Pose: 'full', Actions: 'full', Face: 'portrait', Skin: 'portrait', Makeup: 'portrait', Hair: 'portrait', Expression: 'portrait', Eyes: 'eyes' }[t]; if (want) this.shot(want); this.poseMode(t === 'Pose' && this.posing);
+    this.brush.ring.hidden=true; this.tab = t; for (const x of TABS) { const on = x === t, id = x.toLowerCase(), b = this.$('#tab-' + id); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; this.$('#pane-' + id).hidden = !on; if (on) { const n = this.$('#tabs'); n.scrollLeft = b.offsetLeft - n.clientWidth / 2 + b.clientWidth / 2; } } this.$('#panes').scrollTop = 0; this.root.dataset.tab = t;
+    if (this.root.classList.contains('folded')) this.$('#fold').click(); const want = { Sculpt: this.brushShot(), Body: 'full', Clothes: 'full', Tailor: 'full', Physics: 'full', Pose: 'full', Actions: 'full', Face: 'portrait', Skin: 'portrait', Makeup: 'portrait', Hair: 'portrait', Expression: 'portrait', Eyes: 'eyes' }[t]; if (want) this.shot(want); this.poseMode(t === 'Pose' && this.posing);
   }
   say(t) { const s = this.$('#say'); s.textContent = t; clearTimeout(this.st); this.st = setTimeout(() => s.textContent = '', 4500); }
   // --- state
@@ -53,6 +54,33 @@ export class Editor {
   pBody() { const pm = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(0) + '%', m = this.lab; const legs = v => { const h = m.human.motion.legLen || 84; return (h + 7.4).toFixed(0) + ' cm'; }; return [this.choice('Body type', [['m', 'Male'], ['f', 'Female']], () => m.r.sex, v => { if (m.r.sex === v) return; this.edit(r => setSex(r, v)); if (v === 'f' && m.r.clothes.top === 'bare') this.say('The sports top stays on'); }), this.slider('Height', 150, 202, 1, () => m.r.scale.height, (r, v) => r.scale.height = v, v => v.toFixed(0) + ' cm'), this.s('Leg length', 'scale', 'legs', -1, 1, legs), this.s('Arm length', 'scale', 'arms', -1, 1, pm), ...BODY_M.map(x => this.measure(x)), this.s('Neck', 'scale', 'neck', -1, 1, v => (m.measures.get('neck', m.r.coef) * (1 + .15 * v)).toFixed(0) + ' cm'), this.s('Frame width', 'scale', 'shoulders', -1, 1, pm), this.s('Hand size', 'scale', 'hands', -1, 1, pm), el('p', { class: 'note' }, 'Weight changes the whole body. The other sliders move one measurement and hold the rest as still as they can.')]; }
   pFace() { return [...FACE_M.map(x => this.measure(x)), this.slider('Asymmetry', 0, 2, .01, () => this.lab.r.asym, (r, v) => r.asym = v)]; }
   pSkin() { const T = [['Very light', .5], ['Light', .95], ['Medium', 1.6], ['Tan', 2.4], ['Brown', 3.5], ['Deep', 5]]; return [this.choice('Skin tone', T.map(([n, v]) => [v, n]), () => this.lab.r.skin.tone, v => this.edit(r => r.skin.tone = v)), this.slider('Melanin', .3, 5.6, .01, () => this.lab.r.skin.tone, (r, v) => r.skin.tone = v, v => v.toFixed(2)), this.s('Redness', 'skin', 'redness', .3, 1.8), this.s('Freckles', 'skin', 'freckles', 0, 1.5), this.s('Stubble', 'skin', 'stubble', 0, 1.6), this.s('Lip colour', 'skin', 'lips', 0, 1.2), this.s('Oiliness', 'skin', 'oil', 0, 2), this.s('Pores and lines', 'skin', 'relief', 0, 3), this.s('Veins', 'skin', 'veins', 0, 1.5), this.s('Sun', 'skin', 'sun', 0, 1)]; }
+  brushShot() {
+    return { head:'portrait', arms:this.rightHand?'rightHand':'hands', feet:'feet' }[this.brush.region] || 'full';
+  }
+  pSculpt() {
+    const b=this.brush, spec=[['head','Face',2],['body','Body',9],['arms','Hands & arms',2],['feet','Feet',3],['top','Top',7],['bottom','Bottom',7]];
+    const local = (label,key,min,max,step,format) => {
+      const row=this.slider(label,min,max,step,()=>b[key],()=>{},format);
+      const input=row.querySelector('input');
+      input.oninput=()=>{ b[key]=+input.value; this.live(); };
+      input.onchange=null;
+      return row;
+    };
+    return [this.h('Surface'),this.choice('Surface',spec,()=>b.region,v=>{
+        b.region=v; b.radius=spec.find(s=>s[0]===v)[2]; this.shot(this.brushShot()); this.live();
+      }),
+      this.when(()=>b.region==='arms',this.choice('Hand view',[[false,'Left hand'],[true,'Right hand']],()=>!!this.rightHand,v=>{this.rightHand=v;this.shot(this.brushShot());this.live();})),
+      this.when(()=>b.region==='feet' && this.lab.r.clothes.feet!=='bare',
+        el('button',{class:'wide',onclick:()=>this.edit(r=>r.clothes.feet='bare')},'Remove footwear')),
+      this.when(()=>['body','arms'].includes(b.region),el('button',{class:'wide',onclick:()=>this.edit(r=>Object.assign(r.clothes,{top:'sports',bottom:'cycling'}))},'Switch to fitted clothing')),
+      this.note(()=>['top','bottom'].includes(b.region) && !b.part() ? 'Choose a mesh garment in Clothes first.' : ''),
+      this.h('Brush'),this.choice('Brush',[['move','Move'],['normal','Inflate'],['orbit','Orbit']],()=>b.mode,v=>{b.mode=v;this.live();}),
+      this.note(()=>b.mode==='move'?'Drag the surface to reshape it. Drag empty space or hold Alt to orbit.':b.mode==='normal'?'Drag up to raise the surface or down to press it in.':'Drag to rotate the view. Scroll to zoom.'),
+      local('Radius','radius',.25,20,.25,v=>v+' cm'),local('Strength','strength',.05,1,.05,v=>Math.round(v*100)+'%'),
+      this.choice('Symmetry',[[false,'One side'],[true,'Mirror']],()=>b.mirror,v=>{b.mirror=v;this.live();}),
+      this.note(()=>this.lab.r.strokes.filter(s=>s[0]===b.id()).length+' edits on this surface'),
+      el('button',{class:'wide',onclick:()=>this.edit(r=>r.strokes=r.strokes.filter(s=>s[0]!==b.id()))},'Clear surface edits')];
+  }
   pMakeup() {
     const pigment = (label, k, palette) => this.colour(label, () => this.lab.r.makeup[k], (r,v) => r.makeup[k] = v, palette);
     const amount = (label,k) => this.s(label,'makeup',k,0,1);
@@ -148,6 +176,7 @@ export class Editor {
   nudge(k, v) { const g = this.grabPoint(k), c = this.lab.stage.camera, x = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), y = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1); this.place(k, g, g.at.clone().addScaledVector(x, v[0]).addScaledVector(y, v[1])); }
   place(k, g, hit) { const m = this.lab.human.motion, d = hit.clone().sub(g.at), c = Math.cos(m.yaw), s = Math.sin(m.yaw), L = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], cl = (v, a) => Math.max(-a, Math.min(a, v)); if (!m.user) return; if (k === 'head') m.user.head = hit.toArray(); else if (k === 'hips') m.user.hips = g.base.hips.map((v, i) => cl(v + L[i], i === 1 ? 55 : 30)); else if (k.startsWith('foot')) { const q = k === 'footL' ? 'l' : 'r'; m.user.feet[q] = g.base.feet[q].map((v, i) => i === 1 ? Math.max(0, Math.min(90, v + L[i])) : cl(v + L[i], 70)); } else m.reach[k === 'handL' ? 'l' : 'r'] = { pos: hit.toArray(), w: 1, rate: 30, hand: this.lab.r.hands[k === 'handL' ? 'l' : 'r'] }; }
   frame(fps) { this.onFrame?.();
+    if (this.tab==='Sculpt' && this.selectedPart!==this.brush.part()) { this.selectedPart=this.brush.part(); this.live(); }
     if (!this.$('#dots').hidden) { const c = this.lab.stage.camera, W = this.rig.el.clientWidth, H = this.rig.el.clientHeight; for (const k in this.dots) { const p = new THREE.Vector3(...this.world(k)).project(c), d = this.dots[k]; d.style.transform = `translate(${(p.x + 1) / 2 * W}px,${(1 - p.y) / 2 * H}px)`; } }
     if (this.bones?.visible) { const r = this.lab.human.rig, t = r.t, P = this.bp; for (let j = 0; j < 127; j++) { const q = r.par[j]; for (let c = 0; c < 3; c++) { P[j * 6 + c] = t[j * 3 + c]; P[j * 6 + 3 + c] = q > 0 ? t[q * 3 + c] : t[j * 3 + c]; } } this.bones.geometry.attributes.position.needsUpdate = true; }
     if (fps) { const s = this.lab.stage.backend; this.$('#fps').textContent = `${fps} fps, ${s}`; const st = this.$('#stats'); if (st) st.textContent = `${fps} frames per second, ${s}, ${this.rig.el.width} × ${this.rig.el.height} pixels.`; }

@@ -1,3 +1,4 @@
+import { sculpt } from './sculpt.js';
 import { Drape, tailor } from './drape.js';
 // The character: loads data, owns the recipe state, and turns parameters into meshes every frame.
 import { THREE, T, BoneTexture, skinNode } from './gfx.js';
@@ -19,7 +20,7 @@ import { buildHair, FaceHair, hairUniforms } from './hair.js';
 import { Collider } from './hairsim.js';
 
 export class Human {
-  constructor(stage, base = './data/') { this.physics = DEFAULT.physics; this.cuts = {}; this.stage = stage; this.base = base; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(45); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
+  constructor(stage, base = './data/') { this.physics = DEFAULT.physics; this.cuts = {}; this.strokes = []; this.stage = stage; this.base = base; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(45); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
   async loadAssets(progress = () => {}) {
     const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', denim: 'denim.jpg', noise: 'noise.jpg' };
     const total = Object.keys(files).length + Object.keys(img).length; let done = 0; const tick = () => progress(++done / total);
@@ -55,18 +56,31 @@ export class Human {
   asymWarp(P) { const a = this.asym; if (!a) return; for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (y < 145) continue; const f = Math.min(1, Math.max(0, (z - 2) / 6)); P[i] += a * f * (.075 * Math.exp(-(((y - 156) / 4) ** 2)) - .03 * Math.exp(-(((y - 160) / 1.6) ** 2)) * Math.exp(-((x / 2.5) ** 2))); P[i + 1] += a * f * (.045 * Math.tanh(x / 2.5) * Math.exp(-(((y - 163.4) / 2.6) ** 2)) - .055 * Math.tanh(x / 1.6) * Math.exp(-(((y - 155.6) / 1.6) ** 2))); } }
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
+  setStrokes(strokes) {
+    this.strokes = strokes;
+    for (const id of ['head','body','arms']) {
+      const m=this[id];
+      m.extra = null;
+      if (!strokes.some(s=>s[0]===id)) continue;
+      m.extra = new Float32Array(m.n*3);
+      sculpt(m,id,strokes,m.extra);
+    }
+  }
   setIdentity(quick) { this.once = false; this.solidOld = true; // quick: while a slider is moving, hair keeps its last shape
     this.measureLegs(); this.head.identity(this.coef); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base);
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
     for (const e of this.eyes) e.R -= .03;
     const warp = P => { const o = [0, 0, 0]; for (let i = 0; i < P.length; i += 3) { this.neckAt(P[i], P[i + 1], P[i + 2], o); P[i] += o[0]; P[i + 2] += o[2]; } };
-    this.arms.identity(this.coef); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); for (const k in this.garments) this.fitGarment(this.garments[k]);
+    this.arms.identity(this.coef); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); sculpt(this.feet,'feet',this.strokes,this.feet.pos); for (const k in this.garments) this.fitGarment(this.garments[k]);
     { const half = () => { const P = this.body.base; let m = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 1] > 84 && P[i + 1] < 104) m = Math.max(m, Math.abs(P[i])); return m; }; this.HW ??= half(); this.motion.wide = Math.min(.42, Math.max(0, (half() + (this.spread || 0) - this.HW - (this.shoulderX - 17.6) * .7) / 34)); }
     this.mouth.fit(); this.head.update(null, null); this.head.normals(); if (!quick) this.setHair();
   }
   fitGarment(p) { const m = p.m, it = p.item; m.src = it.tuck ? m.d.posT : m.d.pos; m.identity(this.coef); if (p.slot === 'top') { m.hang(DEFAULT.coef, it.low || 0); m.warp((x, y, z, o) => this.neckAt(x, y, z, o)); } else m.pos.set(m.src);
-    if (p.slot !== 'feet') tailor(p, this.cuts[p.id]);
+    if (p.slot !== 'feet') {
+      tailor(p, this.cuts[p.id]);
+      sculpt(m,p.id,this.strokes,m.pos);
+    }
   }
   // ---- wardrobe. Pieces load the first time they are worn; until then the old outfit stays on
   wear(c, bareOK) {

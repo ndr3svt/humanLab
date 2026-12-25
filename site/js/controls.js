@@ -2,7 +2,7 @@
 import { THREE } from './gfx.js';
 import { STOOL, STEP } from './world.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-export const SHOTS = { full: { d: 470, y: .52, yaw: -.42, pitch: .06, fov: 24 }, portrait: { d: 92, y: 'head', yaw: -.38, pitch: .03, fov: 22 }, hands: { d: 78, y: 'hand', yaw: -.75, pitch: .30, fov: 22 }, eyes: { d: 33, y: 'eyes', yaw: -.16, pitch: .02, fov: 20 } };
+export const SHOTS = { feet: {d:96,y:'feet',yaw:.48,pitch:.42,fov:24}, rightHand: {d:78,y:'rightHand',yaw:.75,pitch:.30,fov:22}, full: { d: 470, y: .52, yaw: -.42, pitch: .06, fov: 24 }, portrait: { d: 92, y: 'head', yaw: -.38, pitch: .03, fov: 22 }, hands: { d: 78, y: 'hand', yaw: -.75, pitch: .30, fov: 22 }, eyes: { d: 33, y: 'eyes', yaw: -.16, pitch: .02, fov: 20 } };
 export class CameraRig {
   constructor(stage, h, el) {
     this.st = stage; this.h = h; this.el = el; this.mode = 'full'; this.yaw = -.42; this.pitch = .06; this.d = 470; this.fov = 24; this.t = new THREE.Vector3(0, 90, 0); this.cur = null; this.inset = { r: 0, b: 0, t: 0 }; this.go = null; this.enabled = true; this.touches = new Map();
@@ -13,7 +13,9 @@ export class CameraRig {
   }
   zoom(k) { this.d = clamp(this.d * k, 28, 900); }
   shot(n, snap) { const s = SHOTS[n]; if (!s) return; this.mode = n; this.go = { d: s.d, yaw: s.yaw + this.h.motion.yaw, pitch: s.pitch, fov: s.fov }; if (snap) { Object.assign(this, { d: s.d, yaw: this.go.yaw, pitch: s.pitch, fov: s.fov }); this.go = null; this.cur = null; } }
-  target() { const m = this.h.motion, w = n => new THREE.Vector3(...m.toWorld(m.J(n))), k = this.mode; if (k === 'portrait' || k === 'eyes') { const e = this.h.headM ? new THREE.Vector3(0, k === 'eyes' ? 162.5 : 160.2, k === 'eyes' ? 8 : 4).applyMatrix4(this.h.headM) : new THREE.Vector3(0, 160, 0); return new THREE.Vector3(...m.toWorld([e.x, e.y, e.z])); } if (k === 'hands') return w('l_middle1').lerp(w('l_wrist'), .4); const H = 172.6 * m.scale; return new THREE.Vector3(m.pos.x, m.pos.y * .8 + H * .5, m.pos.z); }
+  target() { const m = this.h.motion, w = n => new THREE.Vector3(...m.toWorld(m.J(n))), k = this.mode; if (k === 'portrait' || k === 'eyes') { const e = this.h.headM ? new THREE.Vector3(0, k === 'eyes' ? 162.5 : 160.2, k === 'eyes' ? 8 : 4).applyMatrix4(this.h.headM) : new THREE.Vector3(0, 160, 0); return new THREE.Vector3(...m.toWorld([e.x, e.y, e.z])); } if (k === 'feet') return w('l_ball').lerp(w('r_ball'),.5);
+    if (k === 'rightHand') return w('r_middle1').lerp(w('r_wrist'),.4);
+    if (k === 'hands') return w('l_middle1').lerp(w('l_wrist'), .4); const H = 172.6 * m.scale; return new THREE.Vector3(m.pos.x, m.pos.y * .8 + H * .5, m.pos.z); }
   update(dt) {
     const g = this.go; if (g) { const e = 1 - Math.exp(-dt * 6); let left = 0; for (const k in g) { const v = k === 'yaw' ? Math.atan2(Math.sin(g[k] - this[k]), Math.cos(g[k] - this[k])) : g[k] - this[k]; this[k] += v * e; left += Math.abs(v) / (k === 'd' ? 100 : 1); } if (left < .004) this.go = null; }
     const T = this.target(); if (!this.cur) this.cur = T.clone(); else this.cur.lerp(T, 1 - Math.exp(-dt * (this.mode === 'full' ? 7 : 16)));

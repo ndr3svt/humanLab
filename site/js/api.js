@@ -43,9 +43,14 @@ export class HumanLab {
     const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = ['bob', 'long', 'pony', 'bun'].includes(H.style) ? .07 : .18; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes;
     const c = r.clothes; for (const k of ['tee', 'tee2', 'jeans', 'shoe', 'accent']) this.dye(h.cu[k].value.set(c[k])); h.cu.wash.value = c.wash; h.cu.pattern.value = PATTERNS.indexOf(c.pattern); if (r.sex === 'f') u.stubble.value = 0;
     const cfg = { style: H.style, length: H.length, volume: H.volume, density: H.density, curl: H.curl, side: H.side, tie: H.tie, seed: H.seed, quality: this.hairQ }, hairNew = JSON.stringify(cfg) !== this.hk; this.hk = JSON.stringify(cfg); Object.assign(h.hairCfg, cfg);
-    if (!same('coef') || !same('scale') || !same('asym')) {
-      h.setIdentity(this.dragging);
-      this.refitHair = this.dragging;
+    const changed = !same('strokes');
+    if (changed) h.setStrokes(r.strokes);
+    const shape = !same('coef') || !same('scale') || !same('asym');
+    if (shape || changed) {
+      const head = strokes => JSON.stringify(strokes?.filter(s=>s[0]==='head'));
+      const groom = shape || hairNew || head(old?.strokes)!==head(r.strokes);
+      h.setIdentity(this.dragging || !groom);
+      this.refitHair = this.dragging && groom;
     } else if (hairNew) h.setHair();
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
     const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c, r.sex, bare]); if (wk !== this.wk) { this.wk = wk; this.ready = h.wear({ ...c, sex: r.sex }, bare); }
