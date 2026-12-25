@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
 import { HairLayer } from './hair/fibre.js';
+import { HairVolume } from './hair/volume.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, texture, uv, ivec2, int, textureLoad, normalLocal, positionLocal, mix, smoothstep, clamp,
   normalView, positionView, positionViewDirection, positionWorld, cameraViewMatrix, screenUV, mrt, output, pass, property, max, min, dot, normalize, exp, pow, abs, sin, cos, cross, reflect } = T;
 
@@ -56,14 +57,15 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
 // blur that grows with it. A lash throws a crisp line, a chin a soft one. The turning pattern of taps leaves a fine grain, which the skin
 // diffusion and the weave of the cloth swallow. area: tangent of the light's half angle, seen from the subject
 const RANGE = 850, disc = (n, k) => { const r = Math.sqrt((k + .5) / n), f = k * 2.39996; return [Math.cos(f) * r, Math.sin(f) * r, r]; };
-const areaShadow = (stage, area, look, soft) => Fn(({ depthTexture, shadowCoord }) => {
+// name: which lamp. What hair takes away from its light comes from the cloud, not from the map: it is soft, and thin hair lets more through
+const areaShadow = (stage, name, look, soft) => Fn(({ depthTexture, shadowCoord }) => {
   depthTexture.compareFunction = null; depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
   const turn = T.interleavedGradientNoise(T.screenCoordinate.xy).mul(6.2832).toVar(), c = cos(turn).toVar(), s = sin(turn).toVar(), uvcm = float(.5).div(stage.uHalf).toVar(), z = shadowCoord.z.mul(RANGE).toVar(), at = ([x, y], r) => texture(depthTexture, shadowCoord.xy.add(vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y))).mul(r).mul(uvcm))).r.mul(RANGE);
-  const R = area.mul(14).clamp(.7, 3.2).toVar(), sum = float(0).toVar(), n = float(0).toVar();
+  const area = stage.area[name], R = area.mul(14).clamp(.7, 3.2).toVar(), sum = float(0).toVar(), n = float(0).toVar();
   for (let k = 0; k < look; k++) { const t = disc(look, k), d = at(t, R).toVar(), hit = T.step(d, z.sub(float(.12).add(R.mul(t[2] * .55)))); sum.addAssign(d.mul(hit)); n.addAssign(hit); }
   const pen = z.sub(sum.div(n.max(1))).mul(area).mul(1.6).clamp(.10, 5).toVar(), lit = float(0).toVar();
   for (let k = 0; k < soft; k++) { const t = disc(soft, k); lit.addAssign(T.step(z.sub(float(.08).add(pen.mul(t[2] * .5))), at(t, pen))); }
-  return n.greaterThan(0).select(lit.div(soft), float(1));
+  return n.greaterThan(0).select(lit.div(soft), float(1)).mul(pow(stage.cloud.through(positionWorld, name), float(1.35)));
 });
 // ---------------------------------------------------------------- stage
 // key and rim: position, strength, colour, size of the light; env: the room it stands in; paper: colour of the page
@@ -109,16 +111,16 @@ export class Stage {
     const r = this.renderer; await r.init();
     this.backend = r.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping;
+    this.uKeyD = uniform(new THREE.Vector3()); this.uKeyC = uniform(new THREE.Color()); this.uRimD = uniform(new THREE.Vector3()); this.uRimC = uniform(new THREE.Color()); this.cloud = new HairVolume(this);
     const key = this.key = new THREE.DirectionalLight(0xffffff, 3), rim = this.rim = new THREE.DirectionalLight(0xffffff, 2);
     this.uHalf = uniform(110); this.area = { key: uniform(.1), rim: uniform(.1) };
-    for (const l of [key, rim]) { l.castShadow = true; const c = l.shadow.camera; c.left = c.bottom = -110; c.right = c.top = 110; c.near = 50; c.far = 50 + RANGE; l.shadow.bias = 0; l.shadow.normalBias = .10; c.layers.enable(1); this.scene.add(l, l.target); }
-    key.shadow.filterNode = areaShadow(this, this.area.key, 10, 16); rim.shadow.filterNode = areaShadow(this, this.area.rim, 6, 9); key.shadow.mapSize.set(2048, 2048); rim.shadow.mapSize.set(1024, 1024);
+    for (const l of [key, rim]) { l.castShadow = true; const c = l.shadow.camera; c.left = c.bottom = -110; c.right = c.top = 110; c.near = 50; c.far = 50 + RANGE; l.shadow.bias = 0; l.shadow.normalBias = .10; this.scene.add(l, l.target); }
+    key.shadow.filterNode = areaShadow(this, 'key', 10, 16); rim.shadow.filterNode = areaShadow(this, 'rim', 6, 9); key.shadow.mapSize.set(2048, 2048); rim.shadow.mapSize.set(1024, 1024);
     // light directions for transmission (unshadowed), in world space
-    this.uKeyD = uniform(new THREE.Vector3()); this.uKeyC = uniform(new THREE.Color()); this.uRimD = uniform(new THREE.Vector3()); this.uRimC = uniform(new THREE.Color());
     this.page = uniform(new THREE.Color()); this.shade = uniform(.5); this.scene.background = null; r.setClearColor(0x000000, 0);
     this.pmrem = new THREE.PMREMGenerator(r); this.envs = {}; this.sky = T.uniformArray(Array.from({ length: 9 }, () => new THREE.Vector3()), 'vec3'); this.skies = {};
     this.reach = uniform(13); this.exposure = uniform(1); this.sssOn = uniform(1); this.sss = uniform(1);
-    this.hair = new HairLayer(this); this.post(); this.light('studio');
+    this.hair = new HairLayer(this); this.uCam = uniform(new THREE.Matrix4()); this.post(); this.light('studio');
   }
   light(name) {
     const L = LIGHTS[name] || LIGHTS.studio; this.lightName = name;
@@ -167,7 +169,8 @@ export class Stage {
       const q = screenUV, z = zAt(q).toVar(), P = eye(q, z).toVar(), px = vec2(1).div(T.screenSize), dx = vec2(px.x, 0), dy = vec2(0, px.y), side = d => { const a = eye(q.add(d), zAt(q.add(d))).sub(P).toVar(), b = P.sub(eye(q.sub(d), zAt(q.sub(d)))).toVar(); return T.select(a.z.abs().lessThan(b.z.abs()), a, b); };
       const n = normalize(cross(side(dx), side(dy).negate())).toVar(), turn = T.interleavedGradientNoise(T.screenCoordinate.xy).mul(6.2832).toVar(), rad = this.reach.mul(proj).div(z).toVar(), sum = float(0).toVar();
       for (let i = 0; i < AN; i++) { const t = (i + .5) / AN, f = turn.add(i * 2.39996 * 1.7), o = q.add(vec2(cos(f).div(asp), sin(f)).mul(rad).mul(t)), d = eye(o, zAt(o)).sub(P).toVar(), l = dot(d, d).toVar(), k = float(1).sub(l.div(this.reach.mul(this.reach))).max(0); sum.addAssign(k.mul(k).mul(k).mul(dot(d, n).sub(z.mul(.0009).add(.05)).max(0)).div(l.sqrt().mul(.5).add(.35)).mul(l.sqrt().max(.6).reciprocal())); }
-      return vec4(float(1).sub(sum.mul(2.6 / AN * 1.9)).clamp(0, 1), z, 0, 1); })();
+      // and the hair above it keeps some of the room's light away
+      const w = this.uCam.mul(vec4(P.add(n.mul(.5)), 1)).xyz, shut = this.cloud.through(w).z; return vec4(float(1).sub(sum.mul(2.6 / AN * 1.9)).clamp(0, 1).mul(mix(float(1), shut, .75)), z, 0, 1); })();
     const aoT = T.rtt(ao, null, null, half); aoT._resolutionScale = .5;
     const calm = Fn(() => { const q = screenUV, c = aoT.sample(q).toVar(), px = vec2(1).div(T.screenSize), s = c.x.toVar(), w = float(1).toVar(); for (let x = -2; x <= 1; x++) for (let y = -2; y <= 1; y++) { const o = aoT.sample(q.add(vec2(x + .5, y + .5).mul(px))).toVar(), g = exp(abs(o.y.sub(c.y)).mul(-1.1)); s.addAssign(o.x.mul(g)); w.addAssign(g); } return vec4(s.div(w), c.y, 0, 1); })();
     const aoB = T.rtt(calm, null, null, half); aoB._resolutionScale = .5;
@@ -183,6 +186,6 @@ export class Stage {
     this.pipe = new THREE.RenderPipeline(r); this.pipe.outputNode = out;
   }
   resize(w, h, dpr) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.uAsp.value = w / h; }
-  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.hair.draw(); this.pipe.render(); }
+  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); this.hair.draw(); this.pipe.render(); }
 }
 export { THREE, T };

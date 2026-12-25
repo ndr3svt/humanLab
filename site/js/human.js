@@ -139,7 +139,7 @@ export class Human {
   comb() {
     if (!this.clothes) return; this.combs = (this.combs || 0) + 1; return this.combing ||= (async () => { try { let at; do { at = this.combs; await this.person(); if (this.headAt !== this.headSent) { this.headSent = this.headAt; await this.clothes.head(); } const c = { ...this.hairCfg }, g = c.style === 'bald' ? null : await this.clothes.groom(c); if (at === this.combs) this.putHair(g); } while (at !== this.combs); } catch (e) { console.warn('hair: ' + e.message); } finally { this.combing = null; } })();
   }
-  putHair(g) { if (this.hair) { this.group.remove(this.hair.mesh); this.hair.dispose(); } this.hair = this.clothes.strands = null; if (this.hairTie) { this.group.remove(this.hairTie); this.hairTie.geometry.dispose(); this.hairTie = null; } if (!g) return; this.hair = this.clothes.strands = new Strands(this.stage, this.hu, g); this.hair.mesh.visible = !this.hideHair; this.hair.frame(this.headM || new THREE.Matrix4(), 100); this.group.add(this.hair.mesh); if (g.tie) this.group.add(this.hairTie = elastic(this.stage, this.bones, g.tie, this.rig.J.c_head)); }
+  putHair(g) { if (this.hair) { this.group.remove(this.hair.mesh); this.hair.dispose(); } this.hair = this.clothes.strands = null; this.stage.cloud.fill(null); if (this.hairTie) { this.group.remove(this.hairTie); this.hairTie.geometry.dispose(); this.hairTie = null; } if (!g) return; this.hair = this.clothes.strands = new Strands(this.stage, this.hu, g); this.hair.mesh.visible = !this.hideHair; this.hair.frame(this.headM || new THREE.Matrix4(), 100); this.group.add(this.hair.mesh); this.stage.cloud.fill(this.hair); if (g.tie) this.group.add(this.hairTie = elastic(this.stage, this.bones, g.tie, this.rig.J.c_head)); }
   // the tailor and the hairdresser both work on the body in its neutral pose
   async person() { const k = this.shape + '|' + this.sculptAt; if (this.sized !== k) { this.sized = k; await this.clothes.person(); } }
   // leg length and hip height of the current body, so that the clips fit any stature
@@ -172,6 +172,7 @@ export class Human {
     this.eyes[0].lids(this.pts(D.rimR, H.cur)); this.eyes[1].lids(this.pts(D.rimL, H.cur)); this.group.updateMatrixWorld();
     for (const w of this.wet) w.update(hm); this.mouth.update(E, hm); { const near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12], hm.elements[13] + 160 * hm.elements[5], hm.elements[14]]))); this.fh = (this.fh || 0) + 1; if (near < 220 || this.fh % 3 === 1 || !this.live) this.faceHair.update(); this.faceHair.frame(hm); this.stage.hair.ref.value = near; } this.hu.px.value = 2 * Math.tan(this.stage.camera.fov * Math.PI / 360) / this.stage.renderer.domElement.height;
     this.hair?.frame(hm, this.near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12] + hm.elements[4] * 165, hm.elements[13] + hm.elements[5] * 165, hm.elements[14] + hm.elements[6] * 165]))));
+    { const on = !!this.hair?.mesh.visible, C = this.stage.cloud; C.on.value = on ? 1 : 0; if (on) C.draw(hm, this.group.matrixWorld, this.hair.bounds()); }
     for (const e of this.eyes) e.pose(hm, this.gaze.yaw + (this.gaze.verge || 0) * -e.side, this.gaze.pitch, cam);
   }
 }

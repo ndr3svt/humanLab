@@ -19,9 +19,9 @@ export class Strands {
     this.fine = share(strip(new THREE.InstancedBufferGeometry(), seg * 2, 2)); this.fine.instanceCount = n; const V = k => ({ vertex: () => this.vertex(k), hairs: g.hairs, color: hairColor(u), root: .22 }), make = (G, m, layer) => { const o = new THREE.Mesh(G, m); o.frustumCulled = false; o.castShadow = false; o.layers.set(layer); return o; };
     this.hairs = make(geo, fibreMaterial(stage, u, V('hair')), LAYER.hair);
     const few = share(strip(new THREE.InstancedBufferGeometry(), seg)); few.instanceCount = Math.ceil(n * .4); this.edge = make(few, frontMaterial(stage, u, V('front')), LAYER.front); this.next = make(few, frontMaterial(stage, u, V('front'), true), LAYER.next);
-    // the shadow comes from every fourth strand, drawn wider; it lives on a layer that only lamps see
-    const sg = share(strip(new THREE.InstancedBufferGeometry(), seg)); sg.instanceCount = Math.ceil(n * .26); const sm = new THREE.MeshBasicNodeMaterial(); sm.positionNode = T.Fn(() => { const v = this.vertex('lamp'), cam = T.modelWorldMatrixInverse.mul(vec4(T.cameraPosition, 1)).xyz; return v.p.add(normalize(T.cross(v.tg, cam.sub(v.p))).mul(v.x).mul(v.w)); })(); sm.side = THREE.DoubleSide; this.shade = make(sg, sm, LAYER.lamp); this.shade.castShadow = true;
-    this.mesh = new THREE.Group(); this.mesh.add(this.hairs, this.edge, this.next, this.shade);
+    this.mesh = new THREE.Group(); this.mesh.add(this.hairs, this.edge, this.next);
+    // a few points all over the hair tell how much room it takes
+    this.probe = []; for (let i = 0; i < 260; i++) { const s = Math.floor((i + .5) / 260 * n); for (const f of [.35, .7, 1]) this.probe.push([s, Math.round(f * seg)]); }
   }
   // where a corner of a ribbon goes, and what the light has to know about it
   vertex(kind) {
@@ -31,13 +31,19 @@ export class Strands {
     const at = (a, q) => textureLoad(this.guides, ivec2(int(q.add(.5)), int(a.add(.5)))).xyz, all = q => at(ga.x, q).mul(w.x).add(at(ga.y, q).mul(w.y)).add(at(ga.z, q).mul(w.z)).toVar();
     const near = q => R(k.add(int(q)).clamp(int(0), int(seg))), pa = near(-1).xyz.toVar(), pb = R(k).toVar(), pc = near(1).toVar(), pd = near(2).xyz.toVar(), d0 = all(x0), d1 = all(x0.add(1));
     const m0 = pc.xyz.sub(pa).mul(.5).toVar(), m1 = pd.sub(pb.xyz).mul(.5).toVar(), f2 = kf.mul(kf), f3 = f2.mul(kf), h01 = f2.mul(3).sub(f3.mul(2)).toVar(), dh = kf.sub(f2).mul(6).toVar();
+    if (kind === 'grain') return { p: pb.xyz.add(mix(d0, d1, f)), area: gc.w.mul(gb.w).mul(g.hairs * 2).mul(u.fibre).mul(u.widthK).mul(T.step(gc.y, 1).mul(.85).add(.15)) };
     const r = vec4(mix(pb.xyz, pc.xyz, h01).add(m0.mul(f3.sub(f2.mul(2)).add(kf))).add(m1.mul(f3.sub(f2))), mix(pb.w, pc.w, kf)).toVar(), dr = pc.xyz.sub(pb.xyz).mul(dh).add(m0.mul(f2.mul(3).sub(kf.mul(4)).add(1))).add(m1.mul(f2.mul(3).sub(kf.mul(2))));
     const p = this.head.mul(vec4(r.xyz.add(mix(d0, d1, f)), 1)).xyz.toVar(), tg = normalize(this.head.mul(vec4(dr.div(gb.w.max(.02)).add(d1.sub(d0)), 0)).xyz).toVar(), stray = T.step(1, gc.y), W = r.w.mul(u.widthK).mul(this.fat).toVar();
-    if (kind === 'lamp') return { p, tg, x: cn.x, w: W.mul(.95) }; if (kind === 'front') return { p, tg, x: cn.x, t, w: W.mul(stray.oneMinus()) };
+    if (kind === 'front') return { p, tg, x: cn.x, t, w: W.mul(stray.oneMinus()) };
     const o = textureLoad(this.open, ivec2(col.add(k), row)).toVar(), o2 = textureLoad(this.open, ivec2(col.add(k.add(int(1)).min(int(seg))), row)), oo = mix(o, o2, kf).toVar();
     return { p, tg, x: cn.x, t, w: W, rnd: fract(gc.y), only: mix(float(1), float(-1), stray), len: gc.w.mul(gb.w).mul(seg), open: vec4(this.head.mul(vec4(oo.xyz.mul(2).sub(1), 0)).xyz, oo.w), r: u.fibre.mul(u.widthK).mul(this.thick).mul(smoothstep(0, .55, r.w.div(g.w)).mul(.68).add(.32)) };
   }
   take(d) { this.move.set(d.length === this.move.length ? d : d.subarray(0, this.move.length)); this.guides.needsUpdate = true; }
+  // the box around the hair in the head's space, for the cloud. It grows at once and shrinks slowly
+  bounds() {
+    const { g, move, room } = this, K1 = g.seg + 1, GK = g.GK, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const [s, k] of this.probe) { const o = (s * K1 + k) * 4, u = Math.min(GK - 1, k * g.gb[s * 4 + 3]) | 0; for (let c = 0; c < 3; c++) { let v = g.pos[o + c]; for (let q = 0; q < 3; q++) v += g.gb[s * 4 + q] * move[(g.ga[s * 4 + q] * GK + u) * 4 + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; } }
+    for (let c = 0; c < 3; c++) { lo[c] -= 2.4; hi[c] += 2.4; if (room) { room[0][c] = lo[c] < room[0][c] ? lo[c] : room[0][c] + (lo[c] - room[0][c]) * .02; room[1][c] = hi[c] > room[1][c] ? hi[c] : room[1][c] + (hi[c] - room[1][c]) * .02; } } return this.room ||= [lo, hi];
+  }
   // headM: head joint in the body's frame; far: distance to the camera. Fewer, wider strands when the person is small in the picture
   frame(headM, far) { this.head.value.copy(headM); this.hairs.geometry = far < 130 ? this.fine : this.geo; const f = Math.min(1, Math.max(.22, 150 / Math.max(1, far))); this.geo.instanceCount = this.fine.instanceCount = Math.max(1, Math.round(this.n * f)); this.fat.value = 1 / Math.sqrt(f); this.thick.value = 1 / f; }
   dispose() { for (const m of this.mesh.children) { m.geometry.dispose(); m.material.dispose(); } this.geo.dispose(); this.fine.dispose(); this.pos.dispose(); this.open.dispose(); this.guides.dispose(); }
