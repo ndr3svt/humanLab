@@ -55,7 +55,7 @@ export class PointerGaze {
     const y = this.cursor ? clamp(1-2*(this.cursor[1]-r.top-inset.t)/height,-1,1) : 0;
     const origin = h.motion.toWorld(h.motion.J('c_head'));
     // Avoid feeding simulated head rotation back into the cursor target.
-    return this.point.set(x*(eyes?68:126), y*(eyes?46:81), -100)
+    return this.point.set(x*(eyes?68:126), y*(eyes?46:81), 100)
       .applyQuaternion(camera.quaternion).add(new THREE.Vector3(...origin)).add(new THREE.Vector3(0,9,7)).toArray();
   }
 }

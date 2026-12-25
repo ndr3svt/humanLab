@@ -149,7 +149,7 @@ export class Drape {
     const {p,q,last,goal,target,delta,rot,m}=this;
     this.sample(bones,motion);
     if(this.fresh || Math.abs(goal[0]-last[0])+Math.abs(goal[2]-last[2])>45) {
-      last.set(goal); p.set(goal); q.set(goal); this.fresh=false; this.acc=0;
+      last.set(goal); p.set(goal); q.set(goal); this.fresh=false; this.acc=0; this.time=0;
     }
     this.acc=Math.min(3,this.acc+Math.max(0,dt)*60);
     const n=Math.floor(this.acc+1e-7);
