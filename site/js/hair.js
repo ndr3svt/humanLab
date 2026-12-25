@@ -115,7 +115,13 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
     return { p, n, pts, L, ph, top };
   }
   const wh2 = 2.2 * side, G = [], ng = long ? 700 : 950; for (let i = 0; i < ng; i++) G.push(guide(roots.pick(R)));
-  const sim = long ? simulate(G, wh2, st.stiff, gseg + 1, joints.c_head, sk) : null;
+  const sim = st === STYLES.buzz ? null : simulate(G, wh2, st.stiff ?? .64, gseg + 1, joints.c_head, sk, long ? 160 : 56);
+  if (sim && !long) {
+    sim.short = true;
+    // Each rendered lock already blends three guides. Cache the nearest
+    // dynamic guide once per source root rather than sorting per strand.
+    for (const g of G) g.driver = sim.near(g.p,0).id[0];
+  }
   // spatial hash of guides
   const cell = 1.6, H = new Map(), key = p => `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)},${Math.floor(p[2] / cell)}`; G.forEach((g, i) => { const k = key(g.p); (H.get(k) || H.set(k, []).get(k)).push(i); });
   const near = p => { const sd = long && p[2] > -1.5 ? Math.sign(p[0] - wh2) || 1 : 0, o = []; const b = p.map(v => Math.floor(v / cell)); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const i of H.get(`${b[0] + x},${b[1] + y},${b[2] + z}`) || []) { const g = G[i]; if (sd && (g.p[0] - wh2) * sd < 0) continue; o.push([V.len(V.sub(g.p, p)), g]); } if (!o.length) G.forEach(g => o.push([V.len(V.sub(g.p, p)), g])); return o.sort((a, b) => a[0] - b[0]).slice(0, 3); };
@@ -143,7 +149,9 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
     if (long) { let bad = false; for (let k = 1; k <= seg; k++) if (!(V.len(V.sub(pts[k], pts[k - 1])) < (wavy ? 5 : 3.2) * g.L / seg) || pts[k][1] > 176) bad = true; if (bad) { if (++miss < n * 4) i--; continue; } }
     const hmax = long ? 1.6 : Math.max(.25, Math.min(3.2, g.L * .55 * st.lift)), ao = (t, q) => { const d = V.sub(q, C), l = V.len(d), h = l - sk.r(d, l); const b = long ? .2 : .2 + .28 * (1 - S(1, 3, g.L)); return b + (1 - b) * S(-.05, hmax * .85, h) * (.55 + .45 * S(0, .3, t)); };
     const v0 = rt.v[0] * 4; let si = Array.from(head.d.si.subarray(v0, v0 + 4)), sw = Array.from(head.d.sw.subarray(v0, v0 + 4)); if (!long && p[1] > 158) { si = [joints.c_head, 0, 0, 0]; sw = [65535, 0, 0, 0]; }
-    const nd = V.norm(V.add(nn, V.norm(V.sub(pts[Math.min(seg, 3)], C)), 1.2)); rb.put(i, pts, nd, st.w * (stray ? .4 : .7 + .6 * R()) * (hl < .6 ? .4 : 1) * (long ? 1 : .42 + .58 * S(.35, .7, nn[1])), ao, R(), long ? null : si, sw); if (long) rb.follow(i, fo.id, wk, len * gseg / seg, g.L / gseg);
+    const nd = V.norm(V.add(nn, V.norm(V.sub(pts[Math.min(seg, 3)], C)), 1.2)); rb.put(i, pts, nd, st.w * (stray ? .4 : .7 + .6 * R()) * (hl < .6 ? .4 : 1) * (long ? 1 : .42 + .58 * S(.35, .7, nn[1])), ao, R(), sim ? null : si, sw);
+    if (long) rb.follow(i, fo.id, wk, len * gseg / seg, g.L / gseg);
+    else if (sim) rb.follow(i, g3.map(pair=>pair[1].driver), ws, len*gseg/seg, g.L/gseg);
   }
   rb.done(); rb.sim = sim; return rb;
 }
@@ -181,7 +189,7 @@ function buildTied(stage, bones, u, head, cfg, joints) {
     for (let k = 0; k <= seg; k++) { const t = k / seg, x = Math.min(GK - 1, t * len * (GK - 1)), b = Math.min(GK - 2, Math.floor(x)), f = x - b; let p = [0, 0, 0]; id.forEach(([, m], c) => { const g = Gd[m].pts; p = V.add(p, V.mix(g[b], g[b + 1], f), W[c]); }); const l = L * t * len, thin = 1 - .75 * S(.45, 1, t), o = .55 * thin; p = V.add(p, [Math.cos(ph + a * 3) * o * S(0, .2, t) + (R() - .5) * .06, 0, Math.sin(ph + a * 3) * o * S(0, .2, t)]); p = V.add(p, [Math.sin(l * .55 + ph) * st.wave * S(1, 8, l), 0, Math.cos(l * .5 + ph) * st.wave * S(1, 8, l)]); if (wavy) { const w = l * Math.min(1.35, f0) + ph, c = (cfg.curl) * .75 * S(.5, 8, l); p = V.add(p, [Math.cos(w) * c, 0, Math.sin(w) * c]); } pts.push(p); }
     rb.put(i, pts, V.norm(V.add(V.mul(ax, Math.cos(a) * r), [0, .2, -1], .4)), st.w * (.7 + .6 * R()), .35 + .65 * r, z); rb.follow(i, id.map(x => x[1]), W, len * (GK - 1) / seg, L / (GK - 1));
   }
-  rb.done(); if (!bun) rb.sim = sim;
+  rb.done(); rb.texture = sim.tex; if (!bun) rb.sim = sim;
   // the elastic
   const m = new THREE.MeshPhysicalNodeMaterial(); m.positionNode = skinNode(bones); m.colorNode = mix(vec3(.018, .017, .02), vec3(.5), stage.clay); m.roughnessNode = float(.8);
   const tg = new THREE.TorusGeometry(bun ? 1.25 : 1.12, .30, 10, 28), tp = tg.attributes.position, tn = tg.attributes.normal, nv = tp.count, si = new Uint16Array(nv * 4), sw = new Uint16Array(nv * 4), at = V.add(T, N, .15); for (let i = 0; i < nv; i++) { const e = v => V.add(V.add(V.mul(ax, v[0]), ay, v[1]), N, v[2]), p = V.add(at, e([tp.getX(i), tp.getY(i), tp.getZ(i)])), n = e([tn.getX(i), tn.getY(i), tn.getZ(i)]); tp.setXYZ(i, ...p); tn.setXYZ(i, ...n); si[i * 4] = joints.c_head; sw[i * 4] = 65535; }
