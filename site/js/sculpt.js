@@ -43,7 +43,7 @@ export function sculpt(m, id, strokes, out) {
     if(part!==id || index>=m.n) continue;
     const pos=m.d.pos, a=index*3;
     let other=index;
-    if(mirror) {
+    if(mirror && Math.abs(pos[a])>.001) {
       let best=Infinity;
       for(let i=0;i<pos.length;i+=3) {
         const d=(pos[i]+pos[a])**2+(pos[i+1]-pos[a+1])**2+(pos[i+2]-pos[a+2])**2;

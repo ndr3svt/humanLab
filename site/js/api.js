@@ -1,3 +1,4 @@
+import { outfit } from './wardrobe.js';
 /* Human Lab, game-facing API. Distances in centimetres, angles in radians, time in seconds.
 
    const lab = await HumanLab.create({ canvas, base: './data/', webgl: false, world: true, onProgress })
@@ -53,7 +54,15 @@ export class HumanLab {
       this.refitHair = this.dragging && groom;
     } else if (hairNew) h.setHair();
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
-    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c, r.sex, bare]); if (wk !== this.wk) { this.wk = wk; this.ready = h.wear({ ...c, sex: r.sex }, bare); }
+    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c.top, c.bottom, c.feet, c.under, bare, r.sex]);
+    if (wk !== this.wk) {
+      this.wk = wk;
+      this.ready = h.wear({ ...c, sex: r.sex }, bare);
+    } else if (!same('clothes')) {
+      const colors = { ...c, sex: r.sex };
+      if (h.worn === wk) h.dyeWear(colors, outfit(c, r.sex, bare));
+      else h.pendingColors = colors;
+    }
     h.face.user.set(expand(r.expr)); h.motion.handPose = { l: HANDS[r.hands.l], r: HANDS[r.hands.r] }; h.motion.userHand = { ...h.motion.handPose }; if (h.face.target !== r.mood) h.face.setEmotion(r.mood); if (st.lightName !== r.light) st.light(r.light);
   }
   // real dye is never as pure as a screen colour

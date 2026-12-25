@@ -19,8 +19,10 @@ export class CameraRig {
   update(dt) {
     const g = this.go; if (g) { const e = 1 - Math.exp(-dt * 6); let left = 0; for (const k in g) { const v = k === 'yaw' ? Math.atan2(Math.sin(g[k] - this[k]), Math.cos(g[k] - this[k])) : g[k] - this[k]; this[k] += v * e; left += Math.abs(v) / (k === 'd' ? 100 : 1); } if (left < .004) this.go = null; }
     const T = this.target(); if (!this.cur) this.cur = T.clone(); else this.cur.lerp(T, 1 - Math.exp(-dt * (this.mode === 'full' ? 7 : 16)));
-    const c = this.st.camera, a = c.aspect, W = this.el.clientWidth || 1, Hh = this.el.clientHeight || 1, usableA = (W - this.inset.r) / Math.max(1, Hh - this.inset.b - this.inset.t), fit = this.mode === 'full' ? Math.max(1, .50 / usableA) : Math.max(1, .74 / usableA), d = this.d * fit * (Hh / Math.max(120, Hh - this.inset.b - this.inset.t));
-    c.fov = this.fov; c.position.set(this.cur.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d, Math.max(4, this.cur.y + Math.sin(this.pitch) * d), this.cur.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d); c.lookAt(this.cur); c.setViewOffset(W, Hh, this.inset.r / 2, (this.inset.b - this.inset.t) / 2, W, Hh); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    const c = this.st.camera, W = this.el.clientWidth || 1, Hh = this.el.clientHeight || 1;
+    const top = this.mode === 'full' && W-this.inset.r < 1010 ? Math.max(this.inset.t,69) : this.inset.t;
+    const usableA = (W - this.inset.r) / Math.max(1, Hh - this.inset.b - top), fit = this.mode === 'full' ? Math.max(1, .50 / usableA) : Math.max(1, .74 / usableA), d = this.d * fit * (Hh / Math.max(120, Hh - this.inset.b - top));
+    c.fov = this.fov; c.position.set(this.cur.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d, Math.max(4, this.cur.y + Math.sin(this.pitch) * d), this.cur.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d); c.lookAt(this.cur); c.setViewOffset(W, Hh, this.inset.r / 2, (this.inset.b - top) / 2, W, Hh); c.updateProjectionMatrix(); c.updateMatrixWorld();
     const f = this.d < 200 ? 46 : 112; const p = this.d < 200 ? this.cur : { x: this.h.motion.pos.x, y: 88, z: this.h.motion.pos.z }; this.st.focus(Math.round(p.x), Math.round(p.y), Math.round(p.z), f);
   }
 }

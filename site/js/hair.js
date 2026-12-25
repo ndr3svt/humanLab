@@ -51,7 +51,7 @@ function hairMaterial(stage, bones, u, o) {
 export class Ribbons {
   constructor(stage, bones, u, count, seg, o = {}) {
     this.count = count; this.seg = seg; const nv = count * (seg + 1) * 2, g = this.geo = new THREE.BufferGeometry();
-    this.P = new Float32Array(nv * 3); this.Tn = new Float32Array(nv * 4); this.N = new Float32Array(nv * 3); this.A = new Float32Array(nv * 4); this.si = new Uint16Array(nv * 4); this.sw = new Uint16Array(nv * 4);
+    this.P = new Float32Array(nv * 3); this.Tn = new Float32Array(nv * 4); this.N = new Float32Array(nv * 3); this.A = new Float32Array(nv * 4); if (!o.sim) { this.si = new Uint16Array(nv * 4); this.sw = new Uint16Array(nv * 4); }
     const ix = new Uint32Array(count * seg * 6); let q = 0; for (let i = 0; i < count; i++) for (let s = 0; s < seg; s++) { const a = (i * (seg + 1) + s) * 2; ix.set([a, a + 1, a + 2, a + 2, a + 1, a + 3], q); q += 6; }
     const at = (n, a, k, norm) => { const b = new THREE.BufferAttribute(a, k, norm); if (o.dynamic) b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, b); return b; };
     if (o.sim) { this.Gd = new Float32Array(nv * 4); this.Gw = new Float32Array(nv * 4); }

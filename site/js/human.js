@@ -47,7 +47,7 @@ export class Human {
     this.faceHair = new FaceHair(stage, this.bones, this.hu, this.head, this.eyes, this.rig.J); this.group.add(...this.faceHair.group);
     // vertices near the lids, kept outside the eyeball
     const re = D.head.re; this.lidV = [[], []]; for (let i = 0; i < this.head.n; i++) if (re[i] <= 26) this.lidV[D.head.pos[i * 3] < 0 ? 0 : 1].push(i);
-    this.motion = new Motion(r, D.motion); this.face = new Face(3); this.setIdentity();
+    this.motion = new Motion(r, D.motion); this.face = new Face(3); this.setIdentity(true);
   }
   // the arm under a short sleeve is never seen: a slimmer copy cannot reach the cloth
   slimSleeves(d) { const P = new Float32Array(d.pos), a = [17.59, 141.94, -3.22], b = [34.79, 122.92, -1.85], u = b.map((v, i) => v - a[i]), L = u[0] ** 2 + u[1] ** 2 + u[2] ** 2; for (let i = 0; i < P.length; i += 3) { const s = Math.sign(P[i]), p = [P[i] * s - a[0], P[i + 1] - a[1], P[i + 2] - a[2]], t = (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]) / L; let w = Math.min(1, Math.max(0, (.555 - t) / .09)); if (!w) continue; w = w * w * (3 - 2 * w) * .30; const o = p.map((v, k) => v - u[k] * t); P[i] -= o[0] * w * s; P[i + 1] -= o[1] * w; P[i + 2] -= o[2] * w; } return P; }
@@ -84,9 +84,10 @@ export class Human {
   }
   // ---- wardrobe. Pieces load the first time they are worn; until then the old outfit stays on
   wear(c, bareOK) {
+    this.pendingColors = null;
     const key = this.want = JSON.stringify([c.top, c.bottom, c.feet, c.under, bareOK, c.sex]), f = outfit(c, c.sex, bareOK), need = [TOP[f.top], BOTTOM[f.bottom], FEET[f.feet]].filter(i => i.file && !this.files[i.file]);
     if (!need.length) { this.dress(c, bareOK); return Promise.resolve(); }
-    return Promise.all(need.map(async i => { this.files[i.file] = this.prepare(i.file, unpack(await this.buf(i.file + '.bin'))); })).then(() => { if (this.want === key) this.dress(c, bareOK); });
+    return Promise.all(need.map(async i => { this.files[i.file] = this.prepare(i.file, unpack(await this.buf(i.file + '.bin'))); })).then(() => { if (this.want === key) this.dress(this.pendingColors || c, bareOK); });
   }
   prepare(file, d) {
     const S = d.meta.rps, n = d.meta.nv, P = d.pos; d.rp1 = Float32Array.from(d.rp, v => v * S); d.vmap ||= Uint16Array.from({ length: n }, (_, i) => i); d.uv ||= new Uint16Array(n * 2); { const seen = new Map(), I = d.inner = new Uint8Array(n), F = []; for (let i = 0; i < n; i++) { const k = d.rp[i * 3] + '|' + d.rp[i * 3 + 1] + '|' + d.rp[i * 3 + 2]; if (seen.has(k)) { I[i] = 1; F.push(i * 3, seen.get(k) * 3); } else seen.set(k, i); } d.fold = Int32Array.from(F); } // the folded-in side of each hem
@@ -101,17 +102,22 @@ export class Human {
     return p;
   }
   dress(c, bareOK) {
-    const f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f';
+    this.worn = this.want;
+    const f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], fI = FEET[f.feet], G = {};
     if (tI.file) G.top = this.piece('top', c.top, tI); if (bI.file) G.bottom = this.piece('bottom', f.bottom, bI); if (fI.file) G.feet = this.piece('feet', c.feet, fI);
     for (const k in this.closet) { const on = Object.values(G).includes(this.closet[k]); this.closet[k].mesh.visible = on; }
     if (G.top) G.top.item = { low: tI.low }; if (G.bottom) G.bottom.item = { tuck: !!tI.covers }; if (G.feet) G.feet.item = { tuck: !(G.bottom && bI.long) };
+    this.dyeWear(c,f,G);
+    this.garments = G; this.spread = Math.max(tI.spread || 0, G.bottom ? bI.spread || 0 : 0); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
+    this.arms.pos0 = tI.sleeve === 'short' ? this.slim : null; this.cover(); this.link(); this.setIdentity(true);
+  }
+  dyeWear(c, f, G = this.garments) {
+    const tI = TOP[f.top], fI = FEET[f.feet], w = this.w, fem = c.sex === 'f';
     // fitted wear; underwear is always there
     const fitT = tI.fit || (G.top || f.top !== 'bare' ? 'sports' : null), under = G.top && !tI.fit;
     if (fitT && !under) { w.top.value.set(...TOPS[fitT][0]); w.top2.value.set(...TOPS[fitT][1]); } else w.top.value.set(0, 0, 0, 0); w.bot.value.set(...BOTTOMS[f.cut]); w.sock.value = fI.sock || -9;
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
     const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); w.chest.value = f.top === 'bare' ? 1 : 0; w.bodyHair.value = fem ? 0 : .42;
-    this.garments = G; this.spread = Math.max(tI.spread || 0, G.bottom ? bI.spread || 0 : 0); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
-    this.arms.pos0 = tI.sleeve === 'short' ? this.slim : null; this.cover(); this.link(); this.setIdentity(true); this.setHair();
   }
   // which skin can be seen: everything that is not at least 3 cm inside a piece of cloth
   cover() {
