@@ -10,7 +10,7 @@ export const STYLES = {
   swept: { name: 'Side swept', top: 6.2, side: 1.5, back: 2.4, lift: .85, clump: .55, wave: .16, n: 30000, w: .055, hairs: 3, flow: 'swept', g: 560, K: 9, seg: 9, hold: 2600 },
   curly: { name: 'Curly', top: 6.2, side: 3.0, back: 4.2, lift: 1.4, clump: .72, curl: .6, turn: 2.6, wave: .2, n: 19000, w: .062, hairs: 3, flow: 'crop', g: 520, K: 8, seg: 16, hold: 1500 },
   coils: { name: 'Coils', top: 5.6, side: 4.8, back: 4.6, lift: 3.2, clump: .8, curl: .55, turn: 4.6, wave: .06, n: 16000, w: .072, hairs: 4, flow: 'round', g: 420, K: 6, seg: 26, hold: 4200 },
-  bob: { name: 'Bob', top: 25, side: 20, back: 17, lift: .22, clump: .5, wave: .16, n: 25000, w: .085, hairs: 4, flow: 'part', g: 460, K: 14, seg: 15, cut: 151, stiff: 3 },
+  bob: { name: 'Bob', top: 25, side: 20, back: 17, lift: .22, clump: .5, wave: .16, n: 25000, w: .085, hairs: 4, flow: 'part', g: 460, K: 14, seg: 15, cut: 153, stiff: 3 },
   long: { name: 'Long', top: 42, side: 37, back: 33, lift: .22, clump: .58, wave: .16, n: 25000, w: .095, hairs: 4, flow: 'part', g: 460, K: 17, seg: 18, stiff: 1 },
   waves: { name: 'Waves', top: 33, side: 28, back: 25, lift: .3, clump: .74, wave: .2, curl: .34, turn: .95, n: 22000, w: .09, hairs: 4, flow: 'part', g: 460, K: 15, seg: 26, stiff: 1.6 },
   pony: { name: 'Ponytail', tail: 34, n: 15000, nt: 7000, w: .085, hairs: 4, flow: 'tied', wave: .22, clump: .5, g: 220, K: 16, seg: 16, stiff: 1.4 },
@@ -33,12 +33,12 @@ function loose(x) {
     if (st.flow === 'crop') { const f = V.add([.35 * side * (p[2] > 0 ? 1 : .3), -.15, .9 * S(-6, 6, p[2]) + .1], [p[0] - wh[0], 0, p[2] - wh[2]], .10); d = proj(V.mix(proj([0, -1, -.35], n), f, top), n); lift *= .35 + .75 * top; }
     else if (st.flow === 'round') { d = V.norm(V.add(V.add(n, V.norm(V.sub(p, [0, 164, 0])), .8), [0, .25, 0])); }
     else if (st.flow === 'swept') { const f = [side, .12, .15 - .75 * S(9, 3, p[2])], q = S(.30, .75, n[1]); d = proj(V.mix(proj([0, -1, -.55], n), f, S(.30, .72, n[1])), n); L = (st.side + (st.back - st.side) * back) * (1 - q) + st.top * q * (.72 + .28 * frontal); lift *= .18 + .95 * q; }
-    else { const px = x.part, sg = p[0] > px ? 1 : -1; d = proj([(sg * S(-3, 2.5, p[2]) + p[0] * .10 * S(1, -5, p[2])) * (.9 + .4 * top), -.35 - .6 * (1 - top), -.35 * S(5, 0, abs(p[0] - px)) - .25 - (cfg.front ?? .75) * 1.25 * S(-1, 6, p[2])], n); L = st.back + (st.top - st.back) * max(top, 1 - back); lift *= .8 + 1.7 * S(2.6, .2, hl) * S(-2, 3, p[2]); }
+    else { const px = x.part, sg = p[0] > px ? 1 : -1; d = proj([(sg * S(-3, 2.5, p[2]) + p[0] * .10 * S(1, -5, p[2])) * (.9 + .4 * top), -.35 - .6 * (1 - top), -.35 * S(5, 0, abs(p[0] - px)) - .25 - (cfg.front ?? .75) * 1.3 * S(-2, 5, p[2])], n); L = st.back + (st.top - st.back) * max(top, 1 - back); lift *= .8 + 1.0 * S(2.6, .2, hl) * S(-2, 3, p[2]); }
     L *= K * (.35 + .65 * edge) * (.86 + .28 * R()); if (st === STYLES.buzz) L = (st.side + (st.top - st.side) * top) * min(K, 1.6); if (st.flow === 'round') L = (st.side + (st.top - st.side) * top) * K * (.55 + .45 * edge) * (.92 + .12 * R()); if (!long) L *= .25 + .75 * S(149.5, 157, p[1]);
     if (st.cut) L = max(4, p[1] - st.cut + 5 * top + (K - 1) * 22) * (.97 + .05 * R()) * (.5 + .5 * edge);       // cut to one line around the head
     const o = [p], ds = L / (GK - 1), sg = p[0] > x.part ? 1 : -1, ph = R() * 6.28, layer = S(153, 173, p[1]) * (.55 + .45 * R()); let v = V.norm(V.add(V.mul(n, lift), d)), q = p;
     for (let i = 1; i < GK; i++) {
-      const t = i / (GK - 1), r = V.norm(V.sub(q, C)), g = long ? .16 + 1.25 * S(.02, .30, t) : st.flow === 'round' ? .02 : .02 * L * t; let f = V.add(v, [0, -1, 0], g * 14 / (GK - 1 + (long ? 0 : 7)));
+      const t = i / (GK - 1), r = V.norm(V.sub(q, C)), g = long ? (.14 + 1.25 * S(2, 13, t * L)) * ds / 2.8 : (st.flow === 'round' ? .02 : .02 * L * t) * 14 / (GK + 6); let f = V.add(v, [0, -1, 0], g);
       if (st.flow === 'round') f = V.add(v, r, .25); else if (!long) { f = V.add(f, proj(d, r), .10 + .30 * t); f = V.add(f, r, .05 * vol * lift * (1 - t)); if (st.flow === 'swept') f = V.add(f, [0, -1, 0], .12 * t); }
       else { const hd = V.len(V.sub(q, C)), out = hd - sk.r(V.sub(q, C), hd); if (q[1] > 153) { f = V.add(f, r, -.55 * S(.6 + 1.4 * layer * vol, 3.4, out)); f = V.add(f, [0, 0, -1], .12 * S(9, 0, q[2]) + .55 * S(169, 163, q[1]) * S(3, 8, q[2])); } else f = V.add(f, [sg * -.10 * S(6, 12, abs(q[0])), 0, 0]); if (q[1] < 158) f = V.add(f, [0, 0, p[2] > -1.5 ? .30 : -.42], S(158, 151, q[1]) * S(p[2] > -1.5 ? 9 : -14, p[2] > -1.5 ? 3 : -8, q[2])); }
       v = V.norm(f); q = V.add(q, v, ds); const lay = long ? .35 + (.35 + .9 * layer) * sin(min(1, t * 2.2) * 1.57) * vol : (.10 + .05 * i) * min(1, L * .6);
@@ -49,7 +49,7 @@ function loose(x) {
     return { r, p, n, pts: o, L, ph, layer, side: long && p[2] > -1.5 ? sg : 0 };
   });
   // how firmly each point stays where it was combed. Long hair only near the root and where it lies on the head; the rest hangs free
-  const comb = cfg.front ?? .75, hold = (g, t, q) => long ? 2600 * S(.16, .03, t) + 420 * S(158, 168, q[1]) * S(.75, .2, t) + 3200 * comb * S(0, 5, g.p[2]) * S(161.5, 166.5, q[1]) : (st.hold ?? 2000) * (1.6 - .8 * t);
+  const comb = cfg.front ?? .75, hold = (g, t, q) => long ? 2600 * S(.16, .03, t) + 420 * S(158, 168, q[1]) * S(.75, .2, t) + 5200 * comb * S(-1, 4, g.p[2]) * S(158, 164.5, q[1]) : (st.hold ?? 2000) * (1.6 - .8 * t);
   return { list, GK, hold, settle: long || st.flow === 'round' ? 70 : 24 };
 }
 // tied hair: guides run over the scalp to one point; from there others fall as a tail, or everything is wound into a bun
@@ -65,7 +65,7 @@ function strands(x, G) {
   const { head, cfg, st, B, N, roots, R, tools, vol } = x, { list, GK } = G, n0 = list.length, long = st.flow === 'part', isTied = st.flow === 'tied';
   // give the guides to the physics; it returns them as they hang
   const rest = new Float32Array(n0 * GK * 4), lay = new Float32Array(n0 * GK), g4 = new Float32Array(n0 * 4), si = new Uint8Array(n0 * 4), sw = new Float32Array(n0 * 4), stiff = 92000 * (st.stiff ?? 8) * (cfg.stiff ?? 1);
-  list.forEach((g, i) => { g.pts.forEach((p, k) => { rest.set(p, (i * GK + k) * 4); rest[(i * GK + k) * 4 + 3] = G.hold(g, k / (GK - 1), p) * (g.fixed ? 1 : cfg.hold ?? 1); }); g4.set([g.L / (GK - 1), stiff, .12 + .95 * g.layer * min(1.4, vol), 1], i * 4); if (g.r) { const v = g.r.v[g.r.b.indexOf(max(...g.r.b))] * 4; for (let c = 0; c < 4; c++) { si[i * 4 + c] = head.si[v + c]; sw[i * 4 + c] = head.sw[v + c] / 65535; } } else { si[i * 4] = head.joint; sw[i * 4] = 1; } });
+  list.forEach((g, i) => { g.pts.forEach((p, k) => { rest.set(p, (i * GK + k) * 4); rest[(i * GK + k) * 4 + 3] = G.hold(g, k / (GK - 1), p) * (g.fixed ? 1 : cfg.hold ?? 1); }); g4.set([g.L / (GK - 1), stiff, long || isTied ? .12 + .95 * g.layer * min(1.4, vol) : -1.2, 1], i * 4); if (g.r) { const v = g.r.v[g.r.b.indexOf(max(...g.r.b))] * 4; for (let c = 0; c < 4; c++) { si[i * 4 + c] = head.si[v + c]; sw[i * 4 + c] = head.sw[v + c] / 65535; } } else { si[i * 4] = head.joint; sw[i * 4] = 1; } });
   tools.guides({ n: n0, K: GK, rest, lay, g: g4, si, sw, settle: G.settle, support: isTied ? .5 : .86, straight: long || isTied });
   const P = rest, q = cfg.quality ?? 1, seg = min(40, round(st.seg * (x.curl > (st.curl || 0) + .15 && !st.turn ? 1.8 : 1))), K1 = seg + 1, dn = cfg.density ?? 1, n1 = round(st.n * dn * q), n2 = isTied ? round(st.nt * dn * q) : 0, n = n1 + n2;
   const pos = new Float32Array(n * K1 * 4), ga = new Float32Array(n * 4), gb = new Float32Array(n * 4), gc = new Float32Array(n * 4), clear = new Float32Array(n * K1), cell = 1.7, H = new Map(), hk = (a, b, c) => (a + 60) * 65536 + b * 256 + c + 60; let made = 0;

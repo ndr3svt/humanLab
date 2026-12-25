@@ -29,7 +29,7 @@ function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
 export class Human {
   constructor(stage, base = './data/', opt = {}) { this.stage = stage; this.base = base; this.opt = opt; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(45); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
   async loadAssets(progress = () => {}) {
-    const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', denim: 'denim.jpg', noise: 'noise.jpg' };
+    const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', noise: 'noise.jpg' };
     const total = Object.keys(files).length + Object.keys(img).length; let done = 0; const tick = () => progress(++done / total);
     this.buf = async f => { const r = await fetch(this.base + f); if (!r.ok) throw new Error('Could not load ' + f); return inflate(await r.arrayBuffer()); };
     const D = this.D = {}, X = this.X = {};
@@ -97,7 +97,7 @@ export class Human {
     return p;
   }
   dress(c, bareOK) {
-    const f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f'; this.on = f;
+    const f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f'; this.on = f; this.bareOK = bareOK;
     if (fI.file) G.feet = this.piece('feet', c.feet, fI); for (const k in this.closet) this.closet[k].mesh.visible = Object.values(G).includes(this.closet[k]); if (G.feet) G.feet.item = { tuck: !(bI.cut && bI.long) };
     // fitted wear; underwear is always there
     const fitT = tI.fit || (tI.cut || f.top !== 'bare' ? 'sports' : null), under = tI.cut;
@@ -112,13 +112,14 @@ export class Human {
   // which skin can be seen: everything that does not lie well inside a piece of cloth
   cover() {
     const G = this.garments, all = this.showAll, keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i]); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); part.limit(K.every(v => v) ? null : K); }
+    for (const k of ['body', 'arms', 'head']) this[k].tuck = all || !keep ? null : keep[k + 'Tuck'];
     this.feetPart.mesh.visible = all || !G.feet;
   }
   // one surface where two skin parts meet: same place, same normal
   join(a, b, ring, ia, ib) { const A = a.cur, B = b.cur, n = a.nrm, m = b.nrm; for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3; B[q] = A[p]; B[q + 1] = A[p + 1]; B[q + 2] = A[p + 2]; } return () => { for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3, x = n[p] + m[q], y = n[p + 1] + m[q + 1], z = n[p + 2] + m[q + 2], l = Math.hypot(x, y, z); if (l < .2) continue; n[p] = m[q] = x / l; n[p + 1] = m[q + 1] = y / l; n[p + 2] = m[q + 2] = z / l; } }; }
   // without the clothes, for shaping the body; underwear stays on
   strip(on) {
-    if (!!this.bare === on || !this.on) return; this.bare = on; this.showAll = on; this.clothes.show(!on); const w = this.w; if (on) { this.wore = [w.top.value.clone(), w.top2.value.clone()]; if (this.on.top !== 'bare' && !TOP[this.on.top].fit) { w.top.value.set(...TOPS.sports[0]); w.top2.value.set(...TOPS.sports[1]); } } else { w.top.value.copy(this.wore[0]); w.top2.value.copy(this.wore[1]); }
+    if (!!this.bare === on || !this.on) return; this.bare = on; this.showAll = on; this.clothes.show(!on); const w = this.w; if (on) { w.chest.value = this.bareOK ? 1 : w.chest.value; this.wore = [w.top.value.clone(), w.top2.value.clone()]; if (this.on.top !== 'bare' && !TOP[this.on.top].fit && !this.bareOK) { w.top.value.set(...TOPS.sports[0]); w.top2.value.set(...TOPS.sports[1]); } } else { w.top.value.copy(this.wore[0]); w.top2.value.copy(this.wore[1]); }
     for (const k in this.closet) this.closet[k].mesh.visible = !on && Object.values(this.garments).includes(this.closet[k]); this.cover();
   }
   // after the scalp was shaped: hair grows from the new surface

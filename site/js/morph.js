@@ -43,7 +43,8 @@ export class Morph {
     return n;
   }
   split() {
-    const m = this.d.vmap, c = this.cur, n = this.nrm, p = this.outP, q = this.outN;
+    const m = this.d.vmap, c = this.cur, n = this.nrm, p = this.outP, q = this.outN, t = this.tuck; // tuck: skin under clothes lies a little deeper than it is
+    if (t) { for (let i = 0, L = this.r; i < L; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a] + t[a]; p[b + 1] = c[a + 1] + t[a + 1]; p[b + 2] = c[a + 2] + t[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; } return; }
     for (let i = 0, L = this.r; i < L; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a]; p[b + 1] = c[a + 1]; p[b + 2] = c[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; }
   }
   cpuSkin(bones, out = new Float32Array(this.n * 3), src = this.cur) {

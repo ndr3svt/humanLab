@@ -7,7 +7,7 @@ export function sculptPane(ed) {
   const { lab, rig } = ed, h = lab.human; let area = 'face', bare = false, points = true, on = false; const sc = ed.sculpt = new Sculpt(lab, rig.el), box = ed.$('#marks'), dots = [];
   const save = s => { lab.r.sculpt = s; if (sc.spots?.some(o => o.v.some(v => v < h.head.n && h.head.d.hr[v * 4] > 12))) h.reroot(); ed.commit(); };
   sc.onDone = save; const ink = () => sc.ink(lab.r.light === 'night');
-  const pose = () => { lab.still = on ? (area === 'body' || area === 'feet' ? 'arms' : true) : false; h.strip(on && bare); sc.stale = true; };
+  const pose = () => { lab.still = on ? (area === 'face' ? true : 'arms') : false; h.strip(on && bare); sc.stale = true; };
   const go = a => { area = a; bare = a === 'body' || a === 'feet'; sc.size = Math.max(...{ face: [1.2, Math.min(sc.size, 4)], body: [5, sc.size], hands: [.9, Math.min(sc.size, 2)], feet: [1.4, Math.min(sc.size, 3)] }[a]); pose(); ed.shot(AREAS.find(x => x[0] === a)[2]); place(); ed.live(); };
   // the handles
   const place = () => { box.replaceChildren(); dots.length = 0; if (!on || !points || !AREAS.some(a => a[0] === area)) return; sc.graph(); for (const [name, where, p, r] of MARKS) { if (where !== area) continue; for (const s of p[0] ? [1, -1] : [1]) { const g = sc.near(p[0] * s, p[1], p[2]), d = el('button', { class: 'dot small', 'aria-label': name + (p[0] ? s > 0 ? ', left' : ', right' : '') + '. Drag to shape' }); let held = null;

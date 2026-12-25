@@ -19,13 +19,13 @@ IN v4 pdot(P3 a, P3 b) { return mad(mad(mul(a.x, b.x), a.y, b.y), a.z, b.z); }
 IN P3 pcross(P3 a, P3 b) { return (P3){ sub(mul(a.y, b.z), mul(a.z, b.y)), sub(mul(a.z, b.x), mul(a.x, b.z)), sub(mul(a.x, b.y), mul(a.y, b.x)) }; }
 typedef struct { P3 n, u; v4 off; } Plane;                    // n·x >= off at the end of the frame; u: how the surface moves during it
 static struct {
-  i32 cap, kcap, n, k, nb, head, fresh; f32 *in, *lay, *g, *out, pr[32];
-  P3 *p, *q, *r, *e, *h, *a, *b, *dl; u8 *si; f32 *sw; v4 *hold, *calm, *clear, *len, *stiff, *thick, *mass, *rho; Plane *c; f32 H[16], H0[16];
+  i32 cap, kcap, n, k, nb, head, fresh, lean; f32 *in, *lay, *g, *out, pr[32];
+  P3 *p, *q, *r, *e, *h, *a, *b, *dl; u8 *si; f32 *sw; i32 *nb4; f32 *raw; v4 *hold, *calm, *clear, *len, *stiff, *thick, *mass, *rho; Plane *c; f32 H[16], H0[16];
 } S;
 // room for n guides of k points. in: rest place in the head's space and how firmly it is kept (1/s2); lay: groomed height over the scalp;
 // g: per guide segment length, stiffness, thickness of the layer it lies in on the body, weight; si, sw: joints that carry its root
 EXPORT(hair_new) void hair_new(i32 n, i32 k) {
-  n = (n + 3) & ~3; S.cap = n; S.kcap = k; i32 m = n / 4 * k; S.in = NEW(f32, n * k * 4); S.lay = NEW(f32, n * k); S.g = NEW(f32, n * 4); S.out = NEW(f32, n * k * 4);
+  n = (n + 3) & ~3; S.cap = n; S.kcap = k; i32 m = n / 4 * k; S.in = NEW(f32, n * k * 4); S.lay = NEW(f32, n * k); S.g = NEW(f32, n * 4); S.out = NEW(f32, n * k * 4); S.raw = NEW(f32, n * k * 4); S.nb4 = NEW(i32, n * 4);
   S.p = NEW(P3, m); S.q = NEW(P3, m); S.r = NEW(P3, m); S.e = NEW(P3, m); S.h = NEW(P3, m); S.a = NEW(P3, m); S.b = NEW(P3, m); S.hold = NEW(v4, m); S.calm = NEW(v4, m); S.dl = NEW(P3, n / 4); S.si = NEW(u8, n * 4); S.sw = NEW(f32, n * 4); S.clear = NEW(v4, m); S.rho = NEW(v4, m); S.c = NEW(Plane, m * 2);
   S.len = NEW(v4, n / 4); S.stiff = NEW(v4, n / 4); S.thick = NEW(v4, n / 4); S.mass = NEW(v4, n / 4); S.n = 0;
 }
@@ -33,14 +33,16 @@ EXPORT(hair_ptr) void *hair_ptr(i32 f) { void *a[] = { S.in, S.lay, S.g, S.out, 
 #define LANE(arr, i) (((f32 *)&(arr))[i])
 // straight: the hair would like to go on in the direction it leaves the skin; otherwise the shape in `in`, curls and all, is what it was born with
 EXPORT(hair_load) void hair_load(i32 n, i32 k, i32 head, i32 straight) {
-  S.n = n; S.k = k; S.nb = (n + 3) / 4; S.head = head; S.fresh = 1;
+  S.n = n; S.k = k; S.nb = (n + 3) / 4; S.head = head; S.fresh = 1; S.lean = 0;
   for (i32 b = 0; b < S.nb; b++) for (i32 l = 0; l < 4; l++) { i32 i = mini(n - 1, b * 4 + l); const f32 *g = S.g + i * 4; LANE(S.len[b], l) = g[0]; LANE(S.stiff[b], l) = g[1]; LANE(S.thick[b], l) = g[2]; LANE(S.mass[b], l) = b * 4 + l < n ? g[3] * g[0] : 0.f;
     for (i32 j = 0; j < k; j++) { const f32 *s = S.in + (i * k + j) * 4; i32 o = b * k + j; LANE(S.e[o].x, l) = LANE(S.r[o].x, l) = s[0]; LANE(S.e[o].y, l) = LANE(S.r[o].y, l) = s[1]; LANE(S.e[o].z, l) = LANE(S.r[o].z, l) = s[2]; LANE(S.hold[o], l) = s[3]; LANE(S.calm[o], l) = .8f * sqrtf_(s[3]); LANE(S.clear[o], l) = S.lay[i * k + j]; } }
   for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < k; j++) { i32 o = b * k + j; i32 t = straight ? b * k : o; P3 d = straight || j < k - 1 ? psub(S.r[t + 1], S.r[t]) : psub(S.r[o], S.r[o - 1]); S.h[o] = pmul(d, vdiv(sp(1), vsqrt(vmax(pdot(d, d), sp(1e-12f))))); }
 }
 // The shape hair has come to rest in becomes the place it is measured from. What pulls it back stays the shape it was groomed in, so it
 // keeps still when nothing moves. The new shape is written back to `in`
-EXPORT(hair_rebase) void hair_rebase(void) { for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < S.k; j++) for (i32 l = 0; l < 4; l++) { i32 i = mini(S.n - 1, b * 4 + l), o = b * S.k + j; const f32 *u = S.out + (i * S.k + j) * 4; if (j > 1) { LANE(S.e[o].x, l) += u[0]; LANE(S.e[o].y, l) += u[1]; LANE(S.e[o].z, l) += u[2]; } f32 *s = S.in + (i * S.k + j) * 4; s[0] = LANE(S.e[o].x, l); s[1] = LANE(S.e[o].y, l); s[2] = LANE(S.e[o].z, l); } S.fresh = 1; }
+EXPORT(hair_rebase) void hair_rebase(void) { for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < S.k; j++) for (i32 l = 0; l < 4; l++) { i32 i = mini(S.n - 1, b * 4 + l), o = b * S.k + j; const f32 *u = S.out + (i * S.k + j) * 4; if (j > 1) { LANE(S.e[o].x, l) += u[0]; LANE(S.e[o].y, l) += u[1]; LANE(S.e[o].z, l) += u[2]; } f32 *s = S.in + (i * S.k + j) * 4; s[0] = LANE(S.e[o].x, l); s[1] = LANE(S.e[o].y, l); s[2] = LANE(S.e[o].z, l); } S.fresh = 1; S.lean = 1;
+  // who hangs next to whom: near at the root and near half way down
+  i32 h = S.k / 2; for (i32 i = 0; i < S.n; i++) { f32 bd[4] = { 1e9f, 1e9f, 1e9f, 1e9f }; i32 *o = S.nb4 + i * 4; o[0] = o[1] = o[2] = o[3] = i; const f32 *a = S.in + i * S.k * 4, *am = a + h * 4; for (i32 j = 0; j < S.n; j++) { if (j == i) continue; const f32 *b = S.in + j * S.k * 4, *bm = b + h * 4; v4 u = xyz(sub(ld(a), ld(b))), w = xyz(sub(ld(am), ld(bm))); f32 d = dot3(u, u) + .5f * dot3(w, w); for (i32 q = 0; q < 4; q++) if (d < bd[q]) { for (i32 z = 3; z > q; z--) { bd[z] = bd[z - 1]; o[z] = o[z - 1]; } bd[q] = d; o[q] = j; break; } } } }
 // how far the skin at each root has moved against the head: hair low on the neck follows the neck
 static void roots(void) { for (i32 b = 0; b < S.nb; b++) for (i32 l = 0; l < 4; l++) { i32 i = mini(S.n - 1, b * 4 + l), o = b * S.k; const f32 *H = B.col + S.head * 16; f32 x = LANE(S.r[o].x, l), y = LANE(S.r[o].y, l), z = LANE(S.r[o].z, l); v4 p = skin(S.si + i * 4, S.sw + i * 4, wasm_f32x4_make(x, y, z, 1)), h = add(add(mul(ld(H), sp(x)), mul(ld(H + 4), sp(y))), add(mul(ld(H + 8), sp(z)), ld(H + 12))), d = sub(p, h); LANE(S.dl[b].x, l) = lx(d); LANE(S.dl[b].y, l) = ly(d); LANE(S.dl[b].z, l) = lz(d); } }
 static void lean(P3 *o) { for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < S.k; j++) o[b * S.k + j] = pmad(o[b * S.k + j], S.dl[b], sp(1.f - (f32)j / (S.k - 1))); }
@@ -155,7 +157,9 @@ EXPORT(hair_step) i32 hair_step(void) {
       v4 th = add(S.thick[b], sp(pr[12])); for (i32 j = 2; j < K; j++) { p[j] = off_surface(p[j], q[j], c + j * 2 + 1, al, th, hf, mu); p[j] = off_surface(p[j], q[j], c + j * 2, al, mul(clear[j], sp(sc)), hf, mu); }
     } }
   // back into the head's space, as the distance from the groomed place
-  f32 i1 = 1.f / (sc * sc); i32 bad = 0; for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < K; j++) { i32 o = b * K + j; for (i32 l = 0; l < 4; l++) { i32 i = b * 4 + l; if (i >= S.n) break; f32 e[3] = { LANE(S.p[o].x, l) - C[12], LANE(S.p[o].y, l) - C[13], LANE(S.p[o].z, l) - C[14] }, *u = S.out + (i * K + j) * 4, r[3] = { LANE(S.e[o].x, l), LANE(S.e[o].y, l), LANE(S.e[o].z, l) }; for (i32 q = 0; q < 3; q++) { u[q] = (C[q * 4] * e[0] + C[q * 4 + 1] * e[1] + C[q * 4 + 2] * e[2]) * i1 - r[q]; if (!(absf(u[q]) < 400.f)) bad = 1; } u[3] = 0; } }
+  f32 i1 = 1.f / (sc * sc); i32 bad = 0; for (i32 b = 0; b < S.nb; b++) for (i32 j = 0; j < K; j++) { i32 o = b * K + j; for (i32 l = 0; l < 4; l++) { i32 i = b * 4 + l; if (i >= S.n) break; f32 e[3] = { LANE(S.p[o].x, l) - C[12], LANE(S.p[o].y, l) - C[13], LANE(S.p[o].z, l) - C[14] }, *u = S.raw + (i * K + j) * 4, r[3] = { LANE(S.e[o].x, l), LANE(S.e[o].y, l), LANE(S.e[o].z, l) }; for (i32 q = 0; q < 3; q++) { u[q] = (C[q * 4] * e[0] + C[q * 4 + 1] * e[1] + C[q * 4 + 2] * e[2]) * i1 - r[q]; if (!(absf(u[q]) < 400.f)) bad = 1; } u[3] = 0; } }
+  // each guide leans on its neighbours a little, and one that strays leans on them a lot: hair hangs together
+  for (i32 i = 0; i < S.n; i++) { const i32 *b = S.nb4 + i * 4; for (i32 j = 0; j < K; j++) { v4 a = ld(S.raw + (i * K + j) * 4), m = mul(add(add(ld(S.raw + (b[0] * K + j) * 4), ld(S.raw + (b[1] * K + j) * 4)), add(ld(S.raw + (b[2] * K + j) * 4), ld(S.raw + (b[3] * K + j) * 4))), sp(.25f)), d = sub(m, a); f32 l = sqrtf_(dot3(d, d)), f = .22f + .62f * maxf(0, minf(1.f, (l - 2.f) * .2f)); st(S.out + (i * K + j) * 4, S.lean ? mad(a, d, sp(f)) : a); } }
   if (bad) { S.fresh = 1; for (i32 i = 0; i < S.n * K * 4; i++) S.out[i] = 0; return -1; } return 0;
 }
 EXPORT(hair_fresh) void hair_fresh(void) { S.fresh = 1; }
