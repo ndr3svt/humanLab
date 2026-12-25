@@ -5,6 +5,7 @@ import { fabrics, cut, breeze } from './studio.js';
 
 const smooth = v => { v = Math.min(1, Math.max(0,v)); return v*v*(3-2*v); };
 export function tailor(part, settings = cut) {
+  settings = { ...cut, ...settings };
   const { m, def, slot } = part, { ease, length, flare, sleeve, pleats } = settings;
   const { rp1, rn, da } = m.d, top = slot === 'top';
   const name = settings.fabric === 'auto' ? (part.id === 'sweater' ? 'wool' : ['jeans','denim'].includes(part.id) ? 'denim' : 'cotton') : settings.fabric;

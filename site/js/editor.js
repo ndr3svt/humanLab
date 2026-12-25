@@ -108,6 +108,9 @@ export class Editor {
   pHair() {
     const st = () => this.lab.r.hair.style, is = (...k) => () => k.includes(st()), not = (...k) => () => !k.includes(st()), H = (n, k, a, b) => this.s(n, 'hair', k, a, b);
     return [this.choice('Style', [...Object.entries(STYLES).map(([k, v]) => [k, v.name]), ['bald', 'Shaved']], st, v => this.edit(r => r.hair.style = v)), this.colour('Colour', () => this.lab.r.hair.color, (r, v) => r.hair.color = v, ['#1c1614', '#3f2f24', '#5b4230', '#8a4526', '#a98a5a']), H('Grey', 'grey', 0, 1),
+      this.when(not('bald'), H('Shine','shine',0,1)),
+      this.when(is('swept','crop','curly','bob','long'), H('Clumping','clump',0,1.6)),
+      this.when(not('bald','buzz'), H('Flyaways','flyaways',0,3)),
       this.when(is('pony', 'bun'), H('Tie height', 'tie', 0, 1)), this.when(not('bun', 'bald'), H('Length', 'length', .3, 1.6)), this.when(not('bald'), H('Volume', 'volume', .2, 1.8), H('Density', 'density', .3, 1.3)), this.when(not('bun', 'buzz', 'bald'), H('Curl', 'curl', 0, 1.5)), H('Brows', 'brows', .3, 1.6),
       this.when(is('swept', 'bob', 'long'), this.h('Parting'), this.choice('Parting', [[1, 'Falls to left'], [-1, 'Falls to right']], () => this.lab.r.hair.side, v => this.edit(r => r.hair.side = v)))];
   }

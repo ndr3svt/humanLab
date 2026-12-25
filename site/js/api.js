@@ -41,9 +41,9 @@ export class HumanLab {
       else u[key].value = v;
     }
     const e = r.eyes, E = h.eu; E.iris.value.set(e.color); E.iris2.value.set(e.inner); E.pupil.value = e.pupil; E.ring.value = e.ring; E.red.value = e.red;
-    const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = ['bob', 'long', 'pony', 'bun'].includes(H.style) ? .07 : .18; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes;
+    const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; h.hu.rough.value = .24 - H.shine*.16; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = ['bob', 'long', 'pony', 'bun'].includes(H.style) ? .07 : .18; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes;
     const c = r.clothes; for (const k of ['tee', 'tee2', 'jeans', 'shoe', 'accent']) this.dye(h.cu[k].value.set(c[k])); h.cu.wash.value = c.wash; h.cu.pattern.value = PATTERNS.indexOf(c.pattern); if (r.sex === 'f') u.stubble.value = 0;
-    const cfg = { style: H.style, length: H.length, volume: H.volume, density: H.density, curl: H.curl, side: H.side, tie: H.tie, seed: H.seed, quality: this.hairQ }, hairNew = JSON.stringify(cfg) !== this.hk; this.hk = JSON.stringify(cfg); Object.assign(h.hairCfg, cfg);
+    const cfg = { style: H.style, clump: H.clump, flyaways: H.flyaways, length: H.length, volume: H.volume, density: H.density, curl: H.curl, side: H.side, tie: H.tie, seed: H.seed, quality: this.hairQ }, hairNew = JSON.stringify(cfg) !== this.hk; this.hk = JSON.stringify(cfg); Object.assign(h.hairCfg, cfg);
     const changed = !same('strokes');
     if (changed) h.setStrokes(r.strokes);
     const shape = !same('coef') || !same('scale') || !same('asym');
@@ -52,7 +52,11 @@ export class HumanLab {
       const groom = shape || hairNew || head(old?.strokes)!==head(r.strokes);
       h.setIdentity(this.dragging || !groom);
       this.refitHair = this.dragging && groom;
-    } else if (hairNew) h.setHair();
+    } else if (hairNew) {
+      // Avoid allocating and disposing a full ribbon mesh on every slider event.
+      if (this.dragging) this.refitHair = true;
+      else h.setHair();
+    }
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
     const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c.top, c.bottom, c.feet, c.under, bare, r.sex]);
     if (wk !== this.wk) {

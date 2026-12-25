@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { inflate, unpack } from '../site/js/data.js';
 import { Drape, tailor } from '../site/js/drape.js';
 import { Garment } from '../site/js/garment.js';
-import { studio, cut, fabrics, readStudio } from '../site/js/studio.js';
+import { studio, fabrics, readStudio } from '../site/js/studio.js';
 
 const bones = new Float32Array(128*12);
 for (let i=0;i<128;i++) bones.set([1,0,0,0,0,1,0,0,0,0,1,0],12*i);
@@ -33,7 +33,7 @@ for (const id of ['tee','tank','sweater','dress','skirt','jeans','shorts']) {
   const m=new Garment(d);
   const part={m,id,roughness:{},slot:['skirt','jeans','shorts'].includes(id)?'bottom':'top',
     def:{open:['dress','skirt'].includes(id),long:id==='jeans',sleeve:id==='sweater'?'long':'short'}};
-  tailor(part,{...cut,length:.5,flare:.6,pleats:.4});
+  tailor(part,{length:.5,flare:.6,pleats:.4});
   assert(m.pos.some((x,i)=>x!==d.pos[i]));
   const sim=new Drape(part);
   assert(sim.structural>0 && sim.edges.length>sim.structural);

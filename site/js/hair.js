@@ -18,7 +18,7 @@ export const STYLES = {
   pony: { name: 'Ponytail', tail: 34, n: 12500, nt: 5200, w: .105, strands: 4, flow: 'tied', wave: .22, clump: .5 },
   bun: { name: 'Bun', tail: 0, n: 12500, nt: 5200, w: .105, strands: 4, flow: 'tied', wave: .12, clump: .5 },
 };
-export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), sway: uniform(new THREE.Vector3()), widthK: uniform(1), px: uniform(.001) }; }
+export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), sway: uniform(new THREE.Vector3()), widthK: uniform(1), rough: uniform(.16), px: uniform(.001) }; }
 function hairMaterial(stage, bones, u, o) {
   const aux = attribute('aux', 'vec4'), tan = attribute('tan', 'vec4'), side = aux.x, t = aux.y.toVarying(), rnd = aux.z.toVarying(), us = side.mul(.5).add(.5).toVarying();
   const tv = T.varyingProperty('vec3', 'hlHairT'), light = {};
@@ -43,7 +43,7 @@ function hairMaterial(stage, bones, u, o) {
   const al = cov.mul(tip).mul(smoothstep(0, .02, t.add(.01)));
   m.colorNode = Fn(() => vec4(mix(vec3(.5), vec3(.5), stage.clay), al.mul(o.alpha ?? 1)))();
   const base = mix(u.col, u.tip, t.mul(t).mul(.7).add(h1.mul(.35)).clamp()).mul(h2.mul(.7).add(.62)).mul(o.lite || 1), greyM = T.step(h2, u.grey).mul(T.step(.002, u.grey));
-  light.color = mix(mix(base, vec3(.55, .54, .52), greyM), vec3(.45), stage.clay); light.ao = tan.w.toVarying(); light.tangent = normalize(tv); light.rough = float(.16); light.shift = h1.sub(.5).mul(.14).add(.05);
+  light.color = mix(mix(base, vec3(.55, .54, .52), greyM), vec3(.45), stage.clay); light.ao = tan.w.toVarying(); light.tangent = normalize(tv); light.rough = u.rough; light.shift = h1.sub(.5).mul(.14).add(.05);
   m.alphaToCoverage = true; m.alphaTest = .04; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   return m;
 }
@@ -128,10 +128,12 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
   const n = Math.round(st.n * (long && wavy ? .62 : 1) * (cfg.density ?? 1) * (cfg.quality ?? 1)), rb = new Ribbons(stage, bones, u, n, seg, { strands: st.strands, swayK: 0, sim, headBone: joints.c_head }), clump0 = Math.min(.95, st.clump * (cfg.clump ?? 1));
   let miss = 0; for (let i = 0; i < n; i++) {
     const rt = roots.pick(R), p = roots.at(rt, B), nn = V.norm(roots.at(rt, Nn)), hr = roots.at(rt, head.d.hr, 4), hl = (hr[3] / 255 - .5) * 8;
-    if (hr[0] / 255 < R() * .85 || (long && p[1] < 167.2 && p[2] > 4.6)) { if (++miss < n * 4) i--; continue; }
+    // Feather the frontal boundary instead of clipping all roots to a single line.
+    const hairline = long && p[2]>4.6 ? S(166.5,167.9,p[1]+.14*Math.sin(4*p[0])) : 1;
+    if (hr[0] / 255 < R() * .85 || hairline===0 || (hairline<1 && R()>hairline)) { if (++miss < n * 4) i--; continue; }
     // close the parting: roots beside it move to a thin, slightly wandering line, so only a hint of scalp shows
     if (long && p[1] > 168) { const e = p[0] - wh2, w = Math.abs(e), pull = S(1.7, .5, w); p[0] -= e * pull * (.55 + .4 * R()) - .07 * Math.sin(p[2] * 2.1) * pull; const u = sk.push(p, .06); p[0] = u[0]; p[1] = u[1]; p[2] = u[2]; }
-    const g3 = near(p), stray = st !== STYLES.buzz && R() < (long ? .035 : .07), g = g3[0][1], pts = []; let ws = g3.map(([d]) => 1 / (d * d + .04)); const s0 = ws.reduce((a, b) => a + b); ws = ws.map(w => w / s0);
+    const g3 = near(p), stray = st !== STYLES.buzz && R() < (long ? .035 : .07)*(cfg.flyaways ?? 1), g = g3[0][1], pts = []; let ws = g3.map(([d]) => 1 / (d * d + .04)); const s0 = ws.reduce((a, b) => a + b); ws = ws.map(w => w / s0);
     const len = (stray ? .8 + R() * .45 : st.cut ? .9 + R() * .12 : .72 + R() * .34) * (hl < .5 ? .45 + .5 * R() : 1), off = V.sub(p, g.p), j = [R() - .5, R() - .5, R() - .5], fr = .8 + R() * .9, ph = g.ph + (R() - .5) * (long && wavy ? .9 : 1.6), cr = (.10 + .16 * R()) * curlK * (stray ? 1.5 : 1);
     const clump = clump0 * (long ? 1 : .35 + .65 * S(.3, .75, nn[1])), amp = st.wave * (cfg.wave ?? 1) * (stray ? 2.4 : 1);
     // long hair: away from the head a strand is built around the simulated guides it follows, and gathers to the nearest one
@@ -149,7 +151,7 @@ export function buildHair(stage, bones, u, head, cfg, joints) {
     if (long) { let bad = false; for (let k = 1; k <= seg; k++) if (!(V.len(V.sub(pts[k], pts[k - 1])) < (wavy ? 5 : 3.2) * g.L / seg) || pts[k][1] > 176) bad = true; if (bad) { if (++miss < n * 4) i--; continue; } }
     const hmax = long ? 1.6 : Math.max(.25, Math.min(3.2, g.L * .55 * st.lift)), ao = (t, q) => { const d = V.sub(q, C), l = V.len(d), h = l - sk.r(d, l); const b = long ? .2 : .2 + .28 * (1 - S(1, 3, g.L)); return b + (1 - b) * S(-.05, hmax * .85, h) * (.55 + .45 * S(0, .3, t)); };
     const v0 = rt.v[0] * 4; let si = Array.from(head.d.si.subarray(v0, v0 + 4)), sw = Array.from(head.d.sw.subarray(v0, v0 + 4)); if (!long && p[1] > 158) { si = [joints.c_head, 0, 0, 0]; sw = [65535, 0, 0, 0]; }
-    const nd = V.norm(V.add(nn, V.norm(V.sub(pts[Math.min(seg, 3)], C)), 1.2)); rb.put(i, pts, nd, st.w * (stray ? .4 : .7 + .6 * R()) * (hl < .6 ? .4 : 1) * (long ? 1 : .42 + .58 * S(.35, .7, nn[1])), ao, R(), sim ? null : si, sw);
+    const nd = V.norm(V.add(nn, V.norm(V.sub(pts[Math.min(seg, 3)], C)), 1.2)); rb.put(i, pts, nd, st.w * (.32 + .68*hairline) * (stray ? .4 : .7 + .6 * R()) * (hl < .6 ? .4 : 1) * (long ? 1 : .42 + .58 * S(.35, .7, nn[1])), ao, R(), sim ? null : si, sw);
     if (long) rb.follow(i, fo.id, wk, len * gseg / seg, g.L / gseg);
     else if (sim) rb.follow(i, g3.map(pair=>pair[1].driver), ws, len*gseg/seg, g.L/gseg);
   }
@@ -173,7 +175,7 @@ function buildTied(stage, bones, u, head, cfg, joints) {
   const sim = new HairSim(Gd, GK, { head: joints.c_head, skull: sk, damp: .95, hold: .22 }), n0 = Math.round(st.n * dn * q), n1 = Math.round(st.nt * dn * q * (wavy ? .8 : 1)), rb = new Ribbons(stage, bones, u, n0 + n1, seg, { strands: st.strands, sim, headBone: joints.c_head }), still = i => rb.follow(i, [0, 0, 0], [0, 0, 0], 0, 1), knots = 34, tied = Array.from({ length: knots }, () => [(R() - .5) * 1.5, (R() - .5) * 1.5]);
   let miss = 0; for (let i = 0; i < n0; i++) {
     const rt = roots.pick(R), p = roots.at(rt, B), nn = V.norm(roots.at(rt, Nn)), hr = roots.at(rt, head.d.hr, 4), hl = (hr[3] / 255 - .5) * 8; if (hr[0] / 255 < R() * .8) { if (++miss < n0 * 4) i--; continue; }
-    const d0 = V.norm(V.sub(p, C)), cs = Math.max(-1, Math.min(1, V.dot(d0, dir))), om = Math.acos(cs), so = Math.sin(om) || 1e-3, r0 = V.len(V.sub(p, C)), cut = R() < .012 ? .25 + .3 * R() : 1, lane = Math.atan2(d0[0], d0[1] * .8 + .2) * 5.4, kn = tied[Math.abs(Math.round(lane * 3 + 40)) % knots], lay = (.30 + .55 * R() ** .7) * (.55 + .6 * vol), loose = R() < .012 ? .25 + R() * .4 : 0, pts = [];
+    const d0 = V.norm(V.sub(p, C)), cs = Math.max(-1, Math.min(1, V.dot(d0, dir))), om = Math.acos(cs), so = Math.sin(om) || 1e-3, r0 = V.len(V.sub(p, C)), cut = R() < .012 ? .25 + .3 * R() : 1, lane = Math.atan2(d0[0], d0[1] * .8 + .2) * 5.4, kn = tied[Math.abs(Math.round(lane * 3 + 40)) % knots], lay = (.30 + .55 * R() ** .7) * (.55 + .6 * vol), loose = R() < .012*(cfg.flyaways ?? 1) ? .25 + R() * .4 : 0, pts = [];
     for (let k = 0; k <= seg; k++) { const t = k / seg * cut, a = Math.sin((1 - t) * om) / so, b = Math.sin(t * om) / so, d = V.norm(V.add(V.mul(d0, a), dir, b)), up = Math.sin(Math.min(1, t * 1.25) * 3.14) * .5 + S(0, .25, t) * .5, wv = Math.sin(t * om * 9 + lane * 2.1) * .05 * S(0, .2, t); let r = rad(d) + lay * S(-.02, .26, t) + loose * up + wv + .9 * S(.78, 1, t); if (k === 0) r = Math.min(r0, rad(d)) - .03; let e = V.add(C, d, r); e = V.add(V.add(e, ax, kn[0] * S(.55, 1, t) * .75), ay, kn[1] * S(.55, 1, t) * .75); pts.push(e); }
     const groove = .72 + .28 * Math.sin(lane * 2.1 + 1) ; rb.put(i, pts, V.norm(V.add(nn, d0)), st.w * (loose ? .35 : .6 + .6 * R()) * (hl < .7 ? .5 : 1), t => (.55 + .45 * S(.02, .2, t)) * groove * (1 - .45 * S(.82, 1, t)), R()); still(i);
   }
