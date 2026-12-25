@@ -280,7 +280,7 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 | `site/js/cloth/` | Measuring, pattern drafting, sewing, the cloth engine and its worker, fabrics and how they look |
 | `site/js/hair/` | Combing, the hair engine, and drawing strands |
 | `site/js/ui/` | The Sculpt, Makeup and Clothes tabs |
-| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/`; `pipeline/physics/` is the C behind `physics.wasm` |
+| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/`; `pipeline/physics/` is the C behind `physics.bin` |
 | `tools/` | Local server and headless-Chrome screenshot scripts used for checking |
 | `docs/media/` | Pictures and clips in this README |
 | `licenses/` | Licences of the material this builds on |
