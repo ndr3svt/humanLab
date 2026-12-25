@@ -16,6 +16,7 @@ import { Actions, ACTIONS } from './actions.js';
 import { Measures, normalise, DEFAULT, PATTERNS } from './recipe.js';
 import { expand } from './face.js';
 import { HANDS } from './hands.js';
+import { setMakeup } from './makeup.js';
 export { ACTIONS };
 export class HumanLab {
   static async create(o) { const l = new HumanLab(); l.base = o.base || './data/'; l.stage = new Stage(o.canvas, { webgl: o.webgl }); await l.stage.init(); const h = l.human = new Human(l.stage, o.base || './data/', { physics: o.physics }); await h.loadAssets(o.onProgress); l.measures = new Measures(await (await fetch((o.base || './data/') + 'measures.json')).json()); l.world = new World(l.stage, h.X); if (o.world === false) l.world.root.visible = false; h.actions = new Actions(h, l.world); h.motion.ground = (x, z) => l.world.ground(x, z); h.motion.bounds = p => l.world.bounds(p); l.hairQ = o.hairQuality || 1; l.load(DEFAULT); await Promise.all([l.ready, h.combing]); return l; }
@@ -30,11 +31,11 @@ export class HumanLab {
     }
     const s = r.skin, u = h.u; u.tone.value = s.tone; u.redness.value = s.redness; u.freckles.value = s.freckles; u.stubble.value = s.stubble; u.oil.value = s.oil; u.relief.value = s.relief; u.veins.value = s.veins; u.lipTint.value = s.lips; u.sun.value = s.sun;
     const e = r.eyes, E = h.eu; E.iris.value.set(e.color); E.iris2.value.set(e.inner); E.pupil.value = e.pupil; E.ring.value = e.ring; E.red.value = e.red;
-    const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = H.style === 'buzz' ? .22 : .06; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes;
+    const H = r.hair, col = new THREE.Color(H.color); h.hu.col.value.copy(col); h.hu.tip.value.copy(col).multiplyScalar(1.7); h.hu.grey.value = H.grey; u.hairCol.value.copy(col).lerp(new THREE.Color(.35, .34, .33), H.grey * .5); u.scalpDark.value = H.style === 'buzz' ? .22 : .06; u.scalpHair.value = H.style === 'bald' ? .12 : H.style === 'buzz' ? .9 : 1; u.browShade.value = H.brows * .8; h.faceHair.browK = .55 + .45 * H.brows; h.faceHair.lashK = H.lashes * (1 + .2 * r.makeup.mascara); h.hu.mascara.value = r.makeup.mascara; setMakeup(h.mu, r.makeup);
     const c = r.clothes; for (const k of ['tee', 'tee2', 'jeans', 'jeans2', 'shoe', 'accent']) this.dye(h.cu[k].value.set(c[k])); h.cu.wash.value = c.wash; h.cu.pattern.value = PATTERNS.indexOf(c.pattern); h.cu.pattern2.value = PATTERNS.indexOf(c.pattern2); h.tint(c); if (r.sex === 'f') u.stubble.value = 0;
-    const cfg = { style: H.style, length: H.length, volume: H.volume, density: H.density, curl: H.curl, side: H.side, tie: H.tie, seed: H.seed, quality: this.hairQ }, hairNew = JSON.stringify(cfg) !== this.hk; this.hk = JSON.stringify(cfg); Object.assign(h.hairCfg, cfg);
+    const cfg = { style: H.style, length: H.length, volume: H.volume, density: H.density, curl: H.curl, side: H.side, tie: H.tie, front: H.front, clump: H.clump, frizz: H.frizz, hold: H.hold, stiff: H.stiff, seed: H.seed, quality: this.hairQ }, hairNew = JSON.stringify(cfg) !== this.hk; this.hk = JSON.stringify(cfg); Object.assign(h.hairCfg, cfg);
     if (!this.dragging) h.shape = JSON.stringify([r.coef, r.scale, r.asym]);
-    if (!same('coef') || !same('scale') || !same('asym')) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
+    if (!same('sculpt')) h.setSculpt(r.sculpt || {}); else if (!same('coef') || !same('scale') || !same('asym')) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
     const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c.top, c.bottom, c.feet, c.under, c.topCut, c.bottomCut, c.topMoves, c.bottomMoves, c.topFabric, c.bottomFabric, c.tuck, r.sex, bare, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; this.ready = h.wear({ ...c, sex: r.sex }, bare); }
     h.face.user.set(expand(r.expr)); h.motion.handPose = { l: HANDS[r.hands.l], r: HANDS[r.hands.r] }; h.motion.userHand = { ...h.motion.handPose }; if (h.face.target !== r.mood) h.face.setEmotion(r.mood); if (st.lightName !== r.light) st.light(r.light);
@@ -48,7 +49,7 @@ export class HumanLab {
   animate() { return this.tracking ||= import('./track/track.js').then(m => this.human.tracker = new m.Track(this)); }
   lookAt(p) { this.human.motion.look = p; }
   setEmotion(n) { this.r.mood = n; this.human.face.setEmotion(n); }
-  step(dt) { this.human.update(dt); this.world.update(this.human); }
+  step(dt) { const h = this.human; if (this.still) this.moving = h.hold(dt, this.still === 'arms'); else { if (h.held) h.release(); h.update(dt); } this.world.update(h); }
   update(dt) { this.step(dt); this.stage.render(); }
   // measured, on the posed-up body: total height in centimetres without shoes
   height() { return this.r.scale.height; }

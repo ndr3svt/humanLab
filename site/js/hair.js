@@ -2,7 +2,7 @@
 import { THREE, T, HairMaterial } from './gfx.js';
 import { rng, V, S, Roots } from './hair/grow.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, mix, smoothstep, dot, normalize, cross, positionLocal, normalLocal, cameraPosition, modelWorldMatrix, modelWorldMatrixInverse, cameraViewMatrix, positionViewDirection, fract, floor, sin, abs, fwidth, exp } = T;
-export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), sway: uniform(new THREE.Vector3()), widthK: uniform(1), px: uniform(.001) }; }
+export function hairUniforms() { return { col: uniform(new THREE.Color(.05, .028, .016)), tip: uniform(new THREE.Color(.09, .05, .028)), grey: uniform(0), sway: uniform(new THREE.Vector3()), widthK: uniform(1), px: uniform(.001), mascara: uniform(0) }; }
 function hairMaterial(stage, bones, u, o) {
   const aux = attribute('aux', 'vec4'), tan = attribute('tan', 'vec4'), side = aux.x, t = aux.y.toVarying(), rnd = aux.z.toVarying(), us = side.mul(.5).add(.5).toVarying();
   const tv = T.varyingProperty('vec3', 'hlHairT'), light = {};
@@ -16,7 +16,7 @@ function hairMaterial(stage, bones, u, o) {
     normalLocal.assign(normalize(r3(normalLocal)));
     const cam = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz, view = cam.sub(P).toVar(), sd = normalize(cross(tg, view));
     // never thinner than a fraction of a pixel, so hair does not shimmer at a distance
-    const w = aux.w.mul(float(1).sub(aux.y.mul(o.taper ?? .35))).mul(u.widthK).max(view.length().mul(u.px).mul(o.minPx || .55));
+    const w = aux.w.mul(o.lash ? u.mascara.mul(.8).add(1) : 1).mul(float(1).sub(aux.y.mul(o.taper ?? .35))).mul(u.widthK).max(view.length().mul(u.px).mul(o.minPx || .55));
     tv.assign(cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(tg, 0))).xyz);
     return P.add(sd.mul(side).mul(w.mul(.5)));
   })();
@@ -26,7 +26,7 @@ function hairMaterial(stage, bones, u, o) {
   const al = cov.mul(tip).mul(smoothstep(0, .02, t.add(.01)));
   m.colorNode = Fn(() => vec4(mix(vec3(.5), vec3(.5), stage.clay), al.mul(o.alpha ?? 1)))();
   const base = mix(u.col, u.tip, t.mul(t).mul(.7).add(h1.mul(.35)).clamp()).mul(h2.mul(.7).add(.62)).mul(o.lite || 1), greyM = T.step(h2, u.grey).mul(T.step(.002, u.grey));
-  light.color = mix(mix(base, vec3(.55, .54, .52), greyM), vec3(.45), stage.clay); light.ao = tan.w.toVarying(); light.tangent = normalize(tv); light.many = .12; light.rough = float(.36); light.shift = h1.sub(.5).mul(.14).add(.05);
+  light.color = mix(mix(o.lash ? mix(base, vec3(.004), u.mascara.mul(.95)) : base, vec3(.55, .54, .52), greyM), vec3(.45), stage.clay); light.ao = tan.w.toVarying(); light.tangent = normalize(tv); light.many = .12; light.rough = float(.36); light.shift = h1.sub(.5).mul(.14).add(.05);
   m.alphaToCoverage = true; m.alphaTest = .04; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   return m;
 }
@@ -60,7 +60,7 @@ export class FaceHair {
     this.lash = []; const d = head.d, re = d.re; for (const s of [0, 1]) { const c = eyes[s].c, side = eyes[s].side, P = []; for (let i = 0; i < head.n; i++) if ((re[i] === 5) && Math.sign(d.pos[i * 3]) === side) { const x = d.pos[i * 3] - c.x, y = d.pos[i * 3 + 1] - c.y, z = d.pos[i * 3 + 2] - c.z; P.push([Math.atan2(x, z), Math.asin(y / Math.hypot(x, y, z)), i]); }
       P.sort((a, b) => a[0] - b[0]); const a0 = P[0], a1 = P[P.length - 1], line = a => a0[1] + (a1[1] - a0[1]) * (a - a0[0]) / (a1[0] - a0[0]); const U = P.filter(p => p[1] > line(p[0]) + .02), Lo = P.filter(p => p[1] < line(p[0]) - .02);
       const add = (Q, cnt, upper) => { let cj = 0; for (let i = 0; i < cnt; i++) { if (R() < .38) cj = (R() - .5) * .5; const f = (upper ? .08 : .12) + (upper ? .90 : .84) * (i + R() * .9) / cnt, o = side < 0 ? 1 - f : f, x = o * (Q.length - 1), k = Math.min(Q.length - 2, Math.floor(x)); this.lash.push({ s, upper, a: Q[k][2], b: Q[k + 1][2], f: x - k, out: f, L: (upper ? .36 + .26 * f + .16 * R() : .18 + .14 * R()) * (upper ? S(0, .25, f) * .5 + .5 : 1), j: [cj + (R() - .5) * .2, (R() - .5) * .22], z: R() }); } }; add(U, 120, true); add(Lo, 54, false); }
-    this.la = new Ribbons(stage, bones, u, this.lash.length, 5, { dynamic: true, minPx: .3, shadow: false, taper: .85 }); this.group = [this.br.mesh, this.la.mesh]; this.first = true; this.lashK = 1; this.browK = 1;
+    this.la = new Ribbons(stage, bones, u, this.lash.length, 5, { dynamic: true, minPx: .3, shadow: false, taper: .85, lash: true }); this.group = [this.br.mesh, this.la.mesh]; this.first = true; this.lashK = 1; this.browK = 1;
   }
   update() {
     const H = this.head, C = H.cur, N = H.nrm, si = [this.J.c_head, 0, 0, 0], sw = [65535, 0, 0, 0], f = this.first;
