@@ -1,7 +1,7 @@
 // Fabric and shoe materials. Patterns live in the garment's own rest space, so they never swim or stretch.
 import { THREE, T, skinNode } from './gfx.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, texture, mix, smoothstep, abs, dot, normalize, normalView, positionViewDirection, fract, sin, max, min, step } = T;
-export function clothUniforms() { return { tee2: uniform(new THREE.Color('#33424a')), pattern: uniform(0), tee: uniform(new THREE.Color('#c9c5bb')), jeans: uniform(new THREE.Color('#2f4360')), wash: uniform(.5), shoe: uniform(new THREE.Color('#d8d5cd')), accent: uniform(new THREE.Color('#33424a')), sway: uniform(new THREE.Vector3()), swayS: uniform(new THREE.Vector3()) }; }
+export function clothUniforms() { return { tee2: uniform(new THREE.Color('#33424a')), jeans2: uniform(new THREE.Color('#33424a')), pattern: uniform(0), pattern2: uniform(0), tee: uniform(new THREE.Color('#c9c5bb')), jeans: uniform(new THREE.Color('#2f4360')), wash: uniform(.5), shoe: uniform(new THREE.Color('#d8d5cd')), accent: uniform(new THREE.Color('#33424a')), sway: uniform(new THREE.Vector3()), swayS: uniform(new THREE.Vector3()) }; }
 const gs = (x, w) => T.exp(x.div(w).pow(2).negate());
 function tri(tex, p, n, k) { const w = abs(n).pow(4), s = w.x.add(w.y).add(w.z), u = p.mul(k); return { x: texture(tex, u.zy), y: texture(tex, u.xz), z: texture(tex, u.xy), w: w.div(s) }; }
 function base(stage, bones, d, u, swayNode) {

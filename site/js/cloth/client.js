@@ -1,0 +1,48 @@
+// The page's side of the clothes: sends the moving body to the physics thread, receives cloth, and draws it.
+// A frame that arrives late is carried on by the skeleton on the graphics card, so cloth never trails behind the body.
+import { THREE, BoneTexture } from '../gfx.js';
+import { Collider, bodySets } from './collider.js';
+import { PIECES } from './tailor.js';
+import { back } from './engine.js';
+import { fabricMaterial, fabricUniforms } from './material.js';
+export class Clothes {
+  constructor(human, stage, { base, mode = 'auto' }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.bones = new BoneTexture(128); this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, steps: 10, quality: 1, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
+  async init() {
+    const h = this.h; this.col = new Collider(bodySets(h, h.rig.joints)); this.col.gather('base'); const wasm = await (await fetch(this.base + 'physics.wasm')).arrayBuffer(), topo = { n: this.col.n, tri: this.col.tri, label: this.col.label, si: this.col.si, sw: this.col.sw };
+    if (this.mode !== 'sync') try { this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no answer')), 8000); this.w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; this.w.onmessage = e => { const d = e.data, f = this.wait.get(d.id); this.wait.delete(d.id); f?.(d); }; this.ask('init', { wasm: wasm.slice(0), topo }).then(() => { clearTimeout(t); ok(); }, no); }); } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w?.terminate(); this.w = null; this.wait.clear(); }
+    if (!this.w) { const { ClothEngine } = await import('./engine.js'), { instance } = await WebAssembly.instantiate(wasm, {}); this.E = new ClothEngine(instance.exports); this.E.body(topo); }
+  }
+  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : null); } catch (e) { return Promise.reject(e); } }
+  set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
+  // the body in the neutral pose at its full size: what the tailor measures
+  person() {
+    const h = this.h, r = h.rig, p = new Float32Array(204); for (let i = 136; i < 204; i++) p[i] = h.p[i]; const keep = r.param.slice(); r.fk(p); const bones = r.updateBones().slice(), joints = {}, mesh = {}; r.joints.forEach((n, j) => joints[n] = Array.from(r.t.slice(j * 3, j * 3 + 3))); r.fk(keep); r.updateBones();
+    for (const k of ['body', 'arms', 'head']) { const m = h[k]; mesh[k] = { base: m.cpuSkin(bones, undefined, m.base), tri: m.triAll || m.tri }; } return this.ask('person', { who: { mesh, joints, bones, rest: this.col.gather('base', new Float32Array(this.col.n * 4)) } });
+  }
+  // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
+  async wear(list) {
+    const turn = this.turn = (this.turn || 0) + 1, specs = list.map(({ slot, id, cut, moves, fabric }) => ({ slot, id, cut, moves, fabric })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const now = {}; this.keep = r.cover; this.made = r.ms;
+    r.pieces.forEach((g, i) => { const old = this.parts[g.slot]; if (old?.key === g.key) { now[g.slot] = old; } else { now[g.slot] = this.part(g); if (old) this.drop(old); } now[g.slot].look = list[i].look; now[g.slot].info = g; }); for (const s in this.parts) if (!now[s]) this.drop(this.parts[s]); this.parts = now; this.settled = false; return true;
+  }
+  drop(p) { p.mesh.parent?.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); }
+  part(g) {
+    const n = g.nr, geo = new THREE.BufferGeometry(), v = new Float32Array(n * 6), sw = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { v.set(g.at.subarray(i * 3, i * 3 + 3), i * 6); v.set(g.nor.subarray(i * 3, i * 3 + 3), i * 6 + 3); } for (let i = 0; i < sw.length; i++) sw[i] = Math.round(g.sw[i] * 65535);
+    const ib = new THREE.InterleavedBuffer(v, 6).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(ib, 3, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('si', new THREE.BufferAttribute(Uint16Array.from(g.si), 4)); geo.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); geo.setAttribute('da', new THREE.BufferAttribute(g.da, 4)); geo.setIndex(new THREE.BufferAttribute(g.tri, 1));
+    const u = fabricUniforms(), mesh = new THREE.Mesh(geo, fabricMaterial(this.stage, this.bones, this.h.X, u, g)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.h.group.add(mesh); return { key: g.key, slot: g.slot, id: g.id, mesh, ib, u, n, open: g.open };
+  }
+  get any() { for (const _ in this.parts) return true; return false; }
+  // called every frame with the pose that is about to be drawn
+  step(dt) {
+    const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; this.col.shoe = h.garments.feet ? 1.25 : 0; if (!this.any) { this.dt = 0; return; }
+    if (!this.busy && this.dt > 0) { const bones = h.rig.bones.slice(), rest = this.col.gather('cur', new Float32Array(this.col.n * 4)), o = { dt: Math.min(this.dt, 1 / 20), bones, rest, ramp: this.settled ? null : this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.tools }; this.dt = 0; this.settled = true;
+      if (this.w) { this.busy = true; this.ask('step', { o }, [rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
+    this.follow();
+  }
+  // from the pose the clothes were fitted in to the one the body has now, so that arms and legs move the cloth aside instead of appearing inside it
+  ramp(n = 16) { const r = this.h.rig, b = r.param.slice(), a = new Float32Array(204), out = new Float32Array(n * 128 * 12); for (let i = 136; i < 204; i++) a[i] = b[i]; for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = t * t * (3 - 2 * t); r.fk(a.map((v, i) => v + (b[i] - v) * e)); out.set(r.updateBones(), k * 128 * 12); } r.fk(b); r.updateBones(); return out; }
+  take(r, bones) { this.then = bones; this.ms += (r.ms - this.ms) * .1; for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key) continue; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; } }
+  // joint motion since the frame the cloth was computed for
+  follow() { const T = this.then, B = this.h.rig.bones, D = this.bones.data; if (!T) return; for (let j = 0; j < 127; j++) { const o = j * 12, t = T.subarray(o, o + 12), b = B.subarray(o, o + 12); const e = back(t, 0, 0, 0), x = back(t, 1, 0, 0), y = back(t, 0, 1, 0), z = back(t, 0, 0, 1); for (let r = 0; r < 3; r++) { const q = r * 4, f = v => b[q] * v[0] + b[q + 1] * v[1] + b[q + 2] * v[2]; const c = f(e); D[o + q] = f(x) - c; D[o + q + 1] = f(y) - c; D[o + q + 2] = f(z) - c; D[o + q + 3] = c + b[q + 3]; } } this.bones.tex.needsUpdate = true; }
+  show(on) { this.live = on; for (const s in this.parts) this.parts[s].mesh.visible = on; }
+}
+export { PIECES };

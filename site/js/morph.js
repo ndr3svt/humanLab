@@ -12,7 +12,7 @@ export class Morph {
     const d = this.d, all = this.triAll ||= this.tri; this.shown = keep ? 0 : 1; this.face = null; if (!keep) { this.tri = all; this.co = null; this.shown = 1; this.use = new Uint8Array(this.n).fill(1); return; }
     const t = [], f = []; for (let i = 0; i < all.length; i += 3) if (keep[all[i]] || keep[all[i + 1]] || keep[all[i + 2]]) { t.push(all[i], all[i + 1], all[i + 2]); f.push(d.face[i], d.face[i + 1], d.face[i + 2]); }
     this.tri = Uint32Array.from(t); this.face = f; this.shown = t.length ? 1 : 0; const use = new Uint8Array(this.n); for (const v of t) use[v] = 1; this.use = use;
-    const st = new Uint32Array(3001), I = [], D = []; for (let u = 0; u < 3000; u++) { st[u] = I.length; for (let k = d.co_st[u]; k < d.co_st[u + 1]; k++) if (use[d.co_i[k]]) { I.push(d.co_i[k]); D.push(d.co_d[k * 3], d.co_d[k * 3 + 1], d.co_d[k * 3 + 2]); } } st[3000] = I.length; this.co = { st, i: Uint16Array.from(I), d: Int16Array.from(D) };
+    const st = new Uint32Array(3001), I = [], D = []; for (let u = 0; u < 3000; u++) { st[u] = I.length; for (let k = d.co_st[u]; k < d.co_st[u + 1]; k++) if (use[d.co_i[k]] || this.need?.[d.co_i[k]]) { I.push(d.co_i[k]); D.push(d.co_d[k * 3], d.co_d[k * 3 + 1], d.co_d[k * 3 + 2]); } } st[3000] = I.length; this.co = { st, i: Uint16Array.from(I), d: Int16Array.from(D) };
   }
   identity(c) {                                  // c: 45 coefficients
     const { id, ids } = this.d, pos = this.pos0 || this.d.pos, b = this.base, N = this.n * 3; b.set(pos);
