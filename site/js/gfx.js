@@ -2,6 +2,7 @@
 // GPU skinning node and the custom skin / hair lighting models. Units are centimetres.
 import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
+import { HairLayer } from './hair/fibre.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, texture, uv, ivec2, int, textureLoad, normalLocal, positionLocal, mix, smoothstep, clamp,
   normalView, positionView, positionViewDirection, positionWorld, cameraViewMatrix, screenUV, mrt, output, pass, property, max, min, dot, normalize, exp, pow, abs, sin, cos, cross, reflect } = T;
 
@@ -51,34 +52,6 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   constructor(o) { super(); this.hl = o; this.mrtNode = mrt({ skin: pSkin, alb: pAlb }); this.specularIntensity = .7; }
   setupLightingModel() { return new SkinLighting(this.hl); }
 }
-// Hair as a coloured glass fibre: light mirrored off its surface (R), through it (TT) and off its far side (TRT), after Marschner et al. 2003
-// with the short approximations of Karis (Physically Based Shading course, 2016). Light that wanders from hair to hair is a soft wrap.
-// many: how much light is passed on between hairs (a brow has little of it). open: how much of the sky each point sees through the rest of the hair, as a direction (xyz, view space) and a mean (w)
-// the colour of light that went through many hairs: brighter than one hair, but not another hue
-const paler = c => mix(pow(c, vec3(.72)), c.mul(pow(dot(c, vec3(.2126, .7152, .0722)).max(1e-4), -.28)), .7).mul(1.4);
-export class HairLighting extends THREE.LightingModel {
-  constructor(o) { super(); this.o = o; }
-  direct({ lightDirection: L, lightColor, reflectedLight }) {
-    const { tangent: t, color: c, rough: b, shift } = this.o, V = positionViewDirection, sl = dot(t, L).clamp(-1, 1).toVar(), sv = dot(t, V).clamp(-1, 1).toVar(), cl = sl.mul(sl).oneMinus().max(0).sqrt(), cv = sv.mul(sv).oneMinus().max(0).sqrt(), cd = cos(sv.asin().sub(sl.asin()).abs().mul(.5)).max(.1).toVar();
-    const lp = L.sub(t.mul(sl)), vp = V.sub(t.mul(sv)), cp = dot(lp, vp).div(cl.mul(cv).max(.02)).clamp(-1, 1).toVar(), ch = cp.mul(.5).add(.5).max(0).sqrt().toVar(), F = x => pow(x.oneMinus().clamp(), 5).mul(.954).add(.046), g = (w, x) => exp(x.mul(x).div(w.mul(w).mul(-2))).div(w.mul(2.5066)), S = sl.add(sv).add(shift), B = b.mul(b).add(.02).toVar();
-    const vis = this.visible(L), n1 = float(1.19).div(cd).add(cd.mul(.36)).reciprocal(), h = ch.mul(n1.mul(cp.mul(-.8).add(.6)).add(1)).toVar(), ft = F(cd.mul(h.mul(h).oneMinus().clamp().sqrt())).oneMinus(), fr = F(cd.mul(.5)), tint = p => pow(c.max(1e-4), vec3(p));
-    const R = g(B.mul(1.414).mul(ch).max(.02), S.add(.07)).mul(ch).mul(.25).mul(F(dot(V, L).mul(.5).add(.5).max(0).sqrt()));
-    const TT = tint(h.mul(n1).pow(2).oneMinus().clamp().sqrt().mul(.5).div(cd)).mul(g(B.mul(.5).add(.02), S.sub(.035)).mul(ft.mul(ft)).mul(exp(cp.mul(-3.65).sub(3.98))));
-    const TRT = tint(float(.8).div(cd)).mul(g(B.mul(2), S.sub(.14)).mul(fr.oneMinus().pow(2).mul(fr)).mul(exp(cp.mul(17).sub(16.78))));
-    const irr = lightColor.mul(cl).toVar(), fake = normalize(V.sub(t.mul(sv))), wrap = dot(fake, L).add(1).mul(.25).clamp(), lum = dot(c, vec3(.2126, .7152, .0722)).max(1e-4);
-    reflectedLight.directSpecular.addAssign(irr.mul(vis).mul(TT.add(TRT).add(vec3(R)))); const soft = mix(c, paler(c), this.o.many ?? 1); reflectedLight.directDiffuse.addAssign(lightColor.mul(soft).mul(pow(c.div(lum), vec3(vis.oneMinus().mul(.8)))).mul(mix(wrap, cl, .33)).mul(vis.mul(vis.mul(.6).add(.4))).mul(.24));
-  }
-  visible(L) { const o = this.o.open; return o ? pow(o.w.add(dot(o.xyz, L)).clamp(), 1.25).toVar() : this.o.ao; }
-  indirect(builder) {
-    const { irradiance, radiance, iblIrradiance, reflectedLight } = builder.context, { color: c, open } = this.o, ao = open ? open.w.mul(.85).add(.15) : this.o.ao;
-    reflectedLight.indirectDiffuse.addAssign(iblIrradiance.add(irradiance).mul(mix(c, paler(c), this.o.many ?? 1)).mul(ao).mul(.15)); reflectedLight.indirectSpecular.addAssign(radiance.mul(ao).mul(c.sqrt().mul(.13).add(.014)));
-  }
-}
-export class HairMaterial extends THREE.MeshPhysicalNodeMaterial {
-  constructor(o) { super(); this.hl = o; this.roughnessNode = float(.55); this.mrtNode = mrt({ skin: vec4(0, 0, 0, positionView.z.negate()), alb: vec4(0) }); }
-  setupLightingModel() { return new HairLighting(this.hl); }
-}
-
 // Shadows of a light with a real size (percentage-closer soft shadows, Fernando 2005): first the distance to what is in the way, then a
 // blur that grows with it. A lash throws a crisp line, a chin a soft one. The turning pattern of taps leaves a fine grain, which the skin
 // diffusion and the weave of the cloth swallow. area: tangent of the light's half angle, seen from the subject
@@ -101,16 +74,27 @@ export const LIGHTS = {
   golden: { key: [[330, 130, 70], 4.4, '#ffbd80', .04], rim: [[-250, 210, -200], 1.5, '#ffc793', .10], env: 'golden', envI: .98, paper: '#f8efe4', shade: .42, exp: 1.0 },
   night: { key: [[-190, 250, 170], 3.0, '#a8c2ff', .08], rim: [[160, 190, -190], 3.6, '#ff9a57', .05], env: 'night', envI: .85, paper: '#171b23', shade: .75, exp: 1.3 },
 };
-function envScene(kind) {
-  const s = new THREE.Scene(), box = (w, h, p, c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };
-  const dome = (top, mid, bot) => { const g = new THREE.SphereGeometry(50, 32, 24), n = g.attributes.position, col = new Float32Array(n.count * 3), a = new THREE.Color(top), b = new THREE.Color(mid), c = new THREE.Color(bot), o = new THREE.Color(); for (let i = 0; i < n.count; i++) { const y = n.getY(i) / 50; o.copy(b).lerp(y > 0 ? a : c, Math.min(1, Math.abs(y) * 2.2)); col.set([o.r, o.g, o.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); };
+// what stands around the person: a dome (above, level, below) and boxes of light: width, height, place, colour, strength
+const ROOMS = {
   // a white room: large soft boxes, and a floor that throws light back up under the chin
-  if (kind === 'studio') { dome('#c9ccd0', '#a9abae', '#b5b1ab'); box(20, 26, [-22, 18, 19], '#fff6ec', 5.2); box(12, 26, [27, 8, 10], '#eaf1ff', 1.9); box(34, 14, [0, 32, 2], '#ffffff', 2.6); box(6, 26, [20, 12, -24], '#eef4ff', 5.5); box(5, 20, [-24, 8, -20], '#ffffff', 1.8); }
-  else if (kind === 'window') { dome('#8b8e93', '#77797c', '#8a857d'); for (const y of [2, 15]) for (const z of [-1, 11]) box(10.5, 11.5, [-31, y, z], '#f2f7ff', 10); box(16, 26, [30, 6, 6], '#fff3e4', .85); }
-  else if (kind === 'day') { dome('#6fa2e2', '#d9e6f0', '#a39c8f'); box(9, 9, [22, 34, 20], '#fff1d6', 18); box(40, 14, [-20, 18, 26], '#ffffff', 1.5); }
-  else if (kind === 'golden') { dome('#6f8fc4', '#ffcf9a', '#a8927c'); box(12, 9, [30, 8, -16], '#ffb469', 20); box(30, 24, [-22, 14, 22], '#c3d4ff', 1.3); }
-  else { dome('#0f1829', '#1f2b40', '#101116'); box(10, 14, [-24, 18, 18], '#a9c4ff', 6); box(5, 9, [22, 12, -20], '#ff9a50', 14); box(3, 3, [12, 8, 26], '#ffc58a', 9); }
-  return s;
+  studio: { dome: ['#c9ccd0', '#a9abae', '#b5b1ab'], box: [[20, 26, [-22, 18, 19], '#fff6ec', 5.2], [12, 26, [27, 8, 10], '#eaf1ff', 1.9], [34, 14, [0, 32, 2], '#ffffff', 2.6], [6, 26, [20, 12, -24], '#eef4ff', 5.5], [5, 20, [-24, 8, -20], '#ffffff', 1.8]] },
+  window: { dome: ['#8b8e93', '#77797c', '#8a857d'], box: [...[2, 15].flatMap(y => [-1, 11].map(z => [10.5, 11.5, [-31, y, z], '#f2f7ff', 10])), [16, 26, [30, 6, 6], '#fff3e4', .85]] },
+  day: { dome: ['#6fa2e2', '#d9e6f0', '#a39c8f'], box: [[9, 9, [22, 34, 20], '#fff1d6', 18], [40, 14, [-20, 18, 26], '#ffffff', 1.5]] },
+  golden: { dome: ['#6f8fc4', '#ffcf9a', '#a8927c'], box: [[12, 9, [30, 8, -16], '#ffb469', 20], [30, 24, [-22, 14, 22], '#c3d4ff', 1.3]] },
+  night: { dome: ['#0f1829', '#1f2b40', '#101116'], box: [[10, 14, [-24, 18, 18], '#a9c4ff', 6], [5, 9, [22, 12, -20], '#ff9a50', 14], [3, 3, [12, 8, 26], '#ffc58a', 9]] },
+};
+const domeAt = (d, y, o) => o.copy(d[1]).lerp(y > 0 ? d[0] : d[2], Math.min(1, Math.abs(y) * 2.2));
+function envScene(kind) {
+  const s = new THREE.Scene(), R = ROOMS[kind], d = R.dome.map(c => new THREE.Color(c)); for (const [w, h, p, c, i] of R.box) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); }
+  const g = new THREE.SphereGeometry(50, 32, 24), n = g.attributes.position, col = new Float32Array(n.count * 3), o = new THREE.Color(); for (let i = 0; i < n.count; i++) { domeAt(d, n.getY(i) / 50, o); col.set([o.r, o.g, o.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); return s;
+}
+// the same room as nine numbers per colour (spherical harmonics, radiance): enough for everything as fine as hair, and cheap at every point of it
+export function roomSH(kind) {
+  const R = ROOMS[kind], d = R.dome.map(c => new THREE.Color(c)), out = Array.from({ length: 9 }, () => new THREE.Vector3()), o = new THREE.Color(), up = new THREE.Vector3(0, 1, 0), N = 6000;
+  const box = R.box.map(([w, h, p, c, i]) => { const n = new THREE.Vector3(...p).normalize(), x = new THREE.Vector3().crossVectors(up, n).normalize(), y = new THREE.Vector3().crossVectors(n, x); return { D: new THREE.Vector3(...p).length(), n, x, y, w: w / 2, h: h / 2, c: new THREE.Color(c).multiplyScalar(i) }; });
+  for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), a = i * 2.399963, x = Math.cos(a) * r, z = Math.sin(a) * r; domeAt(d, y, o); let near = 50; for (const b of box) { const q = x * b.n.x + y * b.n.y + z * b.n.z; if (q <= 0) continue; const t = b.D / q; if (t < near && Math.abs(t * (x * b.x.x + y * b.x.y + z * b.x.z)) < b.w && Math.abs(t * (x * b.y.x + y * b.y.y + z * b.y.z)) < b.h) { near = t; o.copy(b.c); } }
+    [.282095, .488603 * y, .488603 * z, .488603 * x, 1.092548 * x * y, 1.092548 * y * z, .315392 * (3 * z * z - 1), 1.092548 * x * z, .546274 * (x * x - y * y)].forEach((k, j) => { k *= 4 * Math.PI / N; out[j].x += o.r * k; out[j].y += o.g * k; out[j].z += o.b * k; }); }
+  return out;
 }
 // Film: a toe that keeps some light in the shadows, a long shoulder, and colours that pale as they get bright, as they do on a negative
 const film = Fn(([c0]) => { const c = c0.max(0).toVar(), l = dot(c, vec3(.2126, .7152, .0722)).toVar(), f = x => x.mul(x.mul(1.72).add(.115)).div(x.mul(x.mul(1.66).add(.70)).add(.155)), whole = c.mul(f(l).div(l.max(1e-4))), each = f(c), m = mix(whole, each, .72), g = dot(m, vec3(.2126, .7152, .0722)); return mix(m, vec3(g), smoothstep(.72, 1.1, g).mul(.35)).clamp(0, 1); });
@@ -132,9 +116,9 @@ export class Stage {
     // light directions for transmission (unshadowed), in world space
     this.uKeyD = uniform(new THREE.Vector3()); this.uKeyC = uniform(new THREE.Color()); this.uRimD = uniform(new THREE.Vector3()); this.uRimC = uniform(new THREE.Color());
     this.page = uniform(new THREE.Color()); this.shade = uniform(.5); this.scene.background = null; r.setClearColor(0x000000, 0);
-    this.pmrem = new THREE.PMREMGenerator(r); this.envs = {};
+    this.pmrem = new THREE.PMREMGenerator(r); this.envs = {}; this.sky = T.uniformArray(Array.from({ length: 9 }, () => new THREE.Vector3()), 'vec3'); this.skies = {};
     this.reach = uniform(13); this.exposure = uniform(1); this.sssOn = uniform(1); this.sss = uniform(1);
-    this.post(); this.light('studio');
+    this.hair = new HairLayer(this); this.post(); this.light('studio');
   }
   light(name) {
     const L = LIGHTS[name] || LIGHTS.studio; this.lightName = name;
@@ -143,7 +127,7 @@ export class Stage {
     this.uKeyD.value.copy(this.key.position).normalize(); this.uRimD.value.copy(this.rim.position).normalize();
     this.uKeyC.value.copy(this.key.color).multiplyScalar(L.key[1]); this.uRimC.value.copy(this.rim.color).multiplyScalar(L.rim[1]);
     this.envs[L.env] ||= this.pmrem.fromScene(envScene(L.env), .02).texture;
-    this.scene.environment = this.envs[L.env]; this.scene.environmentIntensity = L.envI;
+    { const sh = this.skies[L.env] ||= roomSH(L.env); this.sky.array.forEach((v, i) => v.copy(sh[i]).multiplyScalar(L.envI)); } this.scene.environment = this.envs[L.env]; this.scene.environmentIntensity = L.envI;
     this.area.key.value = L.key[3]; this.area.rim.value = L.rim[3]; this.page.value.set(L.paper); this.shade.value = L.shade; this.exposure.value = L.exp;
   }
   // keep the shadow frustum tight around the subject
@@ -191,11 +175,14 @@ export class Stage {
       const al = tA.sample(screenUV).toVar(), o = tO.sample(screenUV).toVar(), a = covered(screenUV).toVar(), k = a.max(.004), c = open(o.rgb.div(k)).add(v.sample(screenUV).rgb.mul(al.rgb).div(k)).toVar();
       // where skin shades skin, the shade is warm: light goes round inside before it comes back
       const s = mix(float(1), aoB.sample(screenUV).x, this.shadeK.mul(.85)).toVar(), sk = al.a.div(k).clamp(); c.mulAssign(mix(vec3(s), vec3(pow(s, float(.72)), s, pow(s, float(1.06))), sk)); c.mulAssign(this.exposure);
-      return vec4(mix(this.page, film(c), a), 1);
+      // hair over it. Along the outline of the skin a pixel is only partly skin; what shines through there is the hair behind it, not the page
+      const hair = this.hair.node, h = hair.sample(screenUV).toVar(), px = vec2(1.5).div(T.screenSize), u = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => hair.sample(screenUV.add(vec2(x, y).mul(px)))).reduce((p, q) => p.add(q)).toVar(), uk = u.a.mul(.5).min(1).toVar(), under = u.rgb.div(u.a.max(.01)).mul(this.exposure).mul(uk), rest = a.oneMinus();
+      const all = h.a.add(h.a.oneMinus().mul(a.add(rest.mul(uk)))).toVar(); c.assign(h.rgb.mul(this.exposure).add(h.a.oneMinus().mul(c.mul(a).add(under.mul(rest)))).div(all.max(.004)));
+      return vec4(mix(this.page, film(c), all), 1);
     })();
     this.pipe = new THREE.RenderPipeline(r); this.pipe.outputNode = out;
   }
   resize(w, h, dpr) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.uAsp.value = w / h; }
-  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.pipe.render(); }
+  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.hair.draw(); this.pipe.render(); }
 }
 export { THREE, T };
