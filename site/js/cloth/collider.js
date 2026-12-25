@@ -28,7 +28,8 @@ export class Collider {
   }
   // how far the shoe (a mesh with .pos) stands off the skin, measured along the skin's normals
   shod(shoe) {
-    if (!shoe) { this.over = null; return; } const S = shoe.pos, N = this.nor, O = this.over = new Float32Array(this.low.length);
+    if (!shoe) { this.over = Float32Array.from(this.low, i => { const [m, v] = this.refs[i]; return (m.base || m.d.pos)[v * 3 + 1] < 12 ? .5 : 0; }); return; } const S = shoe.pos, // bare feet: a little air, or the heel's sharp edge comes through long trousers
+      N = this.nor, O = this.over = new Float32Array(this.low.length);
     this.low.forEach((i, k) => { const v = this.refs[i][1] * 3, m = this.refs[i][0], F = m.base || m.d.pos, x = F[v], y = F[v + 1], z = F[v + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2]; let t = 0; for (let j = 0; j < S.length; j += 3) { const p = S[j] - x, q = S[j + 1] - y, r = S[j + 2] - z, d = p * a + q * b + r * c; if (d > t && d < 5 && p * p + q * q + r * r - d * d < 1.1) t = d; } O[k] = t ? t + .15 : y < 9 ? .4 : 0; });
   }
   // marks the points of a mesh that the collider reads, so that they keep moving even when clothes hide them

@@ -30,7 +30,7 @@ export class Clothes {
     this.parts = now; this.settled = false; const f = r.pieces.length || this.strands ? await this.now(turn) : null, late = turn !== this.turn; for (const s in old) if (old[s] !== now[s]) this.drop(old[s]); if (late) return false; if (f) this.take(...f); this.keep = r.cover; this.onParts?.(); this.onSewn?.(); return true;
   }
   // one frame of physics, asked for outside the usual rhythm
-  async now() { while (this.busy) await new Promise(r => setTimeout(r, 4)); this.busy = true; const o = this.pose(1 / 60), bones = o.bones; try { return [await this.ask('step', { o }, this.w ? [o.rest.buffer] : []), bones]; } finally { this.busy = false; } }
+  async now() { while (this.busy) await new Promise(r => setTimeout(r, 4)); this.busy = true; this.h.refresh(); const o = this.pose(1 / 60), bones = o.bones; try { return [await this.ask('step', { o }, this.w ? [o.rest.buffer] : []), bones]; } finally { this.busy = false; } }
   drop(p) { p.mesh.parent?.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); }
   part(g) {
     const n = g.nr, geo = new THREE.BufferGeometry(), v = new Float32Array(n * 6), sw = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { v.set(g.at.subarray(i * 3, i * 3 + 3), i * 6); v.set(g.nor.subarray(i * 3, i * 3 + 3), i * 6 + 3); } for (let i = 0; i < sw.length; i++) sw[i] = Math.round(g.sw[i] * 65535);
@@ -39,7 +39,9 @@ export class Clothes {
   }
   get any() { for (const _ in this.parts) return true; return false; }
   // everything the physics needs to know about the body right now
-  pose(dt) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, 1 / 20), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4)), ramp: this.settled ? null : this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; this.settled = true; return o; }
+  pose(dt) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, 1 / 20), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4)), ramp: this.settled ? null : this.ramp(), path: this.settled ? this.path() : null, x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
+  // a limb that has moved far since the last frame (a slow page, a jump in a recording) is taken there in small steps, along its arc
+  path() { const S = this.sent, t = this.h.rig.t; if (!S) return null; let d = 0; for (let i = 0; i < 381; i += 3) d = Math.max(d, (t[i] - S.t[i]) ** 2 + (t[i + 1] - S.t[i + 1]) ** 2 + (t[i + 2] - S.t[i + 2]) ** 2); d = Math.sqrt(d); return d > 11 ? this.ramp(Math.min(18, Math.ceil(d / 3.5)), S.p) : null; }
   // called every frame with the pose that is about to be drawn
   step(dt) {
     const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
@@ -47,8 +49,8 @@ export class Clothes {
       if (this.w) { this.busy = true; this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
     this.follow();
   }
-  // from the pose the clothes were fitted in to the one the body has now, so that arms and legs move the cloth aside instead of appearing inside it
-  ramp(n = 16) { const r = this.h.rig, b = r.param.slice(), a = new Float32Array(204), out = new Float32Array(n * 128 * 12); for (let i = 136; i < 204; i++) a[i] = b[i]; for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = t * t * (3 - 2 * t); r.fk(a.map((v, i) => v + (b[i] - v) * e)); out.set(r.updateBones(), k * 128 * 12); } r.fk(b); r.updateBones(); return out; }
+  // from the pose the clothes were fitted in (or any other) to the one the body has now, so that arms and legs move the cloth aside instead of appearing inside it
+  ramp(n = 16, from) { const r = this.h.rig, b = this.h.p.slice(), a = from || new Float32Array(204), out = new Float32Array(n * 1536); if (!from) for (let i = 136; i < 204; i++) a[i] = b[i]; for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = from ? t : t * t * (3 - 2 * t); r.fk(b.map((v, i) => a[i] + (v - a[i]) * e)); out.set(r.updateBones(), k * 1536); } r.fk(b); r.updateBones(); return out; }
   take(r, bones) { if (r.hair && this.strands) this.strands.take(r.hair); this.then = bones; this.ms += (r.ms - this.ms) * .1; if (this.w && !this.eased && this.ms > 26) { this.eased = true; this.set({ steps: 7 }); } // a slow processor gets fewer, longer steps
     for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key) continue; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; } }
   // joint motion since the frame the cloth was computed for

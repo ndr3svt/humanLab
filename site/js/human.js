@@ -10,6 +10,7 @@ import { wearUniforms, TOPS, BOTTOMS } from './wear.js';
 import { TOP, BOTTOM, FEET, outfit } from './wardrobe.js';
 import { Garment } from './garment.js';
 import { Clothes } from './cloth/client.js';
+import { LIMB } from './cloth/collider.js';
 import { clothUniforms } from './cloth.js';
 import { Eye, EyeWet, eyeUniforms } from './eyes.js';
 import { Mouth } from './mouth.js';
@@ -68,8 +69,16 @@ export class Human {
     for (const e of this.eyes) e.R -= .03;
     const warp = P => { const o = [0, 0, 0]; for (let i = 0; i < P.length; i += 3) { this.neckAt(P[i], P[i + 1], P[i + 2], o); P[i] += o[0]; P[i + 2] += o[2]; } };
     this.arms.identity(this.coef); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
-    { const half = () => { const P = this.body.base; let m = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 1] > 84 && P[i + 1] < 104) m = Math.max(m, Math.abs(P[i])); return m; }; this.HW ??= half(); this.motion.wide = Math.min(.42, Math.max(0, (half() + (this.spread || 0) - this.HW - (this.shoulderX - 17.6) * .7) / 34)); }
+    this.restArms(quick);
     this.mouth.fit(); this.head.update(null, null); this.head.normals(); if (!quick) this.setHair();
+  }
+  // Arms hang beside the body, not inside it. How far they are held out follows from hips, waist, shoulders, arms and what is worn: the arm of
+  // the standing body is moved outwards until forearm and hand only just touch. The upper forearm may press in a little, as flesh does
+  restArms(quick) {
+    const C = this.clothes?.col, m = this.motion; if (!C) return; const r = this.rig, keep = r.param.slice(), R = C.gather('base', new Float32Array(C.n * 4)), room = .3 + (this.spread || 0) * .4, A = [], B = []; for (let i = 0; i < C.n; i++) { const l = C.label[i], x = R[i * 4], y = R[i * 4 + 1]; if ((l === LIMB.armL || l === LIMB.hand) && x > 34) A.push(i); else if ((l === LIMB.torso || l === LIMB.legL) && x > 3 && y > 50 && y < 122) B.push(i); }
+    const at = i => { const b = r.bones, o = [0, 0, 0]; for (let q = 0; q < 4; q++) { const w = C.sw[i * 4 + q]; if (!w) continue; const k = C.si[i * 4 + q] * 12; for (let c = 0; c < 3; c++) o[c] += w * (b[k + c * 4] * R[i * 4] + b[k + c * 4 + 1] * R[i * 4 + 1] + b[k + c * 4 + 2] * R[i * 4 + 2] + b[k + c * 4 + 3]); } return o; }; let w = m.wide || 0;
+    for (let it = 0; it < (quick ? 2 : 5); it++) { r.fk(m.standing(this.p, w)); r.updateBones(); const side = new Map(); for (const i of B) { const [x, y, z] = at(i), k = Math.round(y / 1.6) * 1000 + Math.round(z / 1.6); if (!(side.get(k) >= x)) side.set(k, x); } let gap = 9; for (const i of A) { const [x, y, z] = at(i), a = Math.round(y / 1.6), b = Math.round(z / 1.6); let s = -1; for (let u = a - 1; u <= a + 1; u++) for (let v = b - 1; v <= b + 1; v++) s = Math.max(s, side.get(u * 1000 + v) ?? -1); if (s > 0) gap = Math.min(gap, x - s - room + 1.1 * Math.max(0, 1 - (R[i * 4] - 34) / 15)); } const n = Math.min(.42, Math.max(0, w - gap / 56)); if (Math.abs(n - w) < .003) { w = n; break; } w = n; }
+    m.wide = w; r.fk(keep); r.updateBones();
   }
   // what was shaped by hand lies on top of every measurement
   shaped(k) { const S = this.sculpt[k]; if (!S) return; const m = this[k], B = m.base || m.pos; for (let i = 0; i < B.length; i++) B[i] += S[i]; }
