@@ -6,7 +6,7 @@ export const TOP = {
   dress: { label: 'Dress', cut: 'dress', one: true, open: true, spread: 1.6 }, shift: { label: 'Shift dress', cut: 'shift', one: true, open: true, spread: 1.6 } };
 export const BOTTOM = {
   none: { label: 'None' }, cycling: { label: 'Cycling shorts', fit: 'cycling' }, leggings: { label: 'Leggings', fit: 'leggings' }, shorts: { label: 'Shorts', cut: 'shorts' }, denim: { label: 'Denim shorts', cut: 'denim' },
-  jeans: { label: 'Jeans', cut: 'jeans', long: true }, chinos: { label: 'Chinos', cut: 'chinos', long: true }, wide: { label: 'Wide trousers', cut: 'wide', long: true }, skirt: { label: 'Skirt', cut: 'skirt', open: true, spread: 1.4 }, circle: { label: 'Circle skirt', cut: 'circle', open: true, spread: 2.4 }, pleated: { label: 'Pleated skirt', cut: 'pleated', open: true, spread: 2.4 } };
+  jeans: { label: 'Jeans', cut: 'jeans', long: true }, chinos: { label: 'Chinos', cut: 'chinos', long: true }, wide: { label: 'Wide trousers', cut: 'wide', long: true }, skirt: { label: 'Skirt', cut: 'skirt', open: true, spread: 1.4 }, circle: { label: 'Circle skirt', cut: 'circle', open: true, spread: 2.4 }, gathered: { label: 'Gathered skirt', cut: 'gathered', open: true, spread: 2.4 } };
 export const FEET = { bare: { label: 'Barefoot' }, socks: { label: 'Socks', sock: 17 }, trainers: { label: 'Trainers', file: 'shoes', mat: shoeMaterial, sole: 2.12 } };
 export const UNDER = { briefs: 'Briefs', trunks: 'Trunks' };
 // What a person really wears once the pieces are put together. The recipe keeps every choice, so trousers come back when the

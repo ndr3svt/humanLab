@@ -15,7 +15,7 @@
 
 | ![Six heads: copper waves, a black bob from behind, long blond hair in the wind, a ponytail, coils, short curls](docs/media/real-hair.jpg) |
 | :---: |
-| ![Four people: silk blouse and pleated skirt walking, sweater and jeans running, linen dress in the wind, striped shirt tucked into wide trousers](docs/media/real-clothes.jpg) |
+| ![Four people: silk blouse and gathered skirt walking, sweater and jeans running, linen dress in the wind, striped shirt tucked into wide trousers](docs/media/real-clothes.jpg) |
 
 | Sculpt | Pattern sheet | Make-up |
 | :---: | :---: | :---: |
@@ -233,7 +233,7 @@ Every field is optional; what is missing comes from the default person, and numb
 | `hair.style` | `bald`, `buzz`, `crop`, `swept`, `curly`, `coils`, `bob`, `long`, `waves`, `pony`, `bun` |
 | `hair` | Also `length`, `volume`, `density`, `curl`, `clump`, `frizz`, `front` (off the face), `stiff`, `hold`, `side`, `tie`, `grey`, `color` |
 | `clothes.top` | `bare`, `sports`, `fitted`, `long`, `swim`, `tee`, `tank`, `crop`, `longsleeve`, `blouse`, `sweater`, `dress`, `shift` |
-| `clothes.bottom` | `none`, `cycling`, `leggings`, `shorts`, `denim`, `jeans`, `chinos`, `wide`, `skirt`, `circle`, `pleated` |
+| `clothes.bottom` | `none`, `cycling`, `leggings`, `shorts`, `denim`, `jeans`, `chinos`, `wide`, `skirt`, `circle`, `gathered` |
 | `clothes.topFabric`, `bottomFabric` | `auto`, `jersey`, `cotton`, `linen`, `twill`, `denim`, `wool`, `knit`, `silk`, `crepe`, `leather` |
 | `clothes.topCut`, `bottomCut` | Centimetres added to the pattern: `length`, `ease`, `sleeve`, `neckD`, `flare`, `rise`, `width` and others, per piece in `cloth/tailor.js` |
 | `clothes.topMoves`, `bottomMoves` | Points moved on the pattern sheet, for example `{ "front.neckR": [0, -4] }` |
@@ -287,7 +287,7 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 
 ## Clothes and hair
 
-Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 63 KB, so the page keeps drawing while they compute. The page
+Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 66 KB, so the page keeps drawing while they compute. The page
 sends the posed skin, gets back cloth and hair guides, and the graphics card carries both along with the skeleton until the next answer arrives.
 
 | Step | Where |
@@ -299,6 +299,16 @@ sends the posed skin, gets back cloth and hair guides, and the graphics card car
 | Hair: discrete elastic rods reduced to positions, stiffness of real hair (about 92,000 cm⁴/s²), the head as a distance field, friction and volume through a grid | `pipeline/physics/hair.c` |
 | Combing: guides grown along a style, left to hang, strands laid between them in locks | `hair/groom.js` |
 | How it looks: weave, seams, creases where the cloth is pushed together; three light paths through each hair and baked openness | `cloth/material.js`, `hair/strands.js`, `gfx.js` |
+
+Why clothes stay on:
+
+- Every piece starts around the body at its real size. Cloth goes around an oval in equal lengths, and a wide skirt starts in even flutes. For a
+  quarter of a second it is stiff and slow, until its threads have found their length. Then it falls.
+- Arms hang beside the body. How far they are held out is measured on each person and outfit (`restArms` in `human.js`).
+- A sleeve and the chest beside it each keep to their half of the gap between arm and body.
+- Where cloth has been pushed through itself, its own repulsion pauses there until it has come loose.
+- If a limb moves more than a hand's breadth in one frame, the poses in between are worked through. After a bigger leap, as when a recording is
+  scrubbed, the person is dressed again.
 
 `pipeline/physics/build.sh` rebuilds the WebAssembly with clang. Nobody needs it to use the page.
 
@@ -348,11 +358,13 @@ not been timed on a graphics card yet. The checks below ran on a two-core machin
 | Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
 | Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
 | Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
-| Clothes on six outfits: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 3.2 cm; at the worst moment 0.8 to 3.1 % of the points lay more than 0.35 cm under the skin, mostly where an arm presses on the side |
+| Clothes on six outfits: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 3.0 cm; at the worst moment 0.2 to 1.9 % of the points lay more than 0.35 cm under the skin, the deepest 1.9 cm |
+| Forty random people, dressed and standing (`tools/fit.mjs`) | every neckline, sleeve and hem goes around the right limb; necklines at most 0.3 cm to one side; sleeves end 0.8 to 3.6 cm past the wrist joint; no arm more than 0.5 cm inside the body. Seven people had a piece that crossed itself in a few places when it was sewn |
+| Arms thrown from one pose to another within a single frame, 16 times | no sleeve came off |
 | Straps and collars at 60, 30 and 20 frames per second | hold in all seven cases tried |
-| Worker time per frame for two pieces and hair, two-core machine | median 10 to 21 ms, 95 % under 42 ms, of which hair 1.4 to 3.6 ms |
+| Worker time per frame for two pieces and hair, two-core machine | median 10 to 18 ms, 95 % under 43 ms, of which hair 1.4 to 3.3 ms |
 | Page time per frame without drawing, same machine | median 8 to 12 ms |
-| Sewing one piece / combing a style, same machine | 1.0 to 2.6 s / 0.5 to 1.1 s |
+| Sewing an outfit / combing a style, same machine | 1.2 to 2.7 s / 0.5 to 1.1 s |
 
 ## Contributing
 
@@ -382,6 +394,7 @@ node tools/app.mjs page.jpg 1100 760     # loads the page, prints console errors
 node tools/ui.mjs out.jpg 1280 760 "ed.show('Sculpt');await tick(60)"   # any tab, any click, as a picture
 node tools/clothes.mjs                   # clothes that go together and what the editor offers
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
+node tools/fit.mjs 40                    # dresses 40 random people and checks the fit
 ```
 
 These scripts contain the paths of the machine they were written on. Change `executablePath` to your Chrome and

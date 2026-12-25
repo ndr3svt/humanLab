@@ -29,8 +29,14 @@ const FIELD = {
   satin: p => { const x = fract(p.x).sub(.5), f = step(mod(floor(p.x).mul(2).add(floor(p.y)), 5), .5); return cos(x.mul(3.1416)).mul(f.mul(-.4).add(1)); },
 };
 FIELD.cable = FIELD.knit; FIELD.crepe = FIELD.plain; FIELD.felt = FIELD.plain; FIELD.grain = FIELD.plain;
+// Silk satin shines in streaks across its floating threads. three.js would take their direction from the slope of the texture in each triangle,
+// which shows every triangle as a facet; here it comes from the simulation, smoothly from point to point
+class Satin extends THREE.MeshPhysicalNodeMaterial {
+  setupVariants(b) { super.setupVariants(b); const f = attribute('weft', 'float'), a = floor(f.div(4096)), o = vec2(a, f.sub(a.mul(4096))).div(4095).mul(2).sub(1), z = float(1).sub(abs(o.x)).sub(abs(o.y)), k = z.negate().max(0), v = vec3(o.x.add(select(o.x.greaterThanEqual(0), k.negate(), k)), o.y.add(select(o.y.greaterThanEqual(0), k.negate(), k)), z).normalize();
+    const t = T.modelViewMatrix.mul(vec4(v, 0)).xyz.toVarying(), n = T.normalView, w = t.sub(n.mul(n.dot(t))).normalize().toVar(); T.anisotropyT.assign(w); T.anisotropyB.assign(n.cross(w)); }
+}
 export function fabricMaterial(stage, bones, X, u, g) {
-  const L = LOOKS[g.fabric] || LOOKS.jersey, m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), da = attribute('da', 'vec4').toVarying(), q = uv(), noise = (s, o = 0) => texture(X.noise, q.mul(s).add(o));
+  const L = LOOKS[g.fabric] || LOOKS.jersey, m = new (L.satin ? Satin : THREE.MeshPhysicalNodeMaterial)({ side: THREE.DoubleSide }), da = attribute('da', 'vec4').toVarying(), q = uv(), noise = (s, o = 0) => texture(X.noise, q.mul(s).add(o));
   m.positionNode = skinNode(bones); const seam = da.x, hem = da.y, waist = da.z, tag = mod(da.w.add(.5).floor(), 8), inner = step(7.5, da.w), rib = tag.greaterThan(.5).and(tag.lessThan(1.5)).select(1, 0).mul(['knit', 'jersey'].includes(g.fabric) || L.weave === 'cable' ? 1 : 0), size = vec2(...L.size), px = max(q.x.fwidth(), q.y.fwidth());
   const field = FIELD[L.weave], P = L.slub ? q.add(noise(.05).rg.sub(.5).mul(.10)) : q;
   // pattern-space normal from three samples of the height field; it fades once a thread is smaller than a pixel or two

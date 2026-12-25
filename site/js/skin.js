@@ -34,12 +34,13 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   const A = mix(texture(tex.a, st), texture(tex.ba, sb), low), N = mix(texture(tex.n, st), texture(tex.bn, sb), low), C = mix(texture(tex.c, st), vec4(0, texture(tex.bc, sb).g, 0, 1), low), W = mix(texture(tex.w, st), vec4(.5, .5, 0, 1), low), wr = attribute('wr', 'vec4'), fld = attribute('fld', 'vec4');  // fld: thickness, ear, lip, -
   const act = dot(wr, u.wrinkle).clamp(0, 1.4).toVarying();
   const lip = W.b, rp = attribute('rp', 'vec3').toVarying(), fine = texture(tex.noise, st.mul(5.3)).b.mul(.55).add(texture(tex.noise, st.mul(13.1)).b.mul(.45)), evened = skinColour(u.tone.mul(.94), u.redness.mul(.34)), paint = paintFace(mu, { p: rp, mk: attribute('mk', 'vec4').toVarying(), lip, wet: fld.w, even: evened, fine });
+  const hd = attribute('hd', 'float').toVarying();      // cm from the hairline, positive under the hair
   m.colorNode = Fn(() => {
     const mel = A.r.sub(.47).mul(float(1.9).div(u.tone.max(1).pow(.75))).add(.47).max(.05).mul(2).mul(u.tone).add(C.g.mul(u.freckles).mul(.9).mul(u.tone.mul(.5).add(.5))).add(u.sun.mul(wr.x.mul(.10).add(.05)));
     const pale = act.mul(.10), bl = A.g.sub(.42).mul(1.2).add(.42).max(0).mul(u.redness).add(u.flush.mul(A.g.sub(.25).max(0)).mul(1.1)).sub(pale).add(lip.mul(u.lipTint).mul(1.25)).max(0);
     const c = skinColour(mel.mul(float(1).sub(lip.mul(.25))).add(lip.mul(.34)), bl).toVar();
     // hair just under and at the surface: scalp, brows, stubble
-    const root = C.b.mul(smoothstep(151.5, 156, attribute('rp', 'vec3').y.toVarying())).mul(mix(u.browShade.mul(.95), u.scalpHair, smoothstep(.85, .95, C.b))), hc = u.hairCol.mul(1.2).add(.012);
+    const root = C.b.mul(smoothstep(151.5, 156, attribute('rp', 'vec3').y.toVarying())).mul(mix(u.browShade.mul(.95).mul(smoothstep(-.8, -1.8, hd)), u.scalpHair.mul(smoothstep(-.1, 2, hd)), smoothstep(.85, .95, C.b))), hc = u.hairCol.mul(1.2).add(.012);
     c.assign(mix(c, c.mul(u.scalpDark).add(hc.mul(u.scalpDark.mul(2.5).add(.10))), root.mul(.9)));
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
@@ -49,7 +50,8 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   })();
   m.roughnessNode = steady(mix(paint.rough(A.b.mul(1.02).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28))), float(.6), stage.clay).clamp(.14, 1));
   m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
-  const ao = mix(float(1), N.b, .95); m.hl.spec = u.spec.mul(low.mul(.65).oneMinus()).mul(paint.spark.add(paint.wetness.mul(.6)).mul(stage.clay.oneMinus()).add(1));
+  const ao = mix(float(1), N.b, .95); // the fold from the inner corner of the eye to the cheek is thin, dry skin: shining like the cheek it would look like a tear
+  const mk = attribute('mk', 'vec4').toVarying(), trough = smoothstep(.34, .05, mk.y).mul(smoothstep(.06, .3, mk.x)).mul(smoothstep(2.1, 1.3, mk.x)).mul(smoothstep(.05, -.12, mk.w)); m.hl.spec = u.spec.mul(low.mul(.65).oneMinus()).mul(trough.mul(.8).oneMinus()).mul(paint.spark.add(paint.wetness.mul(.6)).mul(stage.clay.oneMinus()).add(1));
   m.aoNode = ao;
   m.hl.cavity = ao.mul(ao);
   // light through thin parts (ears, nostril wings): Beer-Lambert over the local thickness, red survives

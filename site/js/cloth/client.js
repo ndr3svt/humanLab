@@ -4,7 +4,7 @@ import { THREE, BoneTexture } from '../gfx.js';
 import { Collider, bodySets } from './collider.js';
 import { PIECES } from './tailor.js';
 import { back } from './engine.js';
-import { fabricMaterial, fabricUniforms } from './material.js';
+import { fabricMaterial, fabricUniforms, LOOKS } from './material.js';
 export class Clothes {
   constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.bones = new BoneTexture(128); this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, steps: 10, quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
   async init() {
@@ -21,7 +21,7 @@ export class Clothes {
   }
   // the head as hair sees it: its shape, and once the maps that say where hair grows
   head() { const m = this.h.head, d = m.d, first = !this.knows; this.knows = true; return this.ask('head', { head: { base: m.base.slice(), ...(first ? { tri: m.triAll || m.tri, pos: d.pos, face: d.face, vmap: d.vmap, hr: d.hr, fld: d.fld, si: d.si, sw: d.sw, joint: this.h.rig.J.c_head } : {}) } }); }
-  groom(cfg) { const m = this.h.motion; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw } }); }
+  groom(cfg) { this.fresh(); const m = this.h.motion; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list) {
     const turn = this.turn = (this.turn || 0) + 1, specs = list.map(({ slot, id, cut, moves, fabric }) => ({ slot, id, cut, moves, fabric })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms;
@@ -29,19 +29,21 @@ export class Clothes {
     // the old clothes stay on until the new ones hang on the body as it stands now
     this.parts = now; this.settled = false; const f = r.pieces.length || this.strands ? await this.now(turn) : null, late = turn !== this.turn; for (const s in old) if (old[s] !== now[s]) this.drop(old[s]); if (late) return false; if (f) this.take(...f); this.keep = r.cover; this.onParts?.(); this.onSewn?.(); return true;
   }
+  // the body may just have changed without having been drawn: bring its pose up to date, without moving on in time
+  fresh() { const h = this.h; if (h.held) h.refresh(); else h.update(0); }
   // one frame of physics, asked for outside the usual rhythm
-  async now() { while (this.busy) await new Promise(r => setTimeout(r, 4)); this.busy = true; this.h.refresh(); const o = this.pose(1 / 60), bones = o.bones; try { return [await this.ask('step', { o }, this.w ? [o.rest.buffer] : []), bones]; } finally { this.busy = false; } }
+  async now() { while (this.busy) await new Promise(r => setTimeout(r, 4)); this.busy = true; this.fresh(); const o = this.pose(1 / 60), bones = o.bones; try { return [await this.ask('step', { o }, this.w ? [o.rest.buffer] : []), bones]; } finally { this.busy = false; } }
   drop(p) { p.mesh.parent?.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); }
   part(g) {
-    const n = g.nr, geo = new THREE.BufferGeometry(), v = new Float32Array(n * 6), sw = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { v.set(g.at.subarray(i * 3, i * 3 + 3), i * 6); v.set(g.nor.subarray(i * 3, i * 3 + 3), i * 6 + 3); } for (let i = 0; i < sw.length; i++) sw[i] = Math.round(g.sw[i] * 65535);
-    const ib = new THREE.InterleavedBuffer(v, 6).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(ib, 3, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('si', new THREE.BufferAttribute(Uint16Array.from(g.si), 4)); geo.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); geo.setAttribute('da', new THREE.BufferAttribute(g.da, 4)); geo.setIndex(new THREE.BufferAttribute(g.tri, 1));
+    const n = g.nr, geo = new THREE.BufferGeometry(), v = new Float32Array(n * 7), sw = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { v.set(g.at.subarray(i * 3, i * 3 + 3), i * 7); v.set(g.nor.subarray(i * 3, i * 3 + 3), i * 7 + 3); } for (let i = 0; i < sw.length; i++) sw[i] = Math.round(g.sw[i] * 65535);
+    const ib = new THREE.InterleavedBuffer(v, 7).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(ib, 3, 3)); if (LOOKS[g.fabric]?.satin) geo.setAttribute('weft', new THREE.InterleavedBufferAttribute(ib, 1, 6)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('si', new THREE.BufferAttribute(Uint16Array.from(g.si), 4)); geo.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); geo.setAttribute('da', new THREE.BufferAttribute(g.da, 4)); geo.setIndex(new THREE.BufferAttribute(g.tri, 1));
     const u = fabricUniforms(), mesh = new THREE.Mesh(geo, fabricMaterial(this.stage, this.bones, this.h.X, u, g)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.h.group.add(mesh); return { key: g.key, slot: g.slot, id: g.id, mesh, ib, u, n, open: g.open };
   }
   get any() { for (const _ in this.parts) return true; return false; }
   // everything the physics needs to know about the body right now
-  pose(dt) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, 1 / 20), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4)), ramp: this.settled ? null : this.ramp(), path: this.settled ? this.path() : null, x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
-  // a limb that has moved far since the last frame (a slow page, a jump in a recording) is taken there in small steps, along its arc
-  path() { const S = this.sent, t = this.h.rig.t; if (!S) return null; let d = 0; for (let i = 0; i < 381; i += 3) d = Math.max(d, (t[i] - S.t[i]) ** 2 + (t[i + 1] - S.t[i + 1]) ** 2 + (t[i + 2] - S.t[i + 2]) ** 2); d = Math.sqrt(d); return d > 11 ? this.ramp(Math.min(18, Math.ceil(d / 3.5)), S.p) : null; }
+  pose(dt) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, 1 / 20), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4)), ramp: null, path: null, x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; const d = this.settled && this.sent ? this.leap(this.sent.t) : 1e9; if (d > 36) o.ramp = this.ramp(); else if (d > 11) o.path = this.ramp(this.sent.p); this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
+  // how far the joint that moved most has come since it was at t
+  leap(t) { const T = this.h.rig.t; let d = 0; for (let i = 0; i < 381; i += 3) d = Math.max(d, (t[i] - T[i]) ** 2 + (t[i + 1] - T[i + 1]) ** 2 + (t[i + 2] - T[i + 2]) ** 2); return Math.sqrt(d); }
   // called every frame with the pose that is about to be drawn
   step(dt) {
     const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
@@ -49,8 +51,11 @@ export class Clothes {
       if (this.w) { this.busy = true; this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
     this.follow();
   }
-  // from the pose the clothes were fitted in (or any other) to the one the body has now, so that arms and legs move the cloth aside instead of appearing inside it
-  ramp(n = 16, from) { const r = this.h.rig, b = this.h.p.slice(), a = from || new Float32Array(204), out = new Float32Array(n * 1536); if (!from) for (let i = 136; i < 204; i++) a[i] = b[i]; for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = from ? t : t * t * (3 - 2 * t); r.fk(b.map((v, i) => a[i] + (v - a[i]) * e)); out.set(r.updateBones(), k * 1536); } r.fk(b); r.updateBones(); return out; }
+  // The poses between two moments, about three centimetres apart, so that arms and legs move the cloth aside instead of appearing inside it: from the pose
+  // the clothes were fitted in, after dressing and whenever a limb has leapt too far to be followed (a recording is scrubbed); or from the
+  // pose of the last frame, when it moved farther than a hand's breadth (a slow page)
+  ramp(from) { const r = this.h.rig, b = this.h.p.slice(), a = from || new Float32Array(204); if (!from) for (let i = 136; i < 204; i++) a[i] = b[i]; r.fk(a); const t = r.t.slice(); r.fk(b); const n = Math.min(40, Math.max(from ? 3 : 16, Math.ceil(this.leap(t) / 3))), out = new Float32Array(n * 1536);
+    for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = from ? t : t * t * (3 - 2 * t); r.fk(b.map((v, i) => a[i] + (v - a[i]) * e)); out.set(r.updateBones(), k * 1536); } r.fk(b); r.updateBones(); return out; }
   take(r, bones) { if (r.hair && this.strands) this.strands.take(r.hair); this.then = bones; this.ms += (r.ms - this.ms) * .1; if (this.w && !this.eased && this.ms > 26) { this.eased = true; this.set({ steps: 7 }); } // a slow processor gets fewer, longer steps
     for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key) continue; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; } }
   // joint motion since the frame the cloth was computed for

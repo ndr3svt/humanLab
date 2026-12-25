@@ -41,7 +41,7 @@ export class Human {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
     this.u = skinUniforms(); this.mu = makeupUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
     this.head = new Morph(D.head);
-    this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
+    this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
     this.arms = new Morph(D.arms); this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.arms.pos, 3] } }); this.group.add(this.armPart.mesh);
     const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.body = new Morph(D.body); this.bodyPart = new Part(this.body, skin, { attrs: { rp: [D.body.pos, 3] } }); this.group.add(this.bodyPart.mesh);

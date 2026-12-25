@@ -37,10 +37,10 @@ export class Strands {
   material(stage, u) {
     const g = this.g, light = {}, m = new HairMaterial(light), tv = T.varyingProperty('vec3', 'hlHairT'), ov = T.varyingProperty('vec4', 'hlHairO'), gc = attribute('gc', 'vec4'), cn = attribute('position', 'vec3'), t = cn.y.div(g.seg).toVarying(), us = cn.x.mul(.5).add(.5).toVarying(), rnd = gc.y.toVarying();
     m.positionNode = this.place(u, this.fat, .6, tv, ov);
-    const ns = float(g.hairs), x = us.mul(ns).add(rnd.mul(17)), id = floor(x).add(floor(rnd.mul(997))).add(1.37), h1 = fract(sin(id.mul(12.9898)).mul(43758.5453)), h2 = fract(sin(id.mul(78.233)).mul(24634.6345)), fw = fwidth(us.mul(ns)), prof = smoothstep(.5, .14, abs(fract(x).sub(.5))), cov = mix(prof, float(.66), smoothstep(.45, 1.1, fw));
+    const ns = float(g.hairs), x = us.mul(ns).add(rnd.mul(17)), id = floor(x).add(floor(rnd.mul(997))).add(1.37), h1 = fract(sin(id.mul(12.9898)).mul(43758.5453)), h0 = fract(sin(id.mul(78.233)).mul(24634.6345)), fw = fwidth(us.mul(ns)), many = smoothstep(.5, 1.4, fw), h2 = mix(h0, float(.5), many.mul(.6)), prof = smoothstep(.5, .14, abs(fract(x).sub(.5))), cov = mix(prof, float(.66), smoothstep(.45, 1.1, fw));
     const tip = smoothstep(1.0, .84, t.add(h1.mul(.30))), al = cov.mul(tip);
     m.colorNode = vec4(vec3(.5), al);
-    const base = mix(u.col, u.tip, t.mul(t).mul(.7).add(h1.mul(.35)).clamp()).mul(h2.mul(.55).add(.70)), grey = T.step(h2, u.grey).mul(T.step(.002, u.grey));
+    const base = mix(u.col, u.tip, t.mul(t).mul(.7).add(h1.mul(.35)).clamp()).mul(h2.mul(.55).add(.70)), grey = mix(T.step(h0, u.grey).mul(T.step(.002, u.grey)), u.grey, many);      // several hairs in one pixel show their average, not one of them
     light.color = mix(mix(base, vec3(.55, .54, .52), grey), vec3(.45), stage.clay); light.tangent = normalize(tv); light.open = ov; light.rough = mix(float(.30), float(.42), h2); light.shift = h1.sub(.5).mul(.10);
     m.normalNode = normalize(positionViewDirection.sub(light.tangent.mul(dot(positionViewDirection, light.tangent)))); m.roughnessNode = float(.46);
     // what the hair shades by itself is in its openness; the lamps' shadows only have to tell about everything else

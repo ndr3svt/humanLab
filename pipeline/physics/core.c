@@ -31,7 +31,7 @@ EXPORT(body_carry) void body_carry(f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy,
 EXPORT(body_fresh) void body_fresh(void) { B.fresh = 1; }
 EXPORT(body_speed) f32 body_speed(void) { return B.speed; }
 // a finished garment becomes part of what the next one lies on
-void body_wear(const f32 *p, const f32 *q, const f32 *nrm, i32 n, u8 label) { if (B.n + n > B.cap) n = B.cap - B.n; for (i32 i = 0; i < n; i++) { i32 k = B.n + i; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = label; } B.n += n; }
+void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, i32 n, u8 label) { for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = label; } }
 // put the points, as they are at the fraction a of this frame, into the grid
 void body_slice(f32 a) {
   f32 x0 = 1e9f, y0 = 1e9f, z0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z1 = -1e9f; v4 A = sp(a);
