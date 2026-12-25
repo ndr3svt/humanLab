@@ -7,17 +7,33 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
-> **This is the `airy-ui` branch:** the same person and the same features in a quiet white interface. It is an independent version
-> and is not meant to be merged into `main`.
->
-> - The page, the room and the controls share one colour. There is no floor, only the shadows; the stool, step and mug appear when an action needs them.
-> - Sliders are a hairline and a dot, options are words, and the section menu is a slider as well. While you drag one control, the others step back.
-> - Night light turns the whole page dark. *Hide* leaves the person alone on the page.
->
-> Changed files: `site/index.html`, `editor.js`, `animate.js`, `app.js`, `controls.js`, `gfx.js` (backdrop) and `world.js` (floor and furniture). `tools/air.mjs` takes the pictures.
+> **This is the `airy-realism` branch.** It starts from the quiet white interface of `airy-ui` and changes what the person is made of:
+> clothes are sewn from patterns and simulated, hair is thousands of strands on elastic guides, skin can be shaped by hand and made up.
+> Everything, physics included, still runs in the browser from static files. Nothing is installed and nothing is sent anywhere.
 
-| ![Body sliders beside a standing man on white](docs/media/airy-body.jpg) | ![Face sliders in night light](docs/media/airy-night.jpg) |
+![Portrait of a woman with long brown hair and light make-up, lit by a window](docs/media/real-portrait.jpg)
+
+| ![Six heads: copper waves, a black bob from behind, long blond hair in the wind, a ponytail, coils, short curls](docs/media/real-hair.jpg) |
+| :---: |
+| ![Four people: silk blouse and pleated skirt walking, sweater and jeans running, linen dress in the wind, striped shirt tucked into wide trousers](docs/media/real-clothes.jpg) |
+
+| Sculpt | Pattern sheet | Make-up |
+| :---: | :---: | :---: |
+| ![Face with small round handles beside the brush settings](docs/media/real-sculpt.jpg) | ![Pattern pieces of a blouse beside the person wearing it](docs/media/real-pattern.jpg) | ![Face with copper eyeshadow beside the make-up sliders](docs/media/real-makeup.jpg) |
+
+What is new compared with `airy-ui`:
+
+| | |
 | --- | --- |
+| **Clothes** | 16 pieces drafted from the person's own measurements, cut, sewn and draped in the browser in one to three seconds, then simulated live: stretch, bending, friction, self contact, layers, wind. Ten fabrics with their own weight and stiffness |
+| **Cutting clothes** | Length, width, necklines, sleeves and rise as sliders; a sheet with the real pattern pieces whose corners and curves can be dragged; pull and pin the cloth on the body; a map of where it is tight |
+| **Hair** | Ten styles as elastic rods with the stiffness of real hair, resting on head, shoulders and the clothes that are really there. New lighting, softer hairline, coils and waves |
+| **Sculpt** | Brushes on face, body, hands and feet: move, add, take away, smooth, flatten, pinch, restore. Reach is measured along the skin, so fingers and lips stay apart. Named handles on the face and body |
+| **Make-up** | Foundation, blush, contour, highlight, eyeshadow, liner with a wing, kohl, mascara, lipstick from matt to gloss, nail varnish, and six looks |
+| **Gaze** | The person can follow the pointer with head and eyes, or with the eyes alone |
+| **Picture** | Soft shadows from lamps with a real size, contact shade, film-like tones, clean edges, two new lights (window, golden hour) |
+
+Older recipes still load. The branch is independent and not meant to be merged into `main` as it is.
 
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
 Built after a concept from Andres Villa Torres for Human Lab, towards parametric character creation for low-weight world
@@ -47,7 +63,7 @@ Everything above is rendered by the code in this repository, in headless Chrome 
 MHR is a research model: a PyTorch package that turns a list of numbers into a body. A game or a web page needs more than that:
 skin, hair, clothes, a way to walk, and no Python. Human Lab ports the maths to plain JavaScript and adds the rest. The
 result is a person who runs in a browser tab from static files, with no build step and no backend, and who is described by
-about 1 KB of JSON.
+1 to 2 KB of JSON (more if the skin was shaped by hand).
 
 What you can use it for:
 
@@ -77,7 +93,7 @@ where the browser has it, WebGL 2 otherwise; `?b=gl` forces WebGL 2.
 
 ![The editor: a portrait in the night light beside the face sliders](docs/media/editor.jpg)
 
-The editor has eleven tabs: Body, Face, Skin, Eyes, Hair, Clothes, Expression, Pose, Actions, Animate, Light. WASD or the arrow keys
+The editor has thirteen tabs: Body, Face, Sculpt, Skin, Makeup, Eyes, Hair, Clothes, Expression, Pose, Actions, Animate, Light. WASD or the arrow keys
 walk, Shift runs, Space jumps; drag to orbit, scroll to zoom. The recipe is at the bottom of the Light tab, with Copy and Load.
 
 ## Contribution
@@ -99,9 +115,10 @@ person you can design in the browser.
 | --- | --- |
 | Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
 | Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
-| Hair | Ten choices from shaved to ponytail and bun. Bob, long hair and ponytail are simulated: they swing, and lie on the skin and clothes instead of passing through |
+| Hair | Eleven choices from shaved to long. Guides are elastic rods in WebAssembly; 16,000 to 34,000 drawn strands follow them |
 | Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
-| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Clothes | Sewn from patterns and simulated: tops, dresses, trousers, shorts and skirts in ten fabrics. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Shaping | Sculpting on one connected skin, make-up and nail varnish, hand-edited patterns |
 | Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
 | Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
 | Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
@@ -152,8 +169,11 @@ stage.renderer.setAnimationLoop(now => { lab.update(Math.min(.05, (now - last) /
 </script>
 ```
 
-`create` also takes `webgl: true` (force WebGL 2), `world: false` (hide the studio), `hairQuality` (default 1; the editor uses 0.55 on touch
-devices) and `onProgress`.
+`create` also takes `webgl: true` (force WebGL 2), `world: false` (hide the studio), `hairQuality` and `clothQuality` (default 1; the editor uses
+0.55 and 0.65 on touch devices), `physics: 'sync'` (no worker: slower, but every run is identical) and `onProgress`.
+
+Only the eyes: `lab.glance([x, y, z])`, and `lab.glance(null)` to give them back. Wind and gravity act on cloth and hair:
+`lab.human.clothes.set({ wind: [200, 0, 50], gravity: 1 })`, in cm/s.
 
 ### Actions
 
@@ -207,15 +227,22 @@ Every field is optional; what is missing comes from the default person, and numb
 | Field | Values |
 | --- | --- |
 | `coef` | MHR identity shapes 0 to 44: 0–19 body, 20–39 face. The editor's sliders solve for these |
-| `scale` | `height` in cm (145 to 205); `legs`, `arms`, `shoulders`, `hands`, `neck` from -1 to 1 |
-| `hair.style` | `bald`, `buzz`, `crop`, `swept`, `curly`, `bob`, `long`, `pony`, `bun` |
-| `clothes.top` | `bare`, `sports`, `fitted`, `long`, `swim`, `tee`, `tank`, `sweater`, `dress` |
-| `clothes.bottom` | `none`, `cycling`, `leggings`, `shorts`, `denim`, `jeans`, `chinos`, `skirt` |
+| `scale` | `height` in cm (145 to 205); `legs`, `arms`, `shoulders`, `hands`, `fingers`, `neck` from -1 to 1 |
+| `sculpt` | What was shaped by hand, per part (`head`, `body`, `arms`, `feet`): moved points as compressed text. The editor writes it |
+| `makeup` | Amounts from 0 to 1 (`base`, `blush`, `contour`, `light`, `shadow`, `shimmer`, `liner`, `wing`, `kohl`, `mascara`, `lip`, `gloss`, `nails`, `nailGloss`) and colours (`blushColor`, `shadowColor`, `shadowDeep`, `linerColor`, `lipColor`, `nailColor`) |
+| `hair.style` | `bald`, `buzz`, `crop`, `swept`, `curly`, `coils`, `bob`, `long`, `waves`, `pony`, `bun` |
+| `hair` | Also `length`, `volume`, `density`, `curl`, `clump`, `frizz`, `front` (off the face), `stiff`, `hold`, `side`, `tie`, `grey`, `color` |
+| `clothes.top` | `bare`, `sports`, `fitted`, `long`, `swim`, `tee`, `tank`, `crop`, `longsleeve`, `blouse`, `sweater`, `dress`, `shift` |
+| `clothes.bottom` | `none`, `cycling`, `leggings`, `shorts`, `denim`, `jeans`, `chinos`, `wide`, `skirt`, `circle`, `pleated` |
+| `clothes.topFabric`, `bottomFabric` | `auto`, `jersey`, `cotton`, `linen`, `twill`, `denim`, `wool`, `knit`, `silk`, `crepe`, `leather` |
+| `clothes.topCut`, `bottomCut` | Centimetres added to the pattern: `length`, `ease`, `sleeve`, `neckD`, `flare`, `rise`, `width` and others, per piece in `cloth/tailor.js` |
+| `clothes.topMoves`, `bottomMoves` | Points moved on the pattern sheet, for example `{ "front.neckR": [0, -4] }` |
+| `clothes.tuck` | `true` wears the top inside the trousers |
 | `clothes.feet` | `bare`, `socks`, `trainers` |
-| `clothes.pattern` | `plain`, `stripes`, `wide`, `block` |
+| `clothes.pattern`, `pattern2` | Print of the top and the bottom: `plain`, `stripes`, `wide`, `block`, `gingham`, `check`, `dots` |
 | `hands.l`, `hands.r` | `relaxed`, `flat`, `open`, `fist`, `point`, `grip`, `pinch` |
 | `expr` | Any of the 72 expression shapes, 0 to 1. A name without `_L` or `_R` drives both sides |
-| `light` | `studio`, `daylight`, `night` |
+| `light` | `studio`, `window`, `daylight`, `golden`, `night` |
 
 ### Recording a clip
 
@@ -238,7 +265,7 @@ for (let f = 0; f < 45; f++) {                    // 3 s at 15 frames per second
 The recipe describes the person completely. It needs this code and `data/` to become a model again, and it does not
 store dragged poses, position, the running action or the camera.
 
-Clothes are entries in `site/js/wardrobe.js`; each piece is loaded the first time someone wears it. Underwear always
+Clothes are entries in `site/js/wardrobe.js`; their patterns are in `site/js/cloth/tailor.js`. Underwear always
 stays on, and only a male figure with a flat chest can go without a top; everyone else keeps the sports top.
 The recipe keeps every choice, and `outfit()` in the same file works out what is really worn: a dress hides the trousers, and
 they come back when it comes off. Older recipes with `bottom: 'briefs'` or `'trunks'` still load.
@@ -250,10 +277,33 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 | Folder | What it holds |
 | --- | --- |
 | `site/` | The page: `index.html`, plain ES modules in `js/`, generated data in `data/` |
-| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/` |
+| `site/js/cloth/` | Measuring, pattern drafting, sewing, the cloth engine and its worker, fabrics and how they look |
+| `site/js/hair/` | Combing, the hair engine, and drawing strands |
+| `site/js/ui/` | The Sculpt, Makeup and Clothes tabs |
+| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/`; `pipeline/physics/` is the C behind `physics.wasm` |
 | `tools/` | Local server and headless-Chrome screenshot scripts used for checking |
 | `docs/media/` | Pictures and clips in this README |
 | `licenses/` | Licences of the material this builds on |
+
+## Clothes and hair
+
+Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 63 KB, so the page keeps drawing while they compute. The page
+sends the posed skin, gets back cloth and hair guides, and the graphics card carries both along with the skeleton until the next answer arrives.
+
+| Step | Where |
+| --- | --- |
+| Tape measure on the person in a neutral pose | `cloth/measure.js` |
+| Pattern pieces from those measurements, plus the sliders and hand edits | `cloth/tailor.js` |
+| Triangles, seams, thread directions | `cloth/mesh.js` |
+| Cloth: small-step XPBD, threads along warp, weft and bias, isometric bending, contact planes from the moving skin, Coulomb friction, layers | `pipeline/physics/cloth.c` |
+| Hair: discrete elastic rods reduced to positions, stiffness of real hair (about 92,000 cm⁴/s²), the head as a distance field, friction and volume through a grid | `pipeline/physics/hair.c` |
+| Combing: guides grown along a style, left to hang, strands laid between them in locks | `hair/groom.js` |
+| How it looks: weave, seams, creases where the cloth is pushed together; three light paths through each hair and baked openness | `cloth/material.js`, `hair/strands.js`, `gfx.js` |
+
+`pipeline/physics/build.sh` rebuilds the WebAssembly with clang. Nobody needs it to use the page.
+
+Limits: cloth is about 3,500 points per piece, so folds narrower than 4 cm are drawn, not simulated. Hair does not push cloth. Hands press on
+clothes but cannot grip them. Very fast moves can still push cloth into an armpit for a few frames.
 
 ## Motion tracking
 
@@ -283,8 +333,8 @@ arguments), then for movement `clips`,
 
 ## Checked
 
-Speed: 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
-without a GPU.
+Speed: the version this branch started from ran at 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). This branch has
+not been timed on a graphics card yet. The checks below ran on a two-core machine without a GPU.
 
 | Check | Result |
 | --- | --- |
@@ -293,12 +343,16 @@ without a GPU.
 | Lowest point of the shoe soles, same movements plus five actions | at most 0.28 cm below the floor |
 | Recipe saved and loaded again, 6 random people | identical |
 | Male to female and back, 20 random people | identical |
-| Simulated hair points below the skin while walking, running, stopping and crouching, 6 outfits | at most 0.55 %, deepest 2.2 cm |
 | Time to read one 640 px picture, two-core machine without a GPU | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
 | Tracking maths alone, points made from known poses | 0.1 to 3 degrees per bone |
 | Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
 | Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
 | Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
+| Clothes on six outfits: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 3.2 cm; at the worst moment 0.8 to 3.1 % of the points lay more than 0.35 cm under the skin, mostly where an arm presses on the side |
+| Straps and collars at 60, 30 and 20 frames per second | hold in all seven cases tried |
+| Worker time per frame for two pieces and hair, two-core machine | median 10 to 21 ms, 95 % under 42 ms, of which hair 1.4 to 3.6 ms |
+| Page time per frame without drawing, same machine | median 8 to 12 ms |
+| Sewing one piece / combing a style, same machine | 1.0 to 2.6 s / 0.5 to 1.1 s |
 
 ## Contributing
 
@@ -325,12 +379,13 @@ the repository: `build_bodytest.py` and `test_ref.py` make them from the MHR ass
 ```sh
 npm install --no-save --no-package-lock playwright-core three@0.187.0
 node tools/app.mjs page.jpg 1100 760     # loads the page, prints console errors, saves a picture
-node tools/ui.mjs                        # posing, sliders, undo, pasted recipes, phone layout
+node tools/ui.mjs out.jpg 1280 760 "ed.show('Sculpt');await tick(60)"   # any tab, any click, as a picture
 node tools/clothes.mjs                   # clothes that go together and what the editor offers
+node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
 ```
 
 These scripts contain the paths of the machine they were written on. Change `executablePath` to your Chrome and
-`/home/claude/tools/node_modules/three/` to your copy of three.js first. `ui.mjs` and `clothes.mjs` save their pictures in `/tmp`.
+`/home/claude/tools/node_modules/three/` to your copy of three.js first. `clothes.mjs` saves its pictures in `/tmp`.
 `shot.mjs` takes pictures of `site/dev.html`, and needs that three.js path changed in `serve.mjs` as well, plus Python with OpenCV.
 
 Leave `check.mjs`, `up.sh` and `sync.sh` alone: they belong to the original machine. `check.mjs` needs a file that is not in the

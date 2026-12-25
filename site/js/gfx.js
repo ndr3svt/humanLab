@@ -54,6 +54,8 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
 // Hair as a coloured glass fibre: light mirrored off its surface (R), through it (TT) and off its far side (TRT), after Marschner et al. 2003
 // with the short approximations of Karis (Physically Based Shading course, 2016). Light that wanders from hair to hair is a soft wrap.
 // many: how much light is passed on between hairs (a brow has little of it). open: how much of the sky each point sees through the rest of the hair, as a direction (xyz, view space) and a mean (w)
+// the colour of light that went through many hairs: brighter than one hair, but not another hue
+const paler = c => mix(pow(c, vec3(.72)), c.mul(pow(dot(c, vec3(.2126, .7152, .0722)).max(1e-4), -.28)), .7).mul(1.4);
 export class HairLighting extends THREE.LightingModel {
   constructor(o) { super(); this.o = o; }
   direct({ lightDirection: L, lightColor, reflectedLight }) {
@@ -64,12 +66,12 @@ export class HairLighting extends THREE.LightingModel {
     const TT = tint(h.mul(n1).pow(2).oneMinus().clamp().sqrt().mul(.5).div(cd)).mul(g(B.mul(.5).add(.02), S.sub(.035)).mul(ft.mul(ft)).mul(exp(cp.mul(-3.65).sub(3.98))));
     const TRT = tint(float(.8).div(cd)).mul(g(B.mul(2), S.sub(.14)).mul(fr.oneMinus().pow(2).mul(fr)).mul(exp(cp.mul(17).sub(16.78))));
     const irr = lightColor.mul(cl).toVar(), fake = normalize(V.sub(t.mul(sv))), wrap = dot(fake, L).add(1).mul(.25).clamp(), lum = dot(c, vec3(.2126, .7152, .0722)).max(1e-4);
-    reflectedLight.directSpecular.addAssign(irr.mul(vis).mul(TT.add(TRT).add(vec3(R)))); const soft = mix(c, pow(c, vec3(.72)).mul(1.4), this.o.many ?? 1); reflectedLight.directDiffuse.addAssign(lightColor.mul(soft).mul(pow(c.div(lum), vec3(vis.oneMinus().mul(.8)))).mul(mix(wrap, cl, .33)).mul(vis.mul(vis.mul(.6).add(.4))).mul(.24));
+    reflectedLight.directSpecular.addAssign(irr.mul(vis).mul(TT.add(TRT).add(vec3(R)))); const soft = mix(c, paler(c), this.o.many ?? 1); reflectedLight.directDiffuse.addAssign(lightColor.mul(soft).mul(pow(c.div(lum), vec3(vis.oneMinus().mul(.8)))).mul(mix(wrap, cl, .33)).mul(vis.mul(vis.mul(.6).add(.4))).mul(.24));
   }
   visible(L) { const o = this.o.open; return o ? pow(o.w.add(dot(o.xyz, L)).clamp(), 1.25).toVar() : this.o.ao; }
   indirect(builder) {
     const { irradiance, radiance, iblIrradiance, reflectedLight } = builder.context, { color: c, open } = this.o, ao = open ? open.w.mul(.85).add(.15) : this.o.ao;
-    reflectedLight.indirectDiffuse.addAssign(iblIrradiance.add(irradiance).mul(mix(c, pow(c, vec3(.72)).mul(1.4), this.o.many ?? 1)).mul(ao).mul(.15)); reflectedLight.indirectSpecular.addAssign(radiance.mul(ao).mul(c.sqrt().mul(.13).add(.014)));
+    reflectedLight.indirectDiffuse.addAssign(iblIrradiance.add(irradiance).mul(mix(c, paler(c), this.o.many ?? 1)).mul(ao).mul(.15)); reflectedLight.indirectSpecular.addAssign(radiance.mul(ao).mul(c.sqrt().mul(.13).add(.014)));
   }
 }
 export class HairMaterial extends THREE.MeshPhysicalNodeMaterial {

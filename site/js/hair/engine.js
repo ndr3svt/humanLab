@@ -17,7 +17,7 @@ export class HairEngine {
       lift: (p, clear, n) => tmp(() => { const a = x.alloc(n * 16), b = x.alloc(n * 4); E.f32(a, n * 4).set(p); E.f32(b, n).set(clear); x.hair_lift(a, b, n, .25); p.set(E.f32(a, n * 4)); }),
       shade: (p, n, k, absorb) => tmp(() => { const a = x.alloc(n * k * 16), b = x.alloc(n * k * 4); E.f32(a, n * k * 4).set(p); x.hair_shade(a, n, k, absorb, b); return E.u8(b, n * k * 4).slice(); }) });
     this.still = g.still; const L = E.now, c = at ? Math.cos(at.yaw) : 1, s = at ? Math.sin(at.yaw) : 0; x.body_fresh();
-    if (at) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 34; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) for (const G of E.worn) x.cloth_wear(G.k, 7); this.params(1 / 60, { drag: r < n + 20 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } }
+    if (at) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 48; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) for (const G of E.worn) x.cloth_wear(G.k, 7); this.params(1 / 60, { drag: r < n + 34 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } }
     if (L) { x.body_fresh(); E.pose(L.rest, L.bones, Math.cos(L.yaw), Math.sin(L.yaw), L.x, L.y, L.z); } this.first = !at; g.ms = now() - t0; return g;
   }
   guides({ n, K: k, rest, lay, g, si, sw, settle, support, straight }) {

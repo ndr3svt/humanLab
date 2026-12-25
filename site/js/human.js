@@ -34,7 +34,7 @@ export class Human {
     this.buf = async f => { const r = await fetch(this.base + f); if (!r.ok) throw new Error('Could not load ' + f); return inflate(await r.arrayBuffer()); };
     const D = this.D = {}, X = this.X = {};
     await Promise.all([...Object.entries(files).map(async ([k, f]) => { D[k] = unpack(await this.buf(f)); tick(); }), ...Object.entries(img).map(async ([k, f]) => { X[k] = await loadTex(this.base + f, { repeat: /iris|jersey|denim|noise/.test(k) }); tick(); })]);
-    this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics }); await this.clothes.init();
+    this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); await this.clothes.set({});
   }
   build() {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
@@ -84,7 +84,8 @@ export class Human {
   async wear(c, bareOK) {
     const key = this.want = JSON.stringify([c.top, c.bottom, c.feet, c.under, bareOK, c.sex, c.topCut, c.bottomCut, c.topMoves, c.bottomMoves, c.topFabric, c.bottomFabric, c.tuck, this.shape]), f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], fI = FEET[f.feet];
     if (fI.file && !this.files[fI.file]) this.files[fI.file] = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin')));
-    if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = []; if (bI.cut) list.push({ slot: 'bottom', id: bI.cut, cut: c.bottomCut, moves: c.bottomMoves, fabric: auto(c.bottomFabric) }); if (tI.cut) list.push({ slot: 'top', id: tI.cut, cut: c.topCut, moves: c.topMoves, fabric: auto(c.topFabric) }); if (c.tuck && list.length > 1) list.reverse();
+    if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = []; if (bI.cut) list.push({ slot: 'bottom', id: bI.cut, cut: c.bottomCut, moves: c.bottomMoves, fabric: auto(c.bottomFabric) }); if (tI.cut) list.push({ slot: 'top', id: tI.cut, cut: c.topCut, moves: c.topMoves, fabric: auto(c.topFabric) }); if (c.tuck && list.length > 1) { list.reverse(); list[0].cut = { ...list[0].cut, length: Math.max(-26, (list[0].cut?.length || 0) - 8) }; } // tucked in: worn underneath, and short enough to stay above the legs
+   
     await this.person(); if (this.want !== key) return; if (await this.clothes.wear(list) === false || this.want !== key) return; this.dress(c, bareOK); this.tint();
   }
   prepare(file, d) {

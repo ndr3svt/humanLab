@@ -42,7 +42,7 @@ export function paintFace(u, { p: P, mk, lip, wet, even, fine }) {
   return {
     colour: c0 => { const c = c0.toVar(); c.assign(mix(c, mix(c, even, .8), u.base.mul(.75).mul(lip.oneMinus()))); c.mulAssign(mix(vec3(1), vec3(.62, .54, .50), M.contour.mul(.75))); c.assign(mix(c, c.mul(u.blushColor.mul(1.5).add(.12)), M.blush.mul(.85))); c.assign(mix(c, c.mul(1.12).add(vec3(.05, .042, .034)), M.light.mul(.8)));
       c.assign(mix(c, u.shadowColor.mul(fine.mul(.24).add(.88)), M.shadow.mul(.72))); c.assign(mix(c, u.shadowDeep, M.deep.mul(.70))); c.assign(mix(c, u.linerColor.mul(.5), M.liner.mul(.96))); c.assign(mix(c, u.linerColor.mul(.4), M.kohl.mul(.9))); c.assign(mix(c, mix(c.mul(u.lipColor).mul(1.9), u.lipColor, .72), M.lip.mul(.94))); return c; },
-    rough: r0 => { const r = mix(r0, r0.max(.56), u.base.mul(.55)); return mix(mix(mix(mix(r, float(.30), M.light.mul(.75)), mix(float(.62), float(.30), u.shimmer), max(M.shadow, M.deep).mul(.85)), float(.42), M.liner), mix(float(.58), float(.15), u.gloss), M.lip); },
+    rough: r0 => { const r = mix(r0, r0.max(.56), u.base.mul(.55)); return mix(mix(mix(mix(r, float(.37), M.light.mul(.75)), mix(float(.62), float(.30), u.shimmer), max(M.shadow, M.deep).mul(.85)), float(.42), M.liner), mix(float(.58), float(.15), u.gloss), M.lip); },
     // tiny flakes that catch the light
     spark: fine.pow(6).mul(4).mul(u.shimmer).mul(max(M.shadow, M.light.mul(.5))), wetness: M.lip.mul(u.gloss) };
 }
