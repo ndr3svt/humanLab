@@ -2,13 +2,22 @@
 // way they were cut, bend with the folds and stop at the seams. Far away the threads fade into the right roughness instead of flickering.
 import { THREE, T, skinNode } from '../gfx.js';
 const { Fn, If, vec2, vec3, vec4, float, uniform, attribute, texture, mix, smoothstep, abs, sin, cos, fract, floor, min, max, exp, mod, step, uv, select } = T;
-// weave: which height field; size: threads or stitches in cm; bump: relief; rough, sheen: surface; topstitch: visible seams
+// crease: how much it wrinkles; weave: which height field; size: threads or stitches in cm; bump: relief; rough, sheen: surface; topstitch: visible seams
 export const LOOKS = {
-  jersey: { weave: 'knit', size: [.115, .085], bump: .55, rough: .92, sheen: .28 }, cotton: { weave: 'plain', size: [.055, .055], bump: .35, rough: .82, sheen: .10 }, linen: { weave: 'plain', size: [.085, .085], bump: .75, rough: .88, sheen: .12, slub: 1 },
-  twill: { weave: 'twill', size: [.09, .09], bump: .5, rough: .86, sheen: .14, stitch: .55 }, denim: { weave: 'twill', size: [.105, .105], bump: .75, rough: .88, sheen: .08, stitch: 1, indigo: 1 }, wool: { weave: 'felt', size: [.11, .11], bump: .55, rough: .95, sheen: .55 },
-  knit: { weave: 'cable', size: [.62, .46], bump: 1.25, rough: .94, sheen: .5 }, silk: { weave: 'satin', size: [.05, .05], bump: .10, rough: .34, sheen: 0, satin: 1 }, crepe: { weave: 'crepe', size: [.09, .09], bump: .4, rough: .78, sheen: .12 }, leather: { weave: 'grain', size: [.24, .24], bump: .55, rough: .42, sheen: 0, coat: .25, stitch: .4 },
+  jersey: { crease: .20, weave: 'knit', size: [.115, .085], bump: .55, rough: .92, sheen: .28 }, cotton: { crease: .30, weave: 'plain', size: [.055, .055], bump: .35, rough: .82, sheen: .10 }, linen: { crease: .42, weave: 'plain', size: [.085, .085], bump: .75, rough: .88, sheen: .12, slub: 1 },
+  twill: { crease: .26, weave: 'twill', size: [.09, .09], bump: .5, rough: .86, sheen: .14, stitch: .55 }, denim: { crease: .22, weave: 'twill', size: [.105, .105], bump: .75, rough: .88, sheen: .08, stitch: 1, indigo: 1 }, wool: { crease: .14, weave: 'felt', size: [.11, .11], bump: .55, rough: .95, sheen: .55 },
+  knit: { weave: 'cable', size: [.62, .46], bump: 1.25, rough: .94, sheen: .5 }, silk: { crease: .16, weave: 'satin', size: [.05, .05], bump: .10, rough: .34, sheen: 0, satin: 1 }, crepe: { crease: .18, weave: 'crepe', size: [.09, .09], bump: .4, rough: .78, sheen: .12 }, leather: { crease: .30, weave: 'grain', size: [.24, .24], bump: .55, rough: .42, sheen: 0, coat: .25, stitch: .4 },
 };
-export function fabricUniforms() { return { a: uniform(new THREE.Color('#c9c5bb')), b: uniform(new THREE.Color('#33424a')), pattern: uniform(0), wash: uniform(.5), scale: uniform(1), strain: uniform(0), rough: uniform(0), relief: uniform(1) }; }
+export function fabricUniforms() { return { a: uniform(new THREE.Color('#c9c5bb')), b: uniform(new THREE.Color('#33424a')), pattern: uniform(0), wash: uniform(.5), scale: uniform(1), strain: uniform(0), rough: uniform(0), relief: uniform(1), crease: uniform(1) }; }
+// Creases: ridges of folded noise that repeat without a seam. Red and green: slope, blue: height
+let creases = null;
+function creaseTex() {
+  if (creases) return creases; const n = 256, H = new Float32Array(n * n), rnd = (x, y, s) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 974634777) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296 * 6.28318; }, f = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const noise = (x, y, per, s) => { const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, g = (i, j) => { const r = rnd(((a + i) % per + per) % per, ((b + j) % per + per) % per, s); return Math.cos(r) * (u - i) + Math.sin(r) * (v - j); }, U = f(u), V = f(v); return (g(0, 0) * (1 - U) + g(1, 0) * U) * (1 - V) + (g(0, 1) * (1 - U) + g(1, 1) * U) * V; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i / n, y = j / n, wx = noise(x * 3, y * 3, 3, 9) * .22, wy = noise(x * 3, y * 3, 3, 10) * .22; let h = 0, a = 1; for (let o = 0, p = 4; o < 3; o++, p *= 2) { const r = 1 - Math.min(1, Math.abs(noise((x + wx) * p, (y + wy) * p, p, o)) * 2.1); h += a * r * r * (3 - 2 * r); a *= .34; } H[j * n + i] = h; }
+  const D = new Uint8Array(n * n * 4), at = (i, j) => H[(j + n) % n * n + (i + n) % n]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = (j * n + i) * 4; D[o] = 128 + Math.max(-127, Math.min(127, (at(i - 1, j) - at(i + 1, j)) * 420)); D[o + 1] = 128 + Math.max(-127, Math.min(127, (at(i, j - 1) - at(i, j + 1)) * 420)); D[o + 2] = Math.min(255, at(i, j) * 150); D[o + 3] = 255; }
+  const t = creases = new THREE.DataTexture(D, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
 const gs = (x, w) => exp(x.div(w).pow(2).negate()), tri = x => fract(x).sub(.5).abs().mul(2);
 // height fields. p: thread coordinates. Return 0..1
 const FIELD = {
@@ -29,11 +38,13 @@ export function fabricMaterial(stage, bones, X, u, g) {
   const ribH = a => cos(a.x.mul(6.2832 / (L.weave === 'cable' ? 1.35 : .42))).mul(.5).add(.5);
   const H = a => { const h = field(a.div(size)); return L.weave === 'cable' ? h.mul(.8).add(texture(X.noise, a.mul(vec2(1.9, .5))).g.mul(.25)) : L.weave === 'felt' ? h.mul(.25).add(texture(X.noise, a.mul(.9)).g.mul(.9)) : L.weave === 'crepe' ? h.mul(.4).add(texture(X.noise, a.mul(1.4)).g.mul(.8)) : L.weave === 'grain' ? texture(X.noise, a.mul(.42)).b.mul(1.1) : h; };
   const e = Math.min(...L.size) * .22, amp = L.bump * Math.min(...L.size) * .32;
+  // where the simulation pushes the cloth together it wrinkles; a trace of it is always there
+  const pushed = attribute('normal', 'vec3').length().sub(1).clamp().toVarying(), CT = creaseTex(), k1 = texture(CT, q.div(27)), k2 = texture(CT, vec2(q.y, q.x.negate()).div(16.5).add(.37)), much = pushed.mul(2.6).add(noise(.013).r.mul(.7)).mul(u.crease).mul(L.crease || 0).mul(rib.oneMinus()).toVar(), cre = k1.xy.sub(.502).mul(1.25).add(k2.xy.sub(.502).mul(.6)).mul(much), dip = k1.z.sub(.3).mul(much).mul(.16);
   const N = Fn(() => {
     const h0 = H(P), gx = H(P.add(vec2(e, 0))).sub(h0).div(e), gy = H(P.add(vec2(0, e))).sub(h0).div(e), n = vec2(gx, gy).mul(-amp).mul(see).mul(u.relief).toVar();
     n.x.subAssign(ribH(q.add(vec2(.04, 0))).sub(ribH(q)).div(.04).mul(L.weave === 'cable' ? .16 : .05).mul(rib).mul(seeRib));
     // cloth puckers along a seam and dips into it
-    const near = exp(seam.mul(-1.15)), pk = noise(.33, .2).r.sub(.5).add(noise(.9).g.sub(.5).mul(.5)); n.addAssign(vec2(pk, noise(.33, .6).r.sub(.5)).mul(near).mul(L.weave === 'cable' ? .1 : .22)); n.addAssign(vec2(noise(.045).r.sub(.5), noise(.045, .5).r.sub(.5)).mul(.05));
+    const near = exp(seam.mul(-1.15)), pk = noise(.33, .2).r.sub(.5).add(noise(.9).g.sub(.5).mul(.5)); n.addAssign(vec2(pk, noise(.33, .6).r.sub(.5)).mul(near).mul(L.weave === 'cable' ? .1 : .22)); n.addAssign(vec2(noise(.045).r.sub(.5), noise(.045, .5).r.sub(.5)).mul(.05)); n.addAssign(cre);
     return T.normalMap(vec3(n.clamp(-.9, .9).mul(.5).add(.5), 1)); })();
   const h = H(P).mul(see).add(float(.62).mul(see.oneMinus())), dash = a => smoothstep(.72, .5, tri(a.mul(2.7)));
   const along = q.x.add(q.y), st = (d, at, w = .045) => gs(d.sub(at), w), groove = st(seam, 0, .09), stitches = L.stitch ? st(seam, .28).add(st(seam, .85)).add(st(hem, 1.9)).add(st(waist, .3)).min(1).mul(dash(along)).mul(L.stitch) : st(hem, 1.7, .035).add(st(hem, 2.05, .035)).min(1).mul(dash(along)).mul(L.weave === 'cable' ? 0 : .5);
@@ -46,10 +57,10 @@ export function fabricMaterial(stage, bones, X, u, g) {
   m.colorNode = Fn(() => {
     const base = mix(u.a, u.b, print).toVar(), big = noise(.031).r.sub(.5).mul(.12).add(noise(.21).g.sub(.5).mul(L.weave === 'felt' ? .22 : .08)).add(1);
     if (L.indigo) { // indigo wears off where denim bends, rubs and is stitched; the white core and weft show through
-      const ax = abs(q.x.sub(4)), y = q.y, wear = gs(ax.sub(6), 7).mul(gs(y.add(32), 17)).mul(.9).add(gs(ax.sub(4), 7).mul(gs(y.add(54), 8)).mul(.55)).add(exp(seam.sub(.5).abs().mul(-2.4)).mul(.32)).add(exp(hem.mul(-.9)).mul(.3)).mul(noise(.09).r.mul(.9).add(.55)).mul(u.wash.mul(1.25)), streak = texture(X.noise, vec2(q.x.mul(.5), q.y.mul(.035))).g.sub(.5).mul(.30);
+      const ax = abs(q.x.sub(4)), y = q.y, wear = gs(ax.sub(6), 6.5).mul(gs(y.add(30), 15)).mul(.62).add(gs(ax.sub(4), 6).mul(gs(y.add(54), 7)).mul(.42)).add(k1.z.mul(gs(y.add(9), 7)).mul(.34)).add(pushed.mul(.35)).add(exp(seam.sub(.5).abs().mul(-2.4)).mul(.32)).add(exp(hem.mul(-.9)).mul(.3)).mul(noise(.09).r.mul(.9).add(.55)).mul(u.wash.mul(1.25)), streak = texture(X.noise, vec2(q.x.mul(.5), q.y.mul(.035))).g.sub(.5).mul(.30);
       base.assign(mix(base.mul(.62), mix(base, vec3(.62, .68, .74), .6), wear.add(streak).clamp(0, 1))); const weft = step(mod(floor(P.x.div(size.x)).add(floor(P.y.div(size.y))), 3), .5).mul(see); base.assign(mix(base, vec3(.50, .54, .58), weft.mul(.35))); base.assign(mix(base, vec3(.42, .24, .09), stitches.mul(.85)));
     } else base.assign(mix(base, base.mul(1.18).add(.012), stitches.mul(.55)));
-    base.mulAssign(big); base.mulAssign(h.mul(L.weave === 'cable' ? .62 : .30).add(L.weave === 'cable' ? .52 : .80)); base.mulAssign(mix(float(1), ribH(q).mul(.42).add(.68), rib.mul(seeRib))); base.mulAssign(groove.mul(.42).oneMinus()); base.mulAssign(mix(float(1), T.faceDirection.mul(.17).add(.83), inner.oneMinus())); base.mulAssign(inner.mul(.12).oneMinus());
+    base.mulAssign(big); base.mulAssign(dip.add(1)); base.mulAssign(h.mul(L.weave === 'cable' ? .62 : .30).add(L.weave === 'cable' ? .52 : .80)); base.mulAssign(mix(float(1), ribH(q).mul(.42).add(.68), rib.mul(seeRib))); base.mulAssign(groove.mul(.42).oneMinus()); base.mulAssign(mix(float(1), T.faceDirection.mul(.17).add(.83), inner.oneMinus())); base.mulAssign(inner.mul(.12).oneMinus());
     return vec4(mix(base, vec3(.5), stage.clay), 1); })();
   m.normalNode = mix(N, T.normalView, stage.clay); m.roughnessNode = mix(float(L.rough).add(u.rough), float(.6), stage.clay).clamp(.12, 1); m.specularIntensity = L.satin ? .9 : .38; if (L.sheen) { m.sheen = 1; m.sheenRoughness = .5; m.sheenNode = u.a.mul(.6).add(.25).mul(L.sheen).mul(stage.clay.oneMinus()); } if (L.coat) { m.clearcoat = L.coat; m.clearcoatRoughness = .35; }
   if (L.satin) { m.anisotropy = .75; m.anisotropyNode = vec2(.75, 0); } m.aoNode = groove.mul(.5).oneMinus(); return m;

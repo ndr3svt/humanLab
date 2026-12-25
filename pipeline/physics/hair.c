@@ -165,7 +165,7 @@ EXPORT(hair_fresh) void hair_fresh(void) { S.fresh = 1; }
 EXPORT(hair_lift) void hair_lift(f32 *p, const f32 *clear, i32 n, f32 gap) {
   const f32 *H = B.col + S.head * 16; f32 g[3], s = 1.f / (H[0] * H[0] + H[1] * H[1] + H[2] * H[2]);
   for (i32 i = 0; i < n; i++, p += 4) { if (clear[i] < -1.f) continue; for (i32 t = 0; t < 3; t++) { f32 d = field(p, g); if (d >= clear[i]) break; for (i32 c = 0; c < 3; c++) p[c] += g[c] * (clear[i] - d); }
-    v4 x = add(add(mul(ld(H), sp(p[0])), mul(ld(H + 4), sp(p[1]))), add(mul(ld(H + 8), sp(p[2])), ld(H + 12))); i32 a, b, c; Contact k[2]; if (!cell_of(x, &a, &b, &c) || !body_near(x, a, b, c, 0x87, k) || k[0].d >= gap || k[0].d < -4.f) continue; v4 e = mul(k[0].n, sp((gap - k[0].d) * s)); for (i32 q = 0; q < 3; q++) p[q] += dot3(ld(H + q * 4), e); }
+    v4 x = add(add(mul(ld(H), sp(p[0])), mul(ld(H + 4), sp(p[1]))), add(mul(ld(H + 8), sp(p[2])), ld(H + 12))); i32 a, b, c; Contact k[2]; if (!cell_of(x, &a, &b, &c) || !body_near(x, a, b, c, 0x87, 0, k) || k[0].d >= gap || k[0].d < -4.f) continue; v4 e = mul(k[0].n, sp((gap - k[0].d) * s)); for (i32 q = 0; q < 3; q++) p[q] += dot3(ld(H + q * 4), e); }
 }
 // How much light reaches each point through the rest of the hair and past the head, from every side: a mean and a direction per point,
 // so that hair shades itself softly and correctly for any lamp. P: n strands of k points (x, y, z, width); out: 4 bytes per point

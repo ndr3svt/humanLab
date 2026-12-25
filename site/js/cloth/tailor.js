@@ -77,7 +77,7 @@ function skirt(M, f, k) {
 export const CUT = { length: 0, ease: 0, sleeve: 0, sleeveW: 0, neckD: 0, neckW: 0, neckB: 0, shoulder: 0, drop: 0, flare: 0, waist: 0, rise: 0, width: 0 };
 const TOPS = [['ease', 'Chest room', -10, 26], ['length', 'Length', -26, 20], ['shoulder', 'Shoulder width', -3, 6], ['neckD', 'Neckline depth', -4, 14], ['neckW', 'Neckline width', -1.5, 6]], SLV = [['sleeve', 'Sleeve length', -14, 12], ['sleeveW', 'Sleeve width', -3, 8]], TRS = [['length', 'Leg length', -40, 6], ['width', 'Leg width', -8, 26], ['ease', 'Hip room', -4, 16], ['rise', 'Rise', -7, 7]], SK = [['length', 'Length', -22, 42], ['flare', 'Flare', -1.5, 5], ['rise', 'Waist height', -6, 6]];
 export const PIECES = {
-  tee: { draft: (M, f) => top(M, f, { ease: 15, nw: 8.2, nf: 9.2, nb: 2.4, hem: 81, sleeve: 'short', rib: 2 }), sliders: [...TOPS, ...SLV], fabric: 'jersey' },
+  tee: { draft: (M, f) => top(M, f, { ease: 12.5, nw: 8.2, nf: 9.2, nb: 2.4, hem: 83.5, sleeve: 'short', rib: 2 }), sliders: [...TOPS, ...SLV], fabric: 'jersey' },
   tank: { draft: (M, f) => top(M, f, { ease: 9, nw: 8.8, nf: 13, nb: 6, hem: 83, sw: -3.4, under: 126 }), sliders: TOPS, fabric: 'jersey' },
   sweater: { draft: (M, f) => top(M, f, { ease: 24, nw: 8.6, nf: 7.6, nb: 2.4, hem: 87, sw: 3.4, under: 125, sleeve: 'long', rib: 2.6, ribFit: .86, cuff: 6.5, band: 6 }), sliders: [...TOPS, ...SLV], fabric: 'knit' },
   longsleeve: { draft: (M, f) => top(M, f, { ease: 13, nw: 8.2, nf: 9, nb: 2.4, hem: 81, sleeve: 'long', rib: 2 }), sliders: [...TOPS, ...SLV], fabric: 'jersey' },

@@ -50,15 +50,17 @@ void body_slice(f32 a) {
 }
 // The surface near a point, as a smooth blend of the tangent planes of the closest skin points (implicit moving least squares), so that
 // cloth glides over the skin instead of catching on its triangles. Limbs are kept apart: an arm resting on the chest gives two contacts.
-i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, Contact *out) {
+i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out) {
   static i32 hit[256]; static f32 hd[256]; f32 best[LABELS]; i32 near[LABELS], n = 0; for (i32 l = 0; l < LABELS; l++) { best[l] = CELL * CELL; near[l] = -1; }
   v4 px = sp(lx(p)), py = sp(ly(p)), pz = sp(lz(p)), r2 = sp(CELL * CELL); f32 d4[4]; i32 z0 = maxi(0, cz - 1), z1 = mini(B.gz - 1, cz + 1);
   if (z0 <= z1) for (i32 x = maxi(0, cx - 1); x <= mini(B.gx - 1, cx + 1); x++) for (i32 y = maxi(0, cy - 1); y <= mini(B.gy - 1, cy + 1); y++) {
     i32 row = (x * B.gy + y) * B.gz, a = B.at[row + z0], e = B.at[row + z1 + 1];
     for (i32 j = a; j < e; j += 4) { v4 u = sub(ld(B.sx + j), px), v = sub(ld(B.sy + j), py), w = sub(ld(B.sz + j), pz), d = add(add(mul(u, u), mul(v, v)), mul(w, w)); i32 m = wasm_i32x4_bitmask(wasm_f32x4_lt(d, r2)); if (e - j < 4) m &= (1 << (e - j)) - 1; if (!m) continue; st(d4, d);
       while (m) { i32 q = __builtin_ctz(m), k = j + q, l = B.sl[k]; m &= m - 1; if (!(mask >> l & 1)) continue; if (n < 256) { hit[n] = k; hd[n++] = d4[q]; if (d4[q] < best[l]) { best[l] = d4[q]; near[l] = B.id[k]; } } } } }
+  // A sleeve must never lose its own arm to a hip that happens to be closer; and where a garment lies underneath, it hides the skin below
+  if (near[7] >= 0) for (i32 i = 0; i < 6; i++) if (i != 1 && i != 2 && near[i] >= 0 && best[7] < best[i] + 4.f) near[i] = -1;
   i32 m = 0; for (i32 t = 0; t < 2; t++) {
-    i32 l = -1; f32 b = 1e8f; for (i32 i = 0; i < LABELS; i++) if (near[i] >= 0 && best[i] < b) { b = best[i]; l = i; } if (l < 0) break;
+    i32 l = -1; f32 b = 1e8f, r = 1e8f; for (i32 i = 0; i < LABELS; i++) if (near[i] >= 0) { f32 k = best[i] - (i == own ? 200.f : i == 6 && (own == 1 || own == 2) ? 100.f : i == 7 ? 50.f : 0.f); if (k < r) { r = k; b = best[i]; l = i; } } if (l < 0) break;
     v4 n0 = ld(B.N + near[l] * 4), N = sp(0), U = sp(0); f32 W = 0, H = 0, k = 1.f / (l == 6 ? 1.6f : 4.6f); near[l] = -1;
     for (i32 q = 0; q < n; q++) { if (B.sl[hit[q]] != l) continue; f32 w = 1.f - (hd[q] - b) * k; if (w <= 0.f) continue; i32 i = B.id[hit[q]]; v4 ni = ld(B.N + i * 4); f32 g = dot3(ni, n0); if (g < .25f) continue; w = w * w * w * g; H += w * dot3(sub(p, ld(B.S + i * 4)), ni); N = mad(N, ni, sp(w)); U = mad(U, sub(ld(B.P + i * 4), ld(B.Q + i * 4)), sp(w)); W += w; }
     if (W <= 0.f) continue; f32 iw = 1.f / W; H *= iw; out[m].n = xyz(norm3(N)); out[m].u = xyz(mul(U, sp(iw))); out[m].d = H; out[m].off = dot3(p, out[m].n) - H; out[m].label = l; m++;
