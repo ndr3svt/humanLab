@@ -44,7 +44,7 @@ What you can use it for:
 - **Movement experiments.** Try gaits, actions and moods on different bodies, or register your own action.
 - **Character design.** Build a person in the editor and keep the JSON.
 
-**Status:** a full body for women and men, a wardrobe, movement, nine actions, six moods, and a live editor with JSON recipes.
+**Status:** a full body for women and men, a wardrobe, movement, nine actions, six moods, motion tracking from a camera or a video, and a live editor with JSON recipes.
 Not built: push reactions and ragdoll.
 
 ## Run it
@@ -65,8 +65,8 @@ where the browser has it, WebGL 2 otherwise; `?b=gl` forces WebGL 2.
 
 ![The editor: a portrait in the night light beside the face sliders](docs/media/editor.jpg)
 
-The editor has ten tabs: Body, Face, Skin, Eyes, Hair, Clothes, Expression, Pose, Actions, Light. WASD or the arrow keys walk, Shift
-runs, Space jumps; drag to orbit, scroll to zoom. The recipe is at the bottom of the Light tab, with Copy and Load.
+The editor has eleven tabs: Body, Face, Skin, Eyes, Hair, Clothes, Expression, Pose, Actions, Animate, Light. WASD or the arrow keys
+walk, Shift runs, Space jumps; drag to orbit, scroll to zoom. The recipe is at the bottom of the Light tab, with Copy and Load.
 
 ## Contribution
 
@@ -90,10 +90,12 @@ person you can design in the browser.
 | Hair | Ten choices from shaved to ponytail and bun. Bob, long hair and ponytail are simulated: they swing, and lie on the skin and clothes instead of passing through |
 | Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
 | Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
 | Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
 | Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
 
-**Other outside pieces:** the movements are adapted from CMU motion capture recordings, and three.js draws the scene.
+**Other outside pieces:** the movements are adapted from CMU motion capture recordings, Google's MediaPipe finds the points
+on a person in a camera or video picture, and three.js draws the scene.
 
 Concept and direction: Andres Villa Torres. Code: Claude Opus 5.6. Licences and full credits are below.
 
@@ -156,6 +158,15 @@ devices) and `onProgress`.
 
 Walking, running, turning and stopping are not actions: they come from `setMove`.
 
+### Movements from a camera or a video
+
+```js
+const track = await lab.animate();                       // loads the tracking code, not yet the tracker
+await track.camera({ mirror: true });                    // live; 7.6 MB for the face, 13.7 MB more for the body, the picture stays on the device
+const movement = await track.video(file);                // a whole MP4 or WebM file -> movement JSON
+track.play(movement, { loop: true });  track.stop();     // needs no tracker, only the JSON
+```
+
 ### Moods
 
 `neutral`, `happy`, `sad`, `angry`, `afraid`, `tired`. Each one changes face, posture and gait together.
@@ -196,7 +207,7 @@ Every field is optional; what is missing comes from the default person, and numb
 
 ### Recording a clip
 
-There is no built-in recorder or animation export. Because `step` is separate from drawing, you can capture frame by frame at an
+The Animate tab records movements, not pictures: there is no built-in video recorder or animation export. Because `step` is separate from drawing, you can capture frame by frame at an
 exact rate, however slow the machine is. The two clips at the top were made this way and joined with ffmpeg:
 
 ```js
@@ -232,6 +243,21 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 | `docs/media/` | Pictures and clips in this README |
 | `licenses/` | Licences of the material this builds on |
 
+## Motion tracking
+
+Everything is in `site/js/track/` and `site/data/track/`, and is only fetched when the Animate tab is used.
+
+| File | What it does |
+| --- | --- |
+| `look.js`, `worker.js` | Runs MediaPipe in two workers side by side: face (478 points, 52 values) and body with hands (33 points, 21 per hand). On the processor, not the graphics card, where they would wait for the 3D scene 18 times per picture |
+| `retarget.js` | Fits MHR's joints to the seen directions, within the joint limits. Body proportions of the filmed person do not matter |
+| `face.js` | 52 face values to MHR's 72 expressions, gaze and head direction. Sides and leaks between values were measured with `tools/facecal.mjs` |
+| `driver.js` | Blends the result into the living character. Parts that are out of view keep their own life; planted feet stay planted |
+| `movement.js` | The movement file: JSON, version 1, 30 frames per second, about 11 KB per second |
+
+Browsers only give a page the camera on `localhost` or over HTTPS. Limits: one person, one camera. Depth is estimated, so an arm hidden behind the body is a guess. Meta's SAM 3D Body gives MHR
+poses directly and would be the next step for quality, but it needs a graphics server.
+
 ## Pipeline
 
 The scripts expect the MHR v1 assets unpacked in `/home/claude/dl/ex/{common,lod0,lod1}`, and import each other from
@@ -256,6 +282,10 @@ without a GPU.
 | Recipe saved and loaded again, 6 random people | identical |
 | Male to female and back, 20 random people | identical |
 | Simulated hair points below the skin while walking, running, stopping and crouching, 6 outfits | at most 0.55 %, deepest 2.2 cm |
+| Time to read one 640 px picture, two-core machine without a GPU | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
+| Tracking maths alone, points made from known poses | 0.1 to 3 degrees per bone |
+| Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
+| Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
 | Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
 
 ## Contributing
@@ -304,6 +334,7 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
   B. Hahne ([una-dinosauria/cmu-mocap](https://github.com/una-dinosauria/cmu-mocap)). The data was obtained from
   mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217. Free to use, also commercially, but the
   motion data itself may not be resold.
+- Tracking: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
 - Rendering: [three.js](https://threejs.org) (MIT).
 
 ## License
@@ -314,6 +345,7 @@ Human Lab is under the [Apache License 2.0](LICENSE). What it builds on keeps it
 | --- | --- | --- |
 | MHR body mesh, shapes and rig (Meta), modified | Apache 2.0 | [`licenses/MHR-Apache-2.0.txt`](licenses/MHR-Apache-2.0.txt), also shipped as `site/data/MHR-LICENSE.txt` |
 | CMU motion capture, retargeted in `site/data/motion.bin` | Free to use, also commercially; the motion data itself may not be resold | [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu) |
+| MediaPipe Tasks Vision and its models (Google), in `site/data/track/` and `site/js/track/vision_bundle.js` | Apache 2.0 | [`licenses/MediaPipe-Apache-2.0.txt`](licenses/MediaPipe-Apache-2.0.txt), also shipped as `site/data/track/MEDIAPIPE-LICENSE.txt` |
 | three.js | MIT | Loaded from jsDelivr, not part of this repository |
 
-If you pass the site on, keep `site/data/CREDITS.txt` and `site/data/MHR-LICENSE.txt` with it.
+If you pass the site on, keep `site/data/CREDITS.txt`, `site/data/MHR-LICENSE.txt` and `site/data/track/MEDIAPIPE-LICENSE.txt` with it.
