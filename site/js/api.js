@@ -5,6 +5,7 @@
    lab.setMove([x, z], speed)  world direction and speed (about 142 walks, 350 runs); setMove(null, 0) stops
    lab.play('wave')            true, or a sentence that says why it cannot start; ids: lab.actionList()
    lab.lookAt([x, y, z])       the eyes lead, the head follows; lookAt(null) lets go
+   lab.glance([x, y, z])       only the eyes go there; glance(null) gives them back to lookAt
    lab.setEmotion('happy')     neutral, happy, sad, angry, afraid, tired: face, posture and gait together
    const t = await lab.animate()   movement from a camera, a video or a recording: t.camera(), t.video(file), t.play(json)
    lab.update(dt)              advance the character and draw; lab.recipe() returns the current JSON
@@ -27,7 +28,7 @@ export class HumanLab {
     const { r, human: h, stage: st } = this, same = k => old && JSON.stringify(old[k]) === JSON.stringify(r[k]), sc = r.scale, P = h.rig.P;
     if (!same('coef') || !same('scale') || !same('asym')) {
       h.coef.fill(0); for (const k in r.coef) h.coef[k] = r.coef[k]; h.asym = r.asym; h.neck = r.scale.neck;
-      const dh = sc.height - 172.6 - 0, legs = sc.legs * 4; const S = { scale_uplegs: (dh * .27 + legs * .52) / 10, scale_lowlegs: (dh * .25 + legs * .48) / 10, scale_spine_length: (dh * .41 - legs * .85) / 10, scale_neck_length: (dh * .07 - legs * .15) / 10, scale_uparms: (dh * .165 + sc.arms * 1.8) / 10, scale_lowarms: (dh * .13 + sc.arms * 1.5) / 10, scale_shoulder_width: sc.shoulders * .17, scale_r_hands: dh * .0025 + sc.hands * .11, scale_l_hands: dh * .0025 + sc.hands * .11 }; for (const k in S) h.p[P[k]] = S[k];
+      const dh = sc.height - 172.6 - 0, legs = sc.legs * 4; const S = { scale_uplegs: (dh * .27 + legs * .52) / 10, scale_lowlegs: (dh * .25 + legs * .48) / 10, scale_spine_length: (dh * .41 - legs * .85) / 10, scale_neck_length: (dh * .07 - legs * .15) / 10, scale_uparms: (dh * .165 + sc.arms * 1.8) / 10, scale_lowarms: (dh * .13 + sc.arms * 1.5) / 10, scale_shoulder_width: sc.shoulders * .17, scale_r_hands: dh * .0025 + sc.hands * .11, scale_l_hands: dh * .0025 + sc.hands * .11 }; for (const q of 'lr') for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) { const t = f === 'thumb' ? .65 : 1; S[`scale_${q}_${f}2_length`] = sc.fingers * .45 * t; S[`scale_${q}_${f}3_length`] = sc.fingers * .35 * t; } for (const k in S) h.p[P[k]] = S[k];
     }
     const s = r.skin, u = h.u; u.tone.value = s.tone; u.redness.value = s.redness; u.freckles.value = s.freckles; u.stubble.value = s.stubble; u.oil.value = s.oil; u.relief.value = s.relief; u.veins.value = s.veins; u.lipTint.value = s.lips; u.sun.value = s.sun;
     const e = r.eyes, E = h.eu; E.iris.value.set(e.color); E.iris2.value.set(e.inner); E.pupil.value = e.pupil; E.ring.value = e.ring; E.red.value = e.red;
@@ -37,7 +38,7 @@ export class HumanLab {
     if (!this.dragging) h.shape = JSON.stringify([r.coef, r.scale, r.asym]);
     if (!same('sculpt')) h.setSculpt(r.sculpt || {}); else if (!same('coef') || !same('scale') || !same('asym')) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
-    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c.top, c.bottom, c.feet, c.under, c.topCut, c.bottomCut, c.topMoves, c.bottomMoves, c.topFabric, c.bottomFabric, c.tuck, r.sex, bare, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; this.ready = h.wear({ ...c, sex: r.sex }, bare); }
+    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([c.top, c.bottom, c.feet, c.under, c.topCut, c.bottomCut, c.topMoves, c.bottomMoves, c.topFabric, c.bottomFabric, c.tuck, r.sex, bare, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; }
     h.face.user.set(expand(r.expr)); h.motion.handPose = { l: HANDS[r.hands.l], r: HANDS[r.hands.r] }; h.motion.userHand = { ...h.motion.handPose }; if (h.face.target !== r.mood) h.face.setEmotion(r.mood); if (st.lightName !== r.light) st.light(r.light);
   }
   // real dye is never as pure as a screen colour
@@ -48,6 +49,7 @@ export class HumanLab {
   play(a) { if (this.human.tracker?.mode === 'play') this.human.tracker.stop(); return this.human.actions.play(a); }
   animate() { return this.tracking ||= import('./track/track.js').then(m => this.human.tracker = new m.Track(this)); }
   lookAt(p) { this.human.motion.look = p; }
+  glance(p) { this.human.motion.glance = p; }
   setEmotion(n) { this.r.mood = n; this.human.face.setEmotion(n); }
   step(dt) { const h = this.human; if (this.still) this.moving = h.hold(dt, this.still === 'arms'); else { if (h.held) h.release(); h.update(dt); } this.world.update(h); }
   update(dt) { this.step(dt); this.stage.render(); }

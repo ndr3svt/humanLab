@@ -100,12 +100,12 @@ EXPORT(cloth_step) f32 cloth_step(i32 k) {
 // let the next garment lie on this one
 EXPORT(cloth_wear) void cloth_wear(i32 k, i32 label) { Cloth *c = C + k; f32 *q0 = c->c; for (i32 i = 0; i < c->n * 4; i++) q0[i] = c->a[i]; body_wear(c->p, q0, c->N, c->n, (u8)label); }
 EXPORT(cloth_begin) void cloth_begin(i32 k) { Cloth *c = C + k; for (i32 i = 0; i < c->n * 4; i++) c->a[i] = c->p[i]; }
-// drawing: particles, bulged midpoints (Phong tessellation) and the folded edge, back in the body's own frame. The length of a normal minus
-// one tells how much the cloth is pushed together there: creases too fine for the mesh are drawn by the material
+// drawing: particles, bulged midpoints (Phong tessellation) and the folded edge, back in the body's own frame. The length of a normal tells
+// how much the cloth is pushed together there (over one) or pulled tight (under one): creases too fine for the mesh are drawn by the material
 EXPORT(cloth_draw) void cloth_draw(i32 k, f32 cs, f32 sn, f32 X, f32 Y, f32 Z) {
   Cloth *c = C + k; const f32 *p = c->p; f32 *N = c->N, *mp = c->mp, *sl = c->slack, *su = c->sum; i32 n = c->n;
-  for (i32 i = 0; i < n; i++) su[i] = 0; for (i32 j = 0; j < c->ne; j++) { u32 a = c->e[j * 2] >> 2, b = c->e[j * 2 + 1] >> 2; v4 d = sub(ld(p + a * 4), ld(p + b * 4)); f32 s = 1.f - sqrtf_(dot3(d, d)) / c->el[j * 2] - .004f; if (s > 0) { su[a] += s; su[b] += s; } }
-  for (i32 i = 0; i < n; i++) sl[i] += (minf(1.f, su[i] * 1.6f) - sl[i]) * .12f; for (i32 i = 0; i < c->nm; i++) sl[n + i] = (sl[c->m[i * 2]] + sl[c->m[i * 2 + 1]]) * .5f;
+  for (i32 i = 0; i < n; i++) su[i] = 0; for (i32 j = 0; j < c->ne; j++) { u32 a = c->e[j * 2] >> 2, b = c->e[j * 2 + 1] >> 2; v4 d = sub(ld(p + a * 4), ld(p + b * 4)); f32 s = 1.f - sqrtf_(dot3(d, d)) / c->el[j * 2]; s = s > .004f ? s - .004f : s < -.006f ? (s + .006f) * .75f : 0.f; su[a] += s; su[b] += s; }
+  for (i32 i = 0; i < n; i++) sl[i] += (maxf(-.8f, minf(1.f, su[i] * 1.6f)) - sl[i]) * .12f; for (i32 i = 0; i < c->nm; i++) sl[n + i] = (sl[c->m[i * 2]] + sl[c->m[i * 2 + 1]]) * .5f;
   for (i32 i = 0; i < c->nm; i++) { u32 a = c->m[i * 2] * 4, b = c->m[i * 2 + 1] * 4; v4 A = ld(p + a), Bv = ld(p + b), na = ld(N + a), nb = ld(N + b), d = sub(Bv, A), m = xyz(mul(add(A, Bv), sp(.5f))); f32 ka = dot3(d, na), kb = dot3(d, nb); m = add(m, mul(sub(mul(nb, sp(kb)), mul(na, sp(ka))), sp(.1875f))); st(mp + i * 4, m); st(N + (n + i) * 4, norm3(add(na, nb))); }
   f32 *o = c->out;
   for (i32 i = 0; i < c->nr; i++, o += 6) { u32 s = c->rm[i * 2]; const f32 *P = s < (u32)n ? p + s * 4 : mp + (s - n) * 4; v4 x = ld(P), nn = ld(N + s * 4); f32 t = c->rk[i * 2], th = c->rk[i * 2 + 1]; if (th != 0.f || t != 0.f) { u32 r = c->rm[i * 2 + 1]; x = add(x, mul(sub(ld(r < (u32)n ? p + r * 4 : mp + (r - n) * 4), x), sp(t))); x = sub(x, mul(nn, sp(th))); if (th > 0.f) nn = sub(sp(0), nn); }

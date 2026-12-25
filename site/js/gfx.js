@@ -96,8 +96,8 @@ export const LIGHTS = {
   studio: { key: [[-190, 330, 300], 2.35, '#fff3e6', .105], rim: [[210, 330, -230], 1.5, '#eaf1ff', .08], env: 'studio', envI: .82, paper: '#f7f7f7', shade: .42, exp: 1.0 },
   window: { key: [[-420, 170, 150], 3.1, '#f6f8ff', .20], rim: [[260, 240, -200], .7, '#ffeedd', .10], env: 'window', envI: .62, paper: '#f3f2ef', shade: .42, exp: 1.02 },
   daylight: { key: [[210, 360, 190], 4.1, '#fff1dc', .03], rim: [[-220, 200, -200], .9, '#c4dbff', .10], env: 'day', envI: .92, paper: '#f1f5f8', shade: .5, exp: .86 },
-  golden: { key: [[330, 120, -170], 5.2, '#ffb066', .035], rim: [[-300, 260, 210], .85, '#a9c3ff', .16], env: 'golden', envI: .72, paper: '#f8efe4', shade: .42, exp: .98 },
-  night: { key: [[-190, 250, 150], 1.9, '#9fbcff', .07], rim: [[160, 190, -190], 3.2, '#ff9a57', .05], env: 'night', envI: .5, paper: '#171b23', shade: .75, exp: 1.2 },
+  golden: { key: [[330, 130, 70], 4.4, '#ffbd80', .04], rim: [[-250, 210, -200], 1.5, '#ffc793', .10], env: 'golden', envI: .98, paper: '#f8efe4', shade: .42, exp: 1.0 },
+  night: { key: [[-190, 250, 170], 3.0, '#a8c2ff', .08], rim: [[160, 190, -190], 3.6, '#ff9a57', .05], env: 'night', envI: .85, paper: '#171b23', shade: .75, exp: 1.3 },
 };
 function envScene(kind) {
   const s = new THREE.Scene(), box = (w, h, p, c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };

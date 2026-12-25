@@ -105,7 +105,7 @@ export class Human {
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
     const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(c); w.chest.value = f.top === 'bare' ? 1 : 0; w.bodyHair.value = fem ? 0 : .42;
     this.garments = G; this.spread = Math.max(tI.spread || 0, bI.spread || 0); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
-    this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m);
+    this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { this.bare = false; this.strip(true); }
   }
   // colours and prints change without sewing anything again
   tint(c) { if (c) this.paintFit?.(c); const u = this.cu, P = this.clothes.parts; if (P.top) { P.top.u.a.value.copy(u.tee.value); P.top.u.b.value.copy(u.tee2.value); P.top.u.pattern.value = u.pattern.value; } if (P.bottom) { P.bottom.u.a.value.copy(u.jeans.value); P.bottom.u.b.value.copy(u.jeans2.value); P.bottom.u.pattern.value = u.pattern2.value; P.bottom.u.wash.value = u.wash.value; } }
@@ -116,6 +116,13 @@ export class Human {
   }
   // one surface where two skin parts meet: same place, same normal
   join(a, b, ring, ia, ib) { const A = a.cur, B = b.cur, n = a.nrm, m = b.nrm; for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3; B[q] = A[p]; B[q + 1] = A[p + 1]; B[q + 2] = A[p + 2]; } return () => { for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3, x = n[p] + m[q], y = n[p + 1] + m[q + 1], z = n[p + 2] + m[q + 2], l = Math.hypot(x, y, z); if (l < .2) continue; n[p] = m[q] = x / l; n[p + 1] = m[q + 1] = y / l; n[p + 2] = m[q + 2] = z / l; } }; }
+  // without the clothes, for shaping the body; underwear stays on
+  strip(on) {
+    if (!!this.bare === on || !this.on) return; this.bare = on; this.showAll = on; this.clothes.show(!on); const w = this.w; if (on) { this.wore = [w.top.value.clone(), w.top2.value.clone()]; if (this.on.top !== 'bare' && !TOP[this.on.top].fit) { w.top.value.set(...TOPS.sports[0]); w.top2.value.set(...TOPS.sports[1]); } } else { w.top.value.copy(this.wore[0]); w.top2.value.copy(this.wore[1]); }
+    for (const k in this.closet) this.closet[k].mesh.visible = !on && Object.values(this.garments).includes(this.closet[k]); this.cover();
+  }
+  // after the scalp was shaped: hair grows from the new surface
+  reroot() { this.headAt++; this.setHair(); }
   // ---- hair is combed in the physics thread; the old style stays on until the new one is ready
   setHair(cfg) { Object.assign(this.hairCfg, cfg); return this.comb(); }
   comb() {

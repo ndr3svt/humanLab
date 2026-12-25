@@ -1,0 +1,3 @@
+// The one helper every panel is built with.
+export const el = (t, a = {}, ...c) => { const e = document.createElement(t); for (const k in a) { if (k === 'class') e.className = a[k]; else if (k.startsWith('on')) e[k] = a[k]; else if (a[k] !== undefined && (a[k] !== false || k.startsWith('aria'))) e.setAttribute(k, a[k] === true && !k.startsWith('aria') ? '' : a[k]); } e.append(...c.filter(x => x != null)); return e; };
+export const svg = (t, a = {}, ...c) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) { if (k.startsWith('on')) e[k] = a[k]; else if (a[k] !== undefined && a[k] !== false) e.setAttribute(k, a[k]); } e.append(...c.filter(x => x != null)); return e; };

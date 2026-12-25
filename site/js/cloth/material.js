@@ -8,7 +8,7 @@ export const LOOKS = {
   twill: { crease: .26, weave: 'twill', size: [.09, .09], bump: .5, rough: .86, sheen: .14, stitch: .55 }, denim: { crease: .22, weave: 'twill', size: [.105, .105], bump: .75, rough: .88, sheen: .08, stitch: 1, indigo: 1 }, wool: { crease: .14, weave: 'felt', size: [.11, .11], bump: .55, rough: .95, sheen: .55 },
   knit: { weave: 'cable', size: [.62, .46], bump: 1.25, rough: .94, sheen: .5 }, silk: { crease: .16, weave: 'satin', size: [.05, .05], bump: .10, rough: .34, sheen: 0, satin: 1 }, crepe: { crease: .18, weave: 'crepe', size: [.09, .09], bump: .4, rough: .78, sheen: .12 }, leather: { crease: .30, weave: 'grain', size: [.24, .24], bump: .55, rough: .42, sheen: 0, coat: .25, stitch: .4 },
 };
-export function fabricUniforms() { return { a: uniform(new THREE.Color('#c9c5bb')), b: uniform(new THREE.Color('#33424a')), pattern: uniform(0), wash: uniform(.5), scale: uniform(1), strain: uniform(0), rough: uniform(0), relief: uniform(1), crease: uniform(1) }; }
+export function fabricUniforms() { return { a: uniform(new THREE.Color('#c9c5bb')), b: uniform(new THREE.Color('#33424a')), pattern: uniform(0), wash: uniform(.5), scale: uniform(1), fit: uniform(0), rough: uniform(0), relief: uniform(1), crease: uniform(1) }; }
 // Creases: ridges of folded noise that repeat without a seam. Red and green: slope, blue: height
 let creases = null;
 function creaseTex() {
@@ -61,6 +61,7 @@ export function fabricMaterial(stage, bones, X, u, g) {
       base.assign(mix(base.mul(.62), mix(base, vec3(.62, .68, .74), .6), wear.add(streak).clamp(0, 1))); const weft = step(mod(floor(P.x.div(size.x)).add(floor(P.y.div(size.y))), 3), .5).mul(see); base.assign(mix(base, vec3(.50, .54, .58), weft.mul(.35))); base.assign(mix(base, vec3(.42, .24, .09), stitches.mul(.85)));
     } else base.assign(mix(base, base.mul(1.18).add(.012), stitches.mul(.55)));
     base.mulAssign(big); base.mulAssign(dip.add(1)); base.mulAssign(h.mul(L.weave === 'cable' ? .62 : .30).add(L.weave === 'cable' ? .52 : .80)); base.mulAssign(mix(float(1), ribH(q).mul(.42).add(.68), rib.mul(seeRib))); base.mulAssign(groove.mul(.42).oneMinus()); base.mulAssign(mix(float(1), T.faceDirection.mul(.17).add(.83), inner.oneMinus())); base.mulAssign(inner.mul(.12).oneMinus());
+    const k = attribute('normal', 'vec3').length().sub(1).toVarying(), map = mix(vec3(.62, .62, .60), k.greaterThan(0).select(vec3(.10, .24, .62), vec3(.72, .08, .03)), smoothstep(.03, .5, k.abs())); base.assign(mix(base, map, u.fit));
     return vec4(mix(base, vec3(.5), stage.clay), 1); })();
   m.normalNode = mix(N, T.normalView, stage.clay); m.roughnessNode = mix(float(L.rough).add(u.rough), float(.6), stage.clay).clamp(.12, 1); m.specularIntensity = L.satin ? .9 : .38; if (L.sheen) { m.sheen = 1; m.sheenRoughness = .5; m.sheenNode = u.a.mul(.6).add(.25).mul(L.sheen).mul(stage.clay.oneMinus()); } if (L.coat) { m.clearcoat = L.coat; m.clearcoatRoughness = .35; }
   if (L.satin) { m.anisotropy = .75; m.anisotropyNode = vec2(.75, 0); } m.aoNode = groove.mul(.5).oneMinus(); return m;

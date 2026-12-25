@@ -74,7 +74,8 @@ export class ClothEngine {
   describe(G) {
     const { d, s, hang } = G, nr = d.nr, si = new Uint8Array(nr * 4), sw = new Float32Array(nr * 4), at = new Float32Array(nr * 3), nor = new Float32Array(nr * 3), E = s.E; for (let i = 0; i < nr; i++) { const a = d.src[i], pr = a < s.n ? [a, a] : [E[a - s.n].i, E[a - s.n].j], m = new Map(); for (const v of pr) for (let q = 0; q < 4; q++) { const w = hang.sw[v * 4 + q] / 2; if (w) m.set(hang.si[v * 4 + q], (m.get(hang.si[v * 4 + q]) || 0) + w); } const o = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), t = o.reduce((a, v) => a + v[1], 0); o.forEach(([j, w], q) => { si[i * 4 + q] = j; sw[i * 4 + q] = w / t; }); for (let c = 0; c < 3; c++) { at[i * 3 + c] = (hang.drape[pr[0] * 4 + c] + hang.drape[pr[1] * 4 + c]) / 2; nor[i * 3 + c] = (G.normal[pr[0] * 4 + c] + G.normal[pr[1] * 4 + c]) / 2; } }
     const tags = Uint8Array.from(s.panels, p => p.tag || 0), da = d.da.slice(); for (let i = 0; i < nr; i++) da[i * 4 + 3] = tags[da[i * 4 + 3]] + (d.k[i * 2 + 1] ? 8 : 0);
-    return { slot: G.spec.slot, id: G.spec.id, key: G.key, fabric: G.spec.fabric || G.P.fabric, nr, tri: d.tri, uv: d.uv, da, si, sw, at, nor, open: G.open, h: s.h, points: s.n, threads: E.length, panels: s.panels.map(p => ({ id: p.id, name: p.name, twin: p.twin, mirror: p.mirror, back: p.back, tag: p.tag, edges: p.edges.map(({ id, from, to, c, kind }) => ({ id, from, to, c, kind })) })) };
+    const pt = Int32Array.from({ length: nr }, (_, i) => d.k[i * 2 + 1] ? -1 : d.src[i] < s.n ? d.src[i] : -1);
+    return { slot: G.spec.slot, id: G.spec.id, key: G.key, pt, fabric: G.spec.fabric || G.P.fabric, nr, tri: d.tri, uv: d.uv, da, si, sw, at, nor, open: G.open, h: s.h, points: s.n, threads: E.length, panels: s.panels.map(p => ({ id: p.id, name: p.name, twin: p.twin, mirror: p.mirror, back: p.back, tag: p.tag, edges: p.edges.map(({ id, from, to, c, kind }) => ({ id, from, to, c, kind })) })) };
   }
   // one frame. o: { dt, bones, rest, x, y, z, yaw, tools }
   step(o) {
@@ -82,8 +83,9 @@ export class ClothEngine {
     if (jump) { x.body_fresh(); if (o.ramp && (W.length || this.hair.n)) { this.settle(o, c, s); this.last = { x: o.x, y: o.y, z: o.z, yaw: o.yaw }; this.newborn = false; return this.send(o, c, s, t0, this.hair.step(dt, T)); } }
     this.pose(null, o.bones, c, s, o.x, o.y, o.z); this.time += dt;
     if (!jump) { T = walk(.8); x.body_carry(...T); for (const G of W) x.cloth_carry(G.k, ...T); }
-    const v = x.body_speed(), slices = jump ? 1 : clamp(Math.ceil(v / 2.5), 1, 4);
-    for (const G of W) { x.cloth_goal(G.k); if (jump || !cfg.on) x.cloth_reset(G.k); if (cfg.on) { x.cloth_begin(G.k); this.pull(G.k, o.tools?.[G.spec.slot], dt); this.move(G, { dt, steps: max(cfg.steps, slices * 5), slices, floor: (o.floor ?? -900) + .4 }); } x.cloth_wear(G.k, LIMB.under); }
+    const v = x.body_speed(), slices = jump ? 1 : clamp(max(Math.ceil(v / 2.5), Math.ceil(dt * 60 - .3)), 1, 5);   // a slow page gets longer frames, never longer steps
+   
+    for (const G of W) { x.cloth_goal(G.k); if (jump || !cfg.on) x.cloth_reset(G.k); if (cfg.on) { x.cloth_begin(G.k); this.pull(G.k, o.tools?.[G.spec.slot], dt); this.move(G, { dt, steps: max(Math.round(cfg.steps * dt * 60), slices * 5), slices, floor: (o.floor ?? -900) + .4 }); } x.cloth_wear(G.k, LIMB.under); }
     this.newborn = false; this.last = { x: o.x, y: o.y, z: o.z, yaw: o.yaw }; const t1 = now(), hair = this.hair.step(dt, T); this.hairMs = now() - t1; return this.send(o, c, s, t0, hair);
   }
   move(G, o) { const { F, k } = G, T = G.spec, cfg = this.cfg; this.params(k, { gravity: cfg.gravity, damp: F.damp * (cfg.damping ?? 1), wind: cfg.wind, rho: F.rho, thick: F.thick * .5 + .14, mu: F.mu, stretch: T.stretch ?? 1, bend: T.stiff ?? 1, own: cfg.self === false ? 0 : this.own(G), far: G.open ? 60 : 9, time: this.time, ...o }); if (this.x.cloth_step(k) < 0) this.blown = (this.blown || 0) + 1; }

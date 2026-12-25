@@ -78,7 +78,9 @@ export class Motion {
     const tx = clamp((yaw - hy) * .78 * (wLook || .0), -1.15, 1.15), ty = clamp((pit - hp) * .55 * (wLook || .0), -.45, .45); for (const [i, t] of [[0, tx], [1, ty]]) { const kf = 34, g = this.headAim[i] - t; this.headV[i] += (-kf * g - 2 * Math.sqrt(kf) * this.headV[i]) * dt; this.headAim[i] += this.headV[i] * dt; }
     const hs = this.hs, sg = (n, a) => hs[n][a] || 1; const ay = this.headAim[0], ap = -this.headAim[1]; const add = (n, v) => { const i = P[n]; p[i] = clamp(p[i] + v, r.lim[i * 2], r.lim[i * 2 + 1]); };
     add('spine_twist1', ay * .16 / sg('spine_twist1', 1)); add('neck_twist', ay * .42 / sg('neck_twist', 1)); add('head_twist', ay * .42 / sg('head_twist', 1)); add('neck_bend', ap * .45 / sg('neck_bend', 0)); add('head_bend', ap * .55 / sg('head_bend', 0));
-    this.gaze = [clamp(yaw - hy - ay, -.62, .62), clamp(pit - hp + ap, -.45, .40)];
+    // a glance: the eyes alone go somewhere else
+    if (this.glance) { const t = this.toLocal(this.glance), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); }
+    this.gaze = [clamp(yaw - hy - ay, -.70, .70), clamp(pit - hp + ap, -.50, .42)];
   }
   solveFeet(dt, p, con) {
     const r = this.rig, idle = this.speed < 8 && !(this.track?.legs > .5) && !(this.act?.full && this.act.w > .3 && !this.act.def.plant), G = {}; let need = 0, gmin = 0; const lock = this.airborne ? 0 : 1, Yk = this.scale;

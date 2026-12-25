@@ -67,7 +67,9 @@ export function dress(s, { hem = 1.3, thick = .16 } = {}) {
   const vert = (key, a, b, t, th, u, p) => { let i = map.get(key); if (i === undefined) { map.set(key, i = src.length); src.push(a); ref.push(b); k.push([t, th]); U.push(u); P.push(p); cornerDist.push(dist(p, u[0], u[1])); } return i; };
   const eid = (a, b) => { const i = Math.min(a, b), j = Math.max(a, b); return n + ed.get(i * 65536 + j).id; };
   const V = i => vert('v' + i, of[i], of[i], 0, 0, uv[i], pan[i]), M = (a, b) => { const i = Math.min(a, b), j = Math.max(a, b); return vert('m' + i + ',' + j, eid(of[a], of[b]), eid(of[a], of[b]), 0, 0, [(uv[a][0] + uv[b][0]) / 2, (uv[a][1] + uv[b][1]) / 2], pan[a]); };
-  for (let t = 0; t < F.length; t += 3) { const [a, b, c] = [F[t], F[t + 1], F[t + 2]], A = V(a), B = V(b), C = V(c), x = M(a, b), y = M(b, c), z = M(c, a); tri.push(A, x, z, x, B, y, z, y, C, x, y, z); }
+  for (let t = 0; t < F.length; t += 3) { const [a, b, c] = [F[t], F[t + 1], F[t + 2]], A = V(a), B = V(b), C = V(c), x = M(a, b), y = M(b, c), z = M(c, a); tri.push(x, y, z);
+    // where two seams meet, a small triangle can lie between them with all its corners on a seam: a point in its middle tells it apart from the seam
+    for (const [v, V0, p, q, m] of [[a, A, x, z, [b, c]], [b, B, y, x, [c, a]], [c, C, z, y, [a, b]]]) { if (cornerDist[V0][0] > .02 || cornerDist[p][0] > .02 || cornerDist[q][0] > .02) { tri.push(V0, p, q); continue; } const o = vert('c' + v + ',' + t, of[v], eid(of[m[0]], of[m[1]]), .3, 0, [0, 1].map(k => uv[v][k] * .7 + (uv[m[0]][k] + uv[m[1]][k]) * .15), pan[v]); tri.push(V0, p, o, p, q, o, q, V0, o); } }
   // open edges: a rim as thick as the cloth and a strip that goes back up on the inside
   const inner = new Map(); for (let t = 0; t < F.length; t += 3) for (let q = 0; q < 3; q++) { const a = F[t + q]; (inner.get(a) || inner.set(a, []).get(a)).push(F[t + (q + 1) % 3], F[t + (q + 2) % 3]); }
   for (const p of panels) for (const e of p.edges) { const q = p.E[e.id]; if (e.kind !== 'hem' && e.kind !== 'waist' && e.kind !== 'none') continue; const pt = q.pts, dep = Math.min(hem, e.hem ?? hem), rimSet = new Set(q.idx);
