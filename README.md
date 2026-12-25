@@ -7,7 +7,7 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
-> **This is the `airy-ui` branch:** the same person and the same features in a quiet white interface. It is an independent version
+> **This version builds on `airy-ui`** and keeps the white studio and its controls. It is an independent version
 > and is not meant to be merged into `main`.
 >
 > - The page, the room and the controls share one colour. There is no floor, only the shadows; the stool, step and mug appear when an action needs them.
@@ -64,7 +64,7 @@ Not built: push reactions and ragdoll.
 `site/` is static: serve it with any web server and open `index.html` (three.js 0.187.0 comes from jsDelivr).
 
 ```sh
-git clone https://github.com/ndr3svt/humanLab.git
+git clone --branch feature/browser-realism https://github.com/ndr3svt/humanLab.git
 cd humanLab
 node tools/serve.mjs site 8123          # or: python3 -m http.server 8123 --directory site
 ```
@@ -77,8 +77,42 @@ where the browser has it, WebGL 2 otherwise; `?b=gl` forces WebGL 2.
 
 ![The editor: a portrait in the night light beside the face sliders](docs/media/editor.jpg)
 
-The editor has eleven tabs: Body, Face, Skin, Eyes, Hair, Clothes, Expression, Pose, Actions, Animate, Light. WASD or the arrow keys
-walk, Shift runs, Space jumps; drag to orbit, scroll to zoom. The recipe is at the bottom of the Light tab, with Copy and Load.
+WASD or the arrow keys walk, Shift runs and Space jumps. Drag empty space to orbit and scroll to zoom.
+On small screens the section rail scrolls horizontally. Use **Light → Recipe** to copy or reload a character.
+
+### Try the studio
+
+| Makeup and hair | Garment tailoring |
+| --- | --- |
+| ![Bronze makeup and long hair](docs/media/studio-portrait.jpg) | ![A pleated silk dress with the Tailor controls open](docs/media/studio-dress.jpg) |
+
+- **Clothes → Dress**, then **Tailor → Silk**. Add pleats, adjust the hem and try a little wind in **Physics**. Switch to denim to feel the extra weight. Each mesh garment keeps its own settings.
+- **Hair → Long** or **Ponytail**. Adjust shine and flyaways. Turn the character or start walking. Try changing damping, bend resistance and friction in **Physics**.
+- **Sculpt** selects the face, body, hands and arms, feet, top or bottom. Drag to move a patch. With **Inflate**, drag up or down along the surface normal. Radius is measured along the mesh. **Mirror** edits both sides. Hold Alt or choose **Orbit** to rotate. Use fitted clothing to see the torso and remove shoes to see the feet.
+- **Makeup** has Rose, Bronze and Plum presets. Pick colours and adjust the coverage, gloss, shadow, liner, blush and highlight. **Clear** resets the makeup.
+- **Eyes** and **Actions** offer **Cursor · eyes** and **Cursor · head**. Move over the canvas without pressing. Scripted actions, head poses and tracking can take priority.
+
+All these controls run in the page. Hosting the static `site/` directory is enough. The character still uses the same mesh files.
+The v1 recipe adds optional `makeup`, `gaze`, `physics`, `cuts` and `strokes` fields. Each drag stores a part name, anchor vertex, radius,
+local offset and mirror flag. The editor allows up to 128 strokes per recipe. Measurement sliders still report estimates from the underlying identity.
+
+```js
+const person = lab.recipe();
+person.clothes.top = 'dress';
+person.cuts.dress = { fabric: 'silk', length: 0.4, flare: 0.3, pleats: 0.5 };
+person.physics.wind = 0.35;
+person.hair.style = 'long';
+lab.load(person);
+await lab.ready;
+lab.lookAt([35, 160, 90], true); // target in world centimetres, eyes only
+```
+
+**Simulation limits.** Live uses two constraint passes on 254 to 510 control points per mesh. Fine uses five.
+Baked keeps the original pose folds and sway. Close-fitting pieces drawn on skin have no independent cloth.
+The solver adds movement to the fitted pose, transfers it through the existing cage weights, then resolves contact against nearby layers.
+The fabric presets approximate material behaviour. This editor reshapes existing cuts and does not draft or sew new patterns.
+Hair ribbons follow simulated guides. Contacts use nearby guide samples, a skull surface and a body proxy with a clothing allowance.
+Fast motion, deep folds and large edits can still cause clipping. There is no general cloth self-collision solver.
 
 ## Contribution
 
@@ -99,9 +133,9 @@ person you can design in the browser.
 | --- | --- |
 | Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
 | Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
-| Hair | Ten choices from shaved to ponytail and bun. Bob, long hair and ponytail are simulated: they swing, and lie on the skin and clothes instead of passing through |
+| Hair | Guide simulation for short crop, swept, curly, bob, long hair and ponytail. The buzz cut and bun remain fixed |
 | Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
-| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts and skirt. Trainers follow the feet. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
 | Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
 | Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
 | Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
@@ -283,7 +317,7 @@ arguments), then for movement `clips`,
 
 ## Checked
 
-Speed: 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
+Before this update, the original editor ran at 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
 without a GPU.
 
 | Check | Result |
@@ -308,7 +342,10 @@ Issues and pull requests are welcome on [GitHub](https://github.com/ndr3svt/huma
   someone looks, and say whether `?b=gl` changes anything.
 - **Pull requests:** branch from `main`, keep to one topic, and list the checks you ran. For anything visible, add a picture.
 
-There is no test runner and no CI; the checks are scripts.
+Run `node tools/drape-test.mjs` from the repository root for the seven mesh assets, material response, wind, time stepping and jumps in position.
+For the editor regression test, start the site on port 8123. With Node 24.2+, Playwright Core and Chromium in the development environment, run
+`CHROME_PATH=/path/to/chrome node tools/studio-test.mjs`. It opens a temporary profile and checks strokes, undo, redo, gaze, simulation and mobile overflow.
+These developer checks are optional for visitors.
 
 **Movement**, needs only Node. Prints foot drift and floor contact for each phase, on flat ground and with a step. It does not
 fail by itself, so compare the numbers with the table above:
