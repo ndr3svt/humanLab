@@ -20,14 +20,14 @@ export class Strands {
     this.hairs = make(geo, fibreMaterial(stage, u, V('hair')), LAYER.hair);
     const few = share(strip(new THREE.InstancedBufferGeometry(), seg)); few.instanceCount = Math.ceil(n * .4); this.edge = make(few, frontMaterial(stage, u, V('front')), LAYER.front); this.next = make(few, frontMaterial(stage, u, V('front'), true), LAYER.next);
     this.mesh = new THREE.Group(); this.mesh.add(this.hairs, this.edge, this.next);
-    // a few points all over the hair tell how much room it takes
-    this.probe = []; for (let i = 0; i < 260; i++) { const s = Math.floor((i + .5) / 260 * n); for (const f of [.35, .7, 1]) this.probe.push([s, Math.round(f * seg)]); }
+    // a few points all over the hair tell how much room it takes, from the roots on: tied up, a hair leaves the nape and ends at the crown
+    this.probe = []; for (let i = 0; i < 260; i++) { const s = Math.floor((i + .5) / 260 * n); for (const f of [0, .35, .7, 1]) this.probe.push([s, Math.round(f * seg)]); }
   }
-  // where a corner of a ribbon goes, and what the light has to know about it
+  // where a corner of a ribbon goes, and what the light has to know about it. gb.w: how far it gets along its guides with every corner; next to nothing: it hangs on their tips
   vertex(kind) {
     const { g, per, u } = this, K1 = g.seg + 1, GK = g.GK, seg = g.seg;
     const ga = attribute('ga', 'vec4'), gb = attribute('gb', 'vec4'), gc = attribute('gc', 'vec4'), cn = attribute('position', 'vec3'), k = int(floor(cn.y.add(1e-3))).toVar(), kf = cn.y.sub(float(k)).max(0).toVar(), i = int(T.instanceIndex).toVar(), row = i.div(int(per)).toVar(), col = i.sub(row.mul(int(per))).mul(int(K1)).toVar();
-    const R = q => textureLoad(this.pos, ivec2(col.add(q), row)), left = i => textureLoad(this.guides, ivec2(int(0), int(ga[i].add(.5)))).w, cut = left('x').mul(gb.x).add(left('y').mul(gb.y)).add(left('z').mul(gb.z)).max(.01).toVar(), t = cn.y.div(seg), x = cn.y.mul(gb.w), x0 = floor(x.min(GK - 1.001)).toVar(), f = x.sub(x0).min(1), c = ga.w.mul(smoothstep(.12, .7, t)).toVar(), w = gb.xyz.mul(c.oneMinus()).add(vec3(c, 0, 0)).toVar();
+    const R = q => textureLoad(this.pos, ivec2(col.add(q), row)), left = i => textureLoad(this.guides, ivec2(int(0), int(ga[i].add(.5)))).w, cut = left('x').mul(gb.x).add(left('y').mul(gb.y)).add(left('z').mul(gb.z)).max(.01).toVar(), t = cn.y.div(seg), x = T.select(gb.w.lessThan(1e-3), float(GK - 1), cn.y.mul(gb.w)).toVar(), x0 = floor(x.min(GK - 1.001)).toVar(), f = x.sub(x0).min(1), c = ga.w.mul(smoothstep(.12, .7, t)).toVar(), w = gb.xyz.mul(c.oneMinus()).add(vec3(c, 0, 0)).toVar();
     const at = (a, q) => textureLoad(this.guides, ivec2(int(q.add(.5)), int(a.add(.5)))).xyz, all = q => at(ga.x, q).mul(w.x).add(at(ga.y, q).mul(w.y)).add(at(ga.z, q).mul(w.z)).toVar();
     const near = q => R(k.add(int(q)).clamp(int(0), int(seg))), pa = near(-1).xyz.toVar(), pb = R(k).toVar(), pc = near(1).toVar(), pd = near(2).xyz.toVar(), d0 = all(x0), d1 = all(x0.add(1));
     const m0 = pc.xyz.sub(pa).mul(.5).toVar(), m1 = pd.sub(pb.xyz).mul(.5).toVar(), f2 = kf.mul(kf), f3 = f2.mul(kf), h01 = f2.mul(3).sub(f3.mul(2)).toVar(), dh = kf.sub(f2).mul(6).toVar();

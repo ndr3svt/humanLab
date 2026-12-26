@@ -73,7 +73,8 @@ export class Clothes {
   // on: these are the first frames of clothes that have just been put on
   take(r, bones, on) {
     if (r.second) { this.neural = r.second; if (r.second.why && !this.told) { this.told = true; this.second = null; this.cfg.solver = 'own'; console.warn('NeDO: ' + r.second.why); this.onSolver?.(r.second.why); } }
-    if (r.hair && this.strands) this.strands.take(r.hair); if (!r.long && !r.second) { this.ms += (r.ms - this.ms) * .1; if (this.w && (this.eased ? this.ms < 12 : this.ms > 26)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
+    // While a slider is moved, the hairdresser is often one style ahead of the picture. Guides of another style would pull these strands all over the place
+    if (r.hair && this.strands?.g.made === r.made) this.strands.take(r.hair); if (!r.long && !r.second) { this.ms += (r.ms - this.ms) * .1; if (this.w && (this.eased ? this.ms < 12 : this.ms > 26)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
     if (!on && (this.leaving.length || (this.any && !r.out.some(g => this.parts[g.slot]?.key === g.key)))) return; this.then = bones; for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key || (!p.worn && !on)) continue; p.worn = true; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; if (p.hard) { p.hard.update(g.v, 7, p.veil); p.hard.mesh.visible = this.live; } }
   }
   // joint motion since the frame the cloth was computed for

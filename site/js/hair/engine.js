@@ -12,14 +12,14 @@ export class HairEngine {
   // at: the way from the neutral pose to the one the body has now, so that hair falls over the shoulders instead of appearing in them
   // The guides are kept: scissors change the strands, not how the guides hang
   groom(cfg, at) {
-    const { x, E } = this, t0 = now(), key = JSON.stringify([{ ...cfg, brush: 0 }, this.heads, E.stamp]), was = this.n && this.key === key ? this.plan : null; this.fell = false; if (!was) this.n = 0; if (cfg.style === 'bald') { this.n = 0; return null; } this.shape(); E.pose(E.who.rest, E.who.bones); x.body_fresh(); E.pose(null, E.who.bones); const tmp = f => { const m = x.mark(), r = f(); x.release(m); return r; };
+    const { x, E } = this, t0 = now(), key = JSON.stringify([{ ...cfg, brush: 0 }, this.heads, E.stamp]), was = this.n && this.key === key ? this.plan : null; this.fell = false; if (!was) this.n = 0; this.made = (this.made || 0) + 1; if (cfg.style === 'bald') { this.n = 0; return null; } this.shape(); E.pose(E.who.rest, E.who.bones); x.body_fresh(); E.pose(null, E.who.bones); const tmp = f => { const m = x.mark(), r = f(); x.release(m); return r; };
     const g = groom(this.hd, cfg, {
       guides: o => this.guides(o),
       lift: (p, clear, n) => tmp(() => { const a = x.alloc(n * 16), b = x.alloc(n * 4); E.f32(a, n * 4).set(p); E.f32(b, n).set(clear); x.hair_lift(a, b, n, .25); p.set(E.f32(a, n * 4)); }),
       shade: (p, n, k, absorb) => tmp(() => { const a = x.alloc(n * k * 16), b = x.alloc(n * k * 4); E.f32(a, n * k * 4).set(p); x.hair_shade(a, n, k, absorb, b); return E.u8(b, n * k * 4).slice(); }) }, was); this.key = key; this.plan = g.plan; delete g.plan;
     this.still = g.still; const L = E.now, c = at ? Math.cos(at.yaw) : 1, s = at ? Math.sin(at.yaw) : 0; x.body_fresh();
     if (at && this.fell) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 48; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) for (const G of E.worn) x.cloth_wear(G.k, 7); this.params(1 / 60, { drag: r < n + 34 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } }
-    if (L) { x.body_fresh(); E.pose(L.rest, L.bones, Math.cos(L.yaw), Math.sin(L.yaw), L.x, L.y, L.z); } if (this.fell) this.first = !at; g.ms = now() - t0; return g;
+    if (L) { x.body_fresh(); E.pose(L.rest, L.bones, Math.cos(L.yaw), Math.sin(L.yaw), L.x, L.y, L.z); } if (this.fell) this.first = !at; g.ms = now() - t0; g.made = this.made; return g;
   }
   guides({ n, K: k, rest, lay, g, si, sw, settle, support, straight }) {
     this.fell = true;

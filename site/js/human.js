@@ -24,7 +24,7 @@ import { DEFAULT } from './recipe.js';
 import { FaceHair, hairUniforms } from './hair.js';
 import { Strands } from './hair/strands.js';
 import { Edits } from './hair/edits.js';
-import { V } from './hair/grow.js';
+import { V, hairline } from './hair/grow.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
 import { Ways, SHAPES } from './ways.js';
 
@@ -44,7 +44,7 @@ export class Human {
     this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); await this.clothes.set({});
   }
   build() {
-    const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
+    const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128); hairline(D.head);
     this.u = skinUniforms(); this.mu = makeupUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
     this.head = new Morph(D.head); this.ways = new Ways(D.ways); this.reach = this.ways.near(D.head.pos);
     this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });

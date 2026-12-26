@@ -7,6 +7,19 @@ export class Roots {                                         // area-weighted sa
   pick(R) { const x = R() * this.sum, c = this.c; let lo = 0, hi = c.length - 1; while (lo < hi) { const k = lo + hi >> 1; if (c[k] < x) lo = k + 1; else hi = k; } let u = R(), v = R(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const d = this.d, m = d.vmap, f = d.face; return { v: [m[f[lo * 3]], m[f[lo * 3 + 1]], m[f[lo * 3 + 2]]], b: [1 - u - v, u, v] }; }
   at(r, A, k = 3) { const o = []; for (let c = 0; c < k; c++) o.push(r.b[0] * A[r.v[0] * k + c] + r.b[1] * A[r.v[1] * k + c] + r.b[2] * A[r.v[2] * k + c]); return o; }
 }
+// The map says how far a point lies above the hairline. Behind the ears that line runs almost straight down, and around an ear it is the ear that ends the
+// hair: measured upwards, the hair would thin out within a few millimetres there and look chopped off. So the real way to the edge of the scalp is measured
+// once, on the average head, and is used where it is shorter: cm, positive under the hair. The forehead stays as it was
+export function hairline(d) {
+  const { pos: P, face: F, vmap: M, hr } = d, E = [];
+  for (let t = 0; t < F.length; t += 3) { const q = []; for (let k = 0; k < 3; k++) { const a = M[F[t + k]], b = M[F[t + (k + 1) % 3]], u = hr[a * 4] - 127.5, v = hr[b * 4] - 127.5; if (u > 0 !== v > 0) for (let c = 0; c < 3; c++) q.push(P[a * 3 + c] + (P[b * 3 + c] - P[a * 3 + c]) * u / (u - v)); } if (q.length === 6) E.push(...q); }
+  const L = Float32Array.from(E), n = P.length / 3;
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (y < 146) continue; let m = 9;
+    for (let j = 0; j < L.length; j += 6) { const dy = y - L[j + 1]; if (dy > 3.5 || dy < -3.5) continue; const dx = x - L[j], dz = z - L[j + 2]; if (dx * dx + dz * dz > 12) continue; const ux = L[j + 3] - L[j], uy = L[j + 4] - L[j + 1], uz = L[j + 5] - L[j + 2], t = Math.min(1, Math.max(0, (dx * ux + dy * uy + dz * uz) / (ux * ux + uy * uy + uz * uz + 1e-9))), e = (dx - ux * t) * (dx - ux * t) + (dy - uy * t) * (dy - uy * t) + (dz - uz * t) * (dz - uz * t); if (e < m) m = e; }
+    if (m < 9) { const way = (hr[i * 4] > 127.5 ? 1 : -1) * Math.sqrt(m) + .17; if (Math.abs(way) < Math.abs(hr[i * 4 + 3] / 255 - .5) * 8) hr[i * 4 + 3] = Math.round((way / 8 + .5) * 255); }
+  }
+}
 // radius of the skull by direction: a smooth stand-in for the head while a style is combed
 export class Skull {
   constructor(P, c, ear, N) { this.c = c; this.W = 72; this.H = 48; const g = this.g = new Float32Array(this.W * this.H); for (let i = 0; i < P.length; i += 3) { const d = [P[i] - c[0], P[i + 1] - c[1], P[i + 2] - c[2]], l = Math.hypot(...d); if (l > 17 || P[i + 1] < 148 || Math.abs(P[i]) > 9.5 || (ear && ear[i / 3 * 4 + 1] > 25)) continue; if (N && (N[i] * (P[i] - c[0]) + N[i + 1] * (P[i + 1] - c[1]) + N[i + 2] * (P[i + 2] - c[2])) < .45 * Math.hypot(P[i] - c[0], P[i + 1] - c[1], P[i + 2] - c[2])) continue; const [u, v] = this.uv(d, l); const k = (v | 0) * this.W + (u | 0) % this.W; if (l > g[k]) g[k] = l; } for (let it = 0; it < 6; it++) { const q = g.slice(); for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (!g[y * this.W + x]) { let m = 0, n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const yy = y + b; if (yy < 0 || yy >= this.H) continue; const h = g[yy * this.W + (x + a + this.W) % this.W]; if (h) { m += h; n++; } } if (n) q[y * this.W + x] = m / n; } g.set(q); } }

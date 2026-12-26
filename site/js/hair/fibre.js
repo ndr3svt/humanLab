@@ -74,9 +74,10 @@ export function fibreMaterial(stage, u, o) {
   })();
   m.mrtNode = T.mrt(Object.fromEntries(names.map((n, i) => [n, sheet[i]]))); for (const n of names) m.mrtNode.setBlendMode(n, one); return m;
 }
-// how far away the outermost hair is, seen at half the size with wider ribbons and without strays. behind: only what lies well behind that
+// how far away the outermost hair is, seen at half the size with wider ribbons and without strays: a single hair that hovers over the others would put
+// all of them into its shade and draw a dotted dark line beside itself. behind: only what lies well behind that
 export function frontMaterial(stage, u, o, behind) {
   const m = new THREE.NodeMaterial(), t = T.varyingProperty('float', 'hlFt'); m.side = THREE.DoubleSide;
-  m.positionNode = Fn(() => { const v = o.vertex(), cam = T.modelWorldMatrixInverse.mul(vec4(T.cameraPosition, 1)).xyz, view = cam.sub(v.p).toVar(), sd = normalize(cross(v.tg, view)); t.assign(v.t); return v.p.add(sd.mul(v.x).mul(v.w.mul(.7).max(view.length().mul(u.px).mul(1.4)))); })();
+  m.positionNode = Fn(() => { const v = o.vertex(), cam = T.modelWorldMatrixInverse.mul(vec4(T.cameraPosition, 1)).xyz, view = cam.sub(v.p).toVar(), sd = normalize(cross(v.tg, view)); t.assign(v.t); return v.p.add(sd.mul(v.x).mul(T.select(v.w.greaterThan(0), v.w.mul(.7).max(view.length().mul(u.px).mul(1.4)), float(0)))); })();
   m.fragmentNode = Fn(() => { const z = positionView.z.negate().sub(stage.hair.ref).toVar(); T.Discard(t.greaterThan(.88)); if (behind) { const f = textureLoad(stage.hair.front.texture, ivec2(T.screenCoordinate.xy)); T.Discard(z.lessThan(f.x.add(GAP))); } return vec4(z, 0, 0, 1); })(); return m;
 }

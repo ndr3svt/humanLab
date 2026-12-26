@@ -455,6 +455,7 @@ the numbers for photos come from pictures of invented people.
 | Six minutes of random movement, 18 people in random outfits, 15,122 steps | solver never failed |
 | A new piece grown from every one of the 675 edges of 21 garments, sewn on and walked in | 591 are worn without a failure, 84 edges are too short and the page says so. 56 of the new pieces lie in a tangle, and the page warns of it |
 | Hair | with the body held still it trembles by less than 0.01 mm (median); single hairs beside a collar by up to 2.3 mm. When the head leaps it grows no longer than 1.2 times its length |
+| Ten hairstyles with three settings each, on a woman and a man (`tools/hair.mjs`) | every strand is drawn at its own length (a bun was invisible, because its strands had none); at most 0.13 % of the hair lies outside the box in which light is followed (before 3.5 %, bright below a hard line). Styles changed faster than they can be combed: no strand gets longer; before, up to 4 times its length |
 | GLB file | no errors in the Khronos validator; opens in three.js and in Blender 5.2 with skeleton, textures and three movements |
 | Face from one photo, 60 random people of ours the solver had not seen (`tools/photo.mjs`; all rows seen from the front) | 0.93 mm off; the average face 1.13 mm. Closer than the average face for 51 of 60 |
 | The same, 26 people of ours with the faces of scans | 1.43 mm, with a second photo 1.37 mm; the average face 2.02 mm. Closer for all 26 |
@@ -498,6 +499,7 @@ node tools/clothes.mjs                   # clothes that go together and what the
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
 node tools/fit.mjs 40                    # dresses 40 random people and checks the fit
 node tools/inside.mjs 10 20              # is every arm still in its sleeve? Ten random people move for 20 seconds each
+node tools/hair.mjs                      # is every strand of every hairstyle drawn, lit and as long as it was combed?
 node tools/nedo.mjs                      # the neural solver: its gradients, and a dressed person who walks (needs WebGPU)
 node tools/marks.mjs work/own 0 200      # pictures for learning to read photos; pipeline/marks.py says how it goes on
 node tools/foreign.mjs work/foreign 1 60 # people from another program, ara3d, for the same purpose
