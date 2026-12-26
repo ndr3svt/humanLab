@@ -251,7 +251,7 @@ Every field is optional; what is missing comes from the default person, and numb
 
 | Field | Values |
 | --- | --- |
-| `coef` | MHR identity shapes 0 to 44: 0–19 body, 20–39 face. The editor's sliders solve for these |
+| `coef` | How this person differs from the average, in standard deviations. 0 to 44 are MHR's identity shapes: 0–19 body, 20–39 face, 40–44 hands; the editor's sliders solve for these. 45 to 76 are more shapes of the face, from scans of real people; so far only a face from a photo uses them |
 | `scale` | `height` in cm (145 to 205); `legs`, `arms`, `shoulders`, `hands`, `fingers`, `neck` from -1 to 1 |
 | `photo` | `true` if the face came from a photo: the person then always wears at least a T-shirt and trousers or a dress |
 | `sculpt` | What was shaped by hand, per part (`head`, `body`, `arms`, `feet`): moved points as compressed text. The editor writes it |
@@ -389,15 +389,17 @@ Light tab, 3D file. Everything is made in the tab (`site/js/out/`) and saved by 
 Face tab, From a photo. The picture is read in the tab and forgotten with it. `site/js/photo/` does it in four steps:
 
 1. The face tracker from the Animate tab finds 468 points and how far mouth, brows and eyes are from calm.
-2. The solver looks for the twenty MHR face shapes, the turn of the head and the distance of the camera that explain the points best. It knows from 480 pictures of 240 random people
-   of ours how the tracker errs (`tools/marks.mjs`, `pipeline/marks.py`): unusual faces are drawn towards the usual, and whole mouths or eyes are shifted at once.
-3. The tracker is asked about our own head too, seen from the same side. Where it is wrong there, by an amount that is known, it is wrong in the photo as well. Twice is enough.
+2. The solver looks for the shape of the face, the turn of the head and the distance of the camera that explain the points best. The shape is MHR's twenty face shapes and thirty-two
+   more: the most common ways in which scanned faces of real people (ICT-FaceKit) differ beyond those twenty (`site/js/ways.js`, `pipeline/ways.py`).
+3. The tracker makes mistakes of its own, and the solver knows them: unusual faces are drawn towards the usual, whole mouths or eyes are shifted at once. They were learned from pictures
+   of 750 people whose shape is known (`pipeline/marks.py`): our own, ours with the faces of the scans, and people from another program, [ara3d](https://www.npmjs.com/package/ara3d), so that
+   it does not only work on our own way of drawing. A smaller part comes from pictures that look like photos, of adults who do not exist: on average they have to be average faces.
 4. Skin tone and iris are chosen so that they look here, in studio light, as they look there. Hair takes the colour it shows between hairline and crown.
 
 **A face from a photo may belong to a real person.** So such a person always stays dressed: swimsuit, sports top and underwear are not offered, and clothes cannot be taken off in
 Sculpt. The recipe remembers it (`photo: true`); a new or random person is free of it. Please only use pictures of yourself, or of adults who have agreed.
 
-Limits: twenty shapes catch proportions, not every feature; go on with the sliders or in Sculpt. Calm faces from the front work best. Glasses, beards and wrinkles are not taken over, and neither is
+Limits: the points of the tracker catch proportions, not every feature; go on with the sliders or in Sculpt. Calm faces from the front work best. Glasses, beards and wrinkles are not taken over, and neither is
 the hairstyle. Hair colour is read above the forehead; where it cannot be told, it stays as it was, and the page says so. Shiny hair tied back tightly and buzz cuts can come out too light, and coloured
 light shifts the skin.
 
@@ -409,7 +411,8 @@ PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `ba
 `cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then the rest of the body
 `build_body`, `build_feet`, `ao_bare`, `bake_body` and the newer clothes `cut2`, `drape2`, `export2` (piece names as
 arguments), then for movement `clips`,
-`export_motion` and `test_motion.mjs` (foot drift and floor contact). `marks` learns what is needed to read photos from the pictures of `tools/marks.mjs`.
+`export_motion` and `test_motion.mjs` (foot drift and floor contact). For reading photos: `ways` turns ICT-FaceKit's scans into
+more face shapes, `foreign` finds out where our face lies on people from another program, and `marks` learns the tracker's mistakes from the pictures of `tools/marks.mjs` and `tools/foreign.mjs`.
 `squeeze` compresses the `.bin` files last; the page unpacks them. Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
 
 ## Checked
@@ -436,8 +439,9 @@ the numbers for photos come from pictures of invented people.
 | A new piece grown from every one of the 675 edges of 21 garments, sewn on and walked in | 591 are worn without a failure, 84 edges are too short and the page says so. 56 of the new pieces lie in a tangle, and the page warns of it |
 | Hair with the body held still | trembles by 0.02 mm (median), 0.3 mm at worst; before step 1 it was 0.22 and about 5 mm |
 | GLB file | no errors in the Khronos validator; opens in three.js and in Blender 5.2 with skeleton, textures and three movements |
-| Face from one photo, 32 people the solver had not seen | 0.73 mm off as seen from the front, 1.11 mm in 3D; the average face 1.22 and 1.67 mm. With a second photo 0.70 and 1.04 mm |
-| The same with a smile, raised brows, an open laugh (4 people) | 0.84, 0.99 and 1.13 mm against 0.80 mm with a calm face |
+| Face from one photo, 60 random people of ours the solver had not seen (`tools/photo.mjs`; all rows seen from the front) | 0.93 mm off; the average face 1.13 mm. Closer than the average face for 51 of 60 |
+| The same, 26 people of ours with the faces of scans | 1.43 mm, with a second photo 1.37 mm; the average face 2.02 mm. Closer for all 26 |
+| The same, 60 people from another program (ara3d), with its own heads, skin, hair, beards and light | 1.99 mm, with a second photo 1.88 mm; the average face 2.10 mm. Closer for 38 of 60; hardly better than the average where a beard or hair hides the face |
 | Skin read from a photo in four kinds of light, with random exposure and white balance, 64 people | usually off by a factor of 1.24 in melanin; the named tones are 1.4 to 1.9 apart |
 | Hair colour read from pictures of 88 people of ours, on plain and busy backgrounds | none of the 8 bare heads is taken for hair; 13 of 80 heads of hair cannot be told and keep their colour; the others are usually off by a factor of 1.9 in brightness, darkest for coils, lightest for shiny tied hair |
 | NeDO: slope of its energy in the shaders against finite differences (`tools/nedo.mjs`) | at most 2.4 millionths off |
@@ -445,7 +449,7 @@ the numbers for photos come from pictures of invented people.
 | Worker time per frame for cloth and hair, two-core machine | median 10 to 22 ms, of which hair 1.4 to 4 ms; three layers are the slowest |
 | Page time per frame without drawing, same machine | median 8 to 12 ms |
 | Sewing an outfit / combing a style, same machine | 1.2 to 4 s / 0.5 to 1.1 s |
-| Reading a photo, same machine without a GPU | about 15 s, nearly all of it for drawing our own head twice |
+| Reading a photo, same machine without a GPU | about 4 s, on top of fetching the face tracker once |
 
 ## Contributing
 
@@ -477,7 +481,9 @@ node tools/clothes.mjs                   # clothes that go together and what the
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
 node tools/fit.mjs 40                    # dresses 40 random people and checks the fit
 node tools/nedo.mjs                      # the neural solver: its gradients, and a dressed person who walks (needs WebGPU)
-node tools/marks.mjs work 0 240          # pictures for reading photos; then python3 pipeline/marks.py work
+node tools/marks.mjs work/own 0 200      # pictures for learning to read photos; pipeline/marks.py says how it goes on
+node tools/foreign.mjs work/foreign 1 60 # people from another program, ara3d, for the same purpose
+node tools/photo.mjs work/foreign        # how close the face from a photo comes
 ```
 
 These scripts contain the paths of the machine they were written on. Change `executablePath` to your Chrome and
@@ -498,6 +504,9 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
   mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217. Free to use, also commercially, but the
   motion data itself may not be resold.
 - Tracking and photos: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
+- Thirty-two of the face shapes: the most common differences between the faces of [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), Copyright USC Institute for Creative Technologies, MIT. **Modified.**
+- Test faces for reading photos, not part of this repository: [ara3d](https://www.npmjs.com/package/ara3d) (MIT) with MakeHuman data (CC0), and pictures of people who do not exist from
+  [SFHQ](https://github.com/SelfishGene/SFHQ-dataset) by David Beniaguev (MIT).
 - Neural cloth solver: the [Neural Deformable Optimizer](https://github.com/zhojyu/nedo) by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen,
   in the WebGPU port [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Ozturk with a network trained by him, both Apache 2.0. **Modified.**
 - Rendering: [three.js](https://threejs.org) (MIT).
@@ -512,6 +521,7 @@ Human Lab is under the [Apache License 2.0](LICENSE). What it builds on keeps it
 | CMU motion capture, retargeted in `site/data/motion.bin` | Free to use, also commercially; the motion data itself may not be resold | [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu) |
 | MediaPipe Tasks Vision and its models (Google), in `site/data/track/` and `site/js/track/vision_bundle.js` | Apache 2.0 | [`licenses/MediaPipe-Apache-2.0.txt`](licenses/MediaPipe-Apache-2.0.txt), also shipped as `site/data/track/MEDIAPIPE-LICENSE.txt` |
 | NeDO and three-drape, in `site/js/cloth/nedo.js` and `site/data/nedo.bin`, modified | Apache 2.0 | [`licenses/NeDO-Apache-2.0.txt`](licenses/NeDO-Apache-2.0.txt), also shipped as `site/data/NEDO-LICENSE.txt` |
+| ICT-FaceKit (USC ICT), reduced to 32 shapes in `site/data/ways.bin` | MIT | [`licenses/ICT-FaceKit-MIT.txt`](licenses/ICT-FaceKit-MIT.txt), also shipped as `site/data/ICT-LICENSE.txt` |
 | three.js | MIT | Loaded from jsDelivr, not part of this repository |
 
-If you pass the site on, keep `site/data/CREDITS.txt`, `site/data/MHR-LICENSE.txt`, `site/data/NEDO-LICENSE.txt` and `site/data/track/MEDIAPIPE-LICENSE.txt` with it.
+If you pass the site on, keep `site/data/CREDITS.txt`, `site/data/MHR-LICENSE.txt`, `site/data/ICT-LICENSE.txt`, `site/data/NEDO-LICENSE.txt` and `site/data/track/MEDIAPIPE-LICENSE.txt` with it.

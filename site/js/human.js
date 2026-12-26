@@ -26,6 +26,7 @@ import { Strands } from './hair/strands.js';
 import { Edits } from './hair/edits.js';
 import { V } from './hair/grow.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
+import { Ways, SHAPES } from './ways.js';
 
 // the band that holds a tail or a bun
 function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
@@ -33,9 +34,9 @@ function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
   for (let i = 0; i < n; i++) { p.setXYZ(i, ...V.add(at, e([p.getX(i), p.getY(i), p.getZ(i)]))); q.setXYZ(i, ...e([q.getX(i), q.getY(i), q.getZ(i)])); si[i * 4] = joint; sw[i * 4] = 65535; } g.setAttribute('si', new THREE.BufferAttribute(si, 4)); g.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; return o;
 }
 export class Human {
-  constructor(stage, base = './data/', opt = {}) { this.stage = stage; this.base = base; this.opt = opt; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(45); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
+  constructor(stage, base = './data/', opt = {}) { this.stage = stage; this.base = base; this.opt = opt; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(SHAPES); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
   async loadAssets(progress = () => {}) {
-    const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', noise: 'noise.jpg' };
+    const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin', ways: 'ways.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', noise: 'noise.jpg' };
     const total = Object.keys(files).length + Object.keys(img).length; let done = 0; const tick = () => progress(++done / total);
     this.buf = async f => { const r = await fetch(this.base + f); if (!r.ok) throw new Error('Could not load ' + f); return inflate(await r.arrayBuffer()); };
     const D = this.D = {}, X = this.X = {};
@@ -45,7 +46,7 @@ export class Human {
   build() {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
     this.u = skinUniforms(); this.mu = makeupUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
-    this.head = new Morph(D.head);
+    this.head = new Morph(D.head); this.ways = new Ways(D.ways); this.reach = this.ways.near(D.head.pos);
     this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
     this.arms = new Morph(D.arms); this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
@@ -68,7 +69,7 @@ export class Human {
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
   setIdentity(quick) { this.once = false; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
-    this.measureLegs(); this.head.identity(this.coef); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
+    this.measureLegs(); this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
     for (const e of this.eyes) e.R -= .03;

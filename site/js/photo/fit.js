@@ -1,16 +1,19 @@
-// From points in a photo to the shape of a head. The points that the face tracker finds are matched with the same places on our own head; then those twenty
-// face shapes, that turn of the head and that distance of the camera are looked for which explain the points best, without leaving what real faces look like.
-// The tracker makes mistakes of its own: whole mouths or eyes a little aside, and unusual faces drawn towards the usual. How, was measured on pictures of
-// people whose shape is known (tools/marks.mjs), and the solver takes it into account. Pure arithmetic: runs in the page and in Node.
+// From points in a photo to the shape of a head. The points that the face tracker finds are matched with the same places on our own head; then that shape, that turn of the
+// head and that distance of the camera are looked for which explain the points best, without leaving what real faces look like. A shape is our twenty face shapes and,
+// beyond them, the ways in which scanned real faces differ from what those twenty can say. The tracker makes mistakes of its own: whole mouths or eyes a little aside, and
+// unusual faces drawn towards the usual. How, was measured on people whose shape is known, and the solver takes it into account (pipeline/marks.py). Pure arithmetic: runs in
+// the page and in Node.
+import { FIRST, WAYS } from '../ways.js';
 const { hypot, abs, min, max, sin, cos, sqrt, exp } = Math;
-export const FACE = Array.from({ length: 20 }, (_, i) => 20 + i), MID = [0, 159, 6], POINTS = 468, SHARE = 20;
+// the shapes of the face by their numbers in a recipe: MHR's twenty, and those of ways.js
+export const FACE = Array.from({ length: 20 + WAYS }, (_, i) => i < 20 ? 20 + i : FIRST + i - 20), MID = [0, 159, 6], POINTS = 468;
 // the usual face of men and women, and how far people stray from it
-const MEAN = { m: { 20: -.1, 24: -.8, 25: -.7, 26: -.4 }, f: { 20: -1.35, 24: -.35, 25: -.6, 26: .15 } }; export const WIDE = 1;
+const MEAN = { m: { 20: -.1, 24: -.8, 25: -.7, 26: -.4 }, f: { 20: -1.35, 24: -.35, 25: -.6, 26: .15 } };
 export const average = sex => Object.fromEntries(FACE.map(k => [k, MEAN[sex][k] || 0]));
 /* what is known about the tracker, from site/data/marks.bin. at: the vertex of our head that each point means; off: where it lies beside it on average (cm in the picture, x and y); w: how far each
-   point can be trusted (1/cm2); zero: 52 values it reads off a calm face; more: how the points answer to the face shapes beyond what the head itself does; pat: patterns of its mistakes */
+   point can be trusted (1/cm2); zero: 52 values it reads off a calm face; more: how the points answer to every shape beyond what the head itself does; pat: patterns of its mistakes, m of them */
 export function marks(b) {
-  const n = POINTS, v = new DataView(b), m = v.getUint16(0, true), s = v.getFloat32(4, true); let o = 8; const take = (T, k) => { const a = new T(b.slice(o, o + k * T.BYTES_PER_ELEMENT)); o += k * T.BYTES_PER_ELEMENT; return a; }, at = take(Uint16Array, n), off = Float32Array.from(take(Int16Array, n * 2), x => x / 1000), w = Float32Array.from(take(Uint8Array, n * 2), x => x), zero = Float32Array.from(take(Uint8Array, 52), x => x / 255), size = take(Float32Array, m), more = Float32Array.from(take(Int8Array, n * 2 * SHARE), x => x * s), pat = Float32Array.from(take(Int8Array, n * 2 * m), x => x / 127); for (let i = 0; i < pat.length; i++) pat[i] *= size[i % m]; return { at, off, w, zero, more, pat, m };
+  const n = POINTS, v = new DataView(b), m = v.getUint16(0, true), T = v.getUint16(2, true), s = v.getFloat32(4, true); let o = 8; const take = (A, k) => { const a = new A(b.slice(o, o + k * A.BYTES_PER_ELEMENT)); o += k * A.BYTES_PER_ELEMENT; return a; }, at = take(Uint16Array, n), off = Float32Array.from(take(Int16Array, n * 2), x => x / 1000), w = Float32Array.from(take(Uint8Array, n * 2), x => x), zero = Float32Array.from(take(Uint8Array, 52), x => x / 255), size = take(Float32Array, m), more = Float32Array.from(take(Int8Array, n * 2 * T), x => x * s), pat = Float32Array.from(take(Int8Array, n * 2 * m), x => x / 127); for (let i = 0; i < pat.length; i++) pat[i] *= size[i % m]; return { at, off, w, zero, more, pat, m, T };
 }
 // solve A x = b for a symmetric positive matrix, in place
 export function solve(A, b, n) {
@@ -19,22 +22,21 @@ export function solve(A, b, n) {
 }
 const turn = (R, w) => { const a = hypot(...w); if (a < 1e-12) return R; const [x, y, z] = w.map(v => v / a), c = cos(a), s = sin(a), t = 1 - c, Q = [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c], o = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = Q[i * 3] * R[j] + Q[i * 3 + 1] * R[3 + j] + Q[i * 3 + 2] * R[6 + j]; return o; };
 /* views: [{ at: Float32Array(n*2) points in the photo in pixels, y down; rest: Float64Array(n*3) those places on the head, with all face shapes at zero and the expression of the photo;
-   off: the tracker's mistakes in this very view, if they were measured, instead of the usual ones, more: how much to trust the points then;
    moves: [{ by: Float64Array(n*3), sd }] ways the mouth may be different from what rest says, how each moves the places, and how much of it is likely;
-   far: { is, sd } what is known about the distance of the camera, as 1/cm }], slope: Float64Array(n*3*20) how the places move with the face shapes, K: from marks().
+   far: { is, sd } what is known about the distance of the camera, as 1/cm }], slope: Float64Array(n*T*3) how the places move with the shapes, K: from marks().
    Returns { coef: { 20: … }, views: [{ R, x, y, s, far, moved: how much of each move }], error: what is left over between the points and the head, in cm } */
-export function fit(views, slope, K, { sex = 'm', wide = WIDE, rounds = 30, still = false } = {}) {
-  const F = still ? 0 : 20, mu = Float64Array.from(FACE, k => MEAN[sex][k] || 0), c = mu.slice(), m = K.m, X0 = max(0, ...views.map(v => v.moves?.length || 0)), V = views.map(v => begin(v, slope, mu)), P = 7 + m + X0, N = F + P * V.length, S = F + P; let error = 0;
+export function fit(views, slope, K, { sex = 'm', wide = 1, rounds = 30, still = false } = {}) {
+  const T = K.T, W3 = T * 3, F = still ? 0 : T, mu = Float64Array.from(FACE, k => MEAN[sex][k] || 0), c = mu.slice(), m = K.m, X0 = max(0, ...views.map(v => v.moves?.length || 0)), V = views.map(v => begin(v, slope, mu, T)), P = 7 + m + X0, N = F + P * V.length, S = F + P; let error = 0;
   for (let it = 0; it < rounds; it++) {
     const H = new Float64Array(N * N), g = new Float64Array(N), A = new Float64Array(S), B = new Float64Array(S); let sum = 0, cnt = 0;
     V.forEach((v, q) => {
-      const { R, src, u, e: amount } = v, o = F + P * q, { at, rest, off = K.off, more = 1, moves = [] } = src, soft = it < 5 ? .7 : .28, sure = more / (1 + 20 * (1 - max(0, R[8]))),   // a head turned away is read less well
+      const { R, src, u, e: amount } = v, o = F + P * q, { at, rest, off = K.off, moves = [] } = src, soft = it < 5 ? .7 : .28, sure = 1 / (1 + 20 * (1 - max(0, R[8]))),   // a head turned away is read less well
         idx = k => k < F ? k : o + k - F;
       for (let i = 0; i < POINTS; i++) {
-        const D = i * 60, E = i * 2 * SHARE, G = i * 2 * m; let x = rest[i * 3] - MID[0], y = rest[i * 3 + 1] - MID[1], z = rest[i * 3 + 2] - MID[2], bx = off[i * 2], by = off[i * 2 + 1]; for (let k = 0; k < 20; k++) { x += c[k] * slope[D + k * 3]; y += c[k] * slope[D + k * 3 + 1]; z += c[k] * slope[D + k * 3 + 2]; bx += (c[k] - mu[k]) * K.more[E + k]; by += (c[k] - mu[k]) * K.more[E + SHARE + k]; } for (let k = 0; k < m; k++) { bx += u[k] * K.pat[G + k]; by += u[k] * K.pat[G + m + k]; } moves.forEach(({ by }, k) => { x += amount[k] * by[i * 3]; y += amount[k] * by[i * 3 + 1]; z += amount[k] * by[i * 3 + 2]; });
+        const D = i * W3, E = i * 2 * T, G = i * 2 * m; let x = rest[i * 3] - MID[0], y = rest[i * 3 + 1] - MID[1], z = rest[i * 3 + 2] - MID[2], bx = off[i * 2], by = off[i * 2 + 1]; for (let k = 0; k < T; k++) { x += c[k] * slope[D + k * 3]; y += c[k] * slope[D + k * 3 + 1]; z += c[k] * slope[D + k * 3 + 2]; bx += (c[k] - mu[k]) * K.more[E + k]; by += (c[k] - mu[k]) * K.more[E + T + k]; } for (let k = 0; k < m; k++) { bx += u[k] * K.pat[G + k]; by += u[k] * K.pat[G + m + k]; } moves.forEach(({ by }, k) => { x += amount[k] * by[i * 3]; y += amount[k] * by[i * 3 + 1]; z += amount[k] * by[i * 3 + 2]; });
         const X = R[0] * x + R[1] * y + R[2] * z, Y = R[3] * x + R[4] * y + R[5] * z, Z = R[6] * x + R[7] * y + R[8] * z, e = 1 / max(.2, 1 - v.far * Z), ex = (at[i * 2] - v.x) / v.s - X * e - bx, ey = (v.y - at[i * 2 + 1]) / v.s - Y * e - by;
         // one small step of every unknown, seen in the picture in centimetres: face shapes, turn, place, size, distance, patterns
-        const far = v.far * e * e; for (let k = 0; k < F; k++) { const a = slope[D + k * 3], b = slope[D + k * 3 + 1], d = slope[D + k * 3 + 2], t = R[6] * a + R[7] * b + R[8] * d; A[k] = (R[0] * a + R[1] * b + R[2] * d) * e + X * far * t + K.more[E + k]; B[k] = (R[3] * a + R[4] * b + R[5] * d) * e + Y * far * t + K.more[E + SHARE + k]; }
+        const far = v.far * e * e; for (let k = 0; k < F; k++) { const a = slope[D + k * 3], b = slope[D + k * 3 + 1], d = slope[D + k * 3 + 2], t = R[6] * a + R[7] * b + R[8] * d; A[k] = (R[0] * a + R[1] * b + R[2] * d) * e + X * far * t + K.more[E + k]; B[k] = (R[3] * a + R[4] * b + R[5] * d) * e + Y * far * t + K.more[E + T + k]; }
         A[F] = X * far * Y; B[F] = -Z * e + Y * far * Y; A[F + 1] = Z * e - X * far * X; B[F + 1] = -Y * far * X; A[F + 2] = -Y * e; B[F + 2] = X * e; A[F + 3] = 1; B[F + 3] = 0; A[F + 4] = 0; B[F + 4] = 1; A[F + 5] = X * e; B[F + 5] = Y * e; A[F + 6] = X * Z * e * e; B[F + 6] = Y * Z * e * e; for (let k = 0; k < m; k++) { A[F + 7 + k] = K.pat[G + k]; B[F + 7 + k] = K.pat[G + m + k]; }
         for (let k = 0; k < X0; k++) { const d = moves[k]?.by, a = d ? d[i * 3] : 0, b = d ? d[i * 3 + 1] : 0, c = d ? d[i * 3 + 2] : 0, t = R[6] * a + R[7] * b + R[8] * c; A[F + 7 + m + k] = (R[0] * a + R[1] * b + R[2] * c) * e + X * far * t; B[F + 7 + m + k] = (R[3] * a + R[4] * b + R[5] * c) * e + Y * far * t; }
         const r2 = ex * ex + ey * ey, rob = 1 / (1 + r2 / (soft * soft)) ** 2, wx = K.w[i * 2] * rob * sure, wy = K.w[i * 2 + 1] * rob * sure; sum += min(r2, 1); cnt++;
@@ -50,8 +52,8 @@ export function fit(views, slope, K, { sex = 'm', wide = WIDE, rounds = 30, stil
   return { coef: Object.fromEntries(FACE.map((k, i) => [k, c[i]])), views: V.map(({ R, x, y, s, far, e }) => ({ R, x, y, s, far, moved: [...e] })), error };
 }
 // a first guess: size and place from the spread of the points, the head facing the camera
-function begin(src, slope, mu) {
-  const n = POINTS, X = new Float64Array(n), Y = new Float64Array(n); for (let i = 0; i < n; i++) { X[i] = src.rest[i * 3] - MID[0]; Y[i] = src.rest[i * 3 + 1] - MID[1]; for (let k = 0; k < 20; k++) { X[i] += mu[k] * slope[i * 60 + k * 3]; Y[i] += mu[k] * slope[i * 60 + k * 3 + 1]; } } const mean = f => { let s = 0; for (let i = 0; i < n; i++) s += f(i); return s / n; }, a = mean(i => src.at[i * 2]), b = mean(i => src.at[i * 2 + 1]), c = mean(i => X[i]), d = mean(i => Y[i]);
+function begin(src, slope, mu, T) {
+  const n = POINTS, X = new Float64Array(n), Y = new Float64Array(n); for (let i = 0; i < n; i++) { X[i] = src.rest[i * 3] - MID[0]; Y[i] = src.rest[i * 3 + 1] - MID[1]; for (let k = 0; k < T; k++) { X[i] += mu[k] * slope[i * T * 3 + k * 3]; Y[i] += mu[k] * slope[i * T * 3 + k * 3 + 1]; } } const mean = f => { let s = 0; for (let i = 0; i < n; i++) s += f(i); return s / n; }, a = mean(i => src.at[i * 2]), b = mean(i => src.at[i * 2 + 1]), c = mean(i => X[i]), d = mean(i => Y[i]);
   const u = mean(i => (src.at[i * 2] - a) ** 2 + (src.at[i * 2 + 1] - b) ** 2), v = mean(i => (X[i] - c) ** 2 + (Y[i] - d) ** 2), p = mean(i => (X[i] - c) * (src.at[i * 2] - a) - (Y[i] - d) * (src.at[i * 2 + 1] - b)), q = mean(i => -(X[i] - c) * (src.at[i * 2 + 1] - b) - (Y[i] - d) * (src.at[i * 2] - a)), s = sqrt(u / v), R = turn([1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, Math.atan2(q, p)]); return { src, R, s, x: a - s * (R[0] * c + R[1] * d), y: b + s * (R[3] * c + R[4] * d), far: src.far?.is ?? .011, u: new Float64Array(64), e: new Float64Array(8) };
 }
 // which way the head looks in the photo, in degrees: to the side, up or down, tilted
