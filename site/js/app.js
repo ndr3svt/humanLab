@@ -4,6 +4,7 @@ import { Editor } from './editor.js';
 import { Pace } from './pace.js';
 import { View } from './ui/view.js';
 const $ = s => document.querySelector(s), q = new URLSearchParams(location.search), canvas = $('#view');
+const KEY = 'human-lab-realism'; // the older versions are served at the same address and would drop what they do not know: coat, make-up, sculpting
 let failed = false; // files still arriving must not write over the reason
 const fail = m => { failed = true; $('#load').hidden = false; $('#msg').textContent = m; $('#bar').hidden = true; };
 async function main(saved) {
@@ -11,8 +12,8 @@ async function main(saved) {
   try { lab = await HumanLab.create({ canvas, webgl: q.get('b') === 'gl', hairQuality: coarse ? .55 : 1, clothQuality: coarse ? .65 : 1, onProgress: f => { if (failed) return; $('#bar i').style.width = Math.round(f * 100) + '%'; $('#msg').textContent = 'Loading the character, ' + Math.round(f * 100) + '%'; } }); }
   catch (e) { console.warn(e); return fail(/load|fetch|network|stream|compress/i.test(e.message) ? /* each browser has its own words for a broken line */ 'The character data did not arrive. Check the connection and reload the page.' : 'This page needs WebGPU or WebGL 2, and this browser offers neither. Try a current version of Chrome, Edge, Safari or Firefox with hardware acceleration on.'); }
   const h = lab.human, st = lab.stage, rig = new CameraRig(st, h, canvas), input = new Input(rig, h); input.bindStick($('#pad'), $('#knob'));
-  let first = saved?.recipe; if (!first) try { first = JSON.parse(localStorage.getItem('human-lab-recipe') || 'null'); } catch { } if (first) try { lab.load(first); } catch { }
-  const ed = new Editor(lab, rig, input, document.body); ed.onChange = r => { try { localStorage.setItem('human-lab-recipe', JSON.stringify(r)); } catch { } };
+  let first = saved?.recipe; if (!first) try { first = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('human-lab-recipe') || 'null'); } catch { } if (first) try { lab.load(first); } catch { }
+  const ed = new Editor(lab, rig, input, document.body); ed.onChange = r => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { } };
   if (saved?.tab) ed.show(saved.tab); window.claude?.hot?.snapshot?.(() => ({ recipe: lab.recipe(), tab: ed.tab }));
   // as sharp as the machine allows: a very large window starts a little coarser and becomes finer while there is time to spare
   const best = () => Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2), pace = new Pace(best(), { start: Math.min(best(), Math.max(1, Math.sqrt(4.4e6 / Math.max(1, canvas.parentElement.clientWidth * canvas.parentElement.clientHeight)))) }); let cpu = 0;
