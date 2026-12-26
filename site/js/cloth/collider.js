@@ -1,6 +1,6 @@
 // What cloth and hair can touch: the skin of the current person, thinned out to evenly spaced points that still carry
 // the original joint weights. Only these few thousand positions travel to the physics thread each frame.
-export const LIMB = { torso: 0, armL: 1, armR: 2, legL: 3, legR: 4, neck: 5, hand: 6, under: 7 };
+export const LIMB = { torso: 0, armL: 1, armR: 2, legL: 3, legR: 4, head: 5, hand: 6, under: 7 };
 export class Collider {
   // sets: [{ m: a mesh with .cur positions and .d data, limb(i, x, y, z) -> label or -1, cell: spacing in cm }]
   constructor(sets) {
@@ -43,14 +43,14 @@ export function restNormals(P, tri, n) {
   const N = new Float32Array(n * 3); for (let t = 0; t < tri.length; t += 3) { const a = tri[t] * 3, b = tri[t + 1] * 3, c = tri[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } }
   for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.hypot(N[i], N[i + 1], N[i + 2]) || 1); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; } return N;
 }
-// the sets used for clothes: torso, legs, arms with hands, the neck, and the feet or shoes
+// the sets used for clothes: torso, legs, arms with hands, the neck and the head above it, and the feet or shoes
 export function bodySets(h, names) {
   const leg = /_(upleg|lowleg|foot|talocrural|subtalar|transversetarsal|ball)/, limbOf = d => { const own = names.map(n => leg.test(n) ? (n[0] === 'l' ? LIMB.legL : LIMB.legR) : LIMB.torso); return i => { let b = 0; for (let q = 1; q < 4; q++) if (d.sw[i * 4 + q] > d.sw[i * 4 + b]) b = q; return own[d.si[i * 4 + b]]; }; }, body = limbOf(h.body.d), hand = names.map(n => /_(wrist|thumb|index|middle|ring|pinky)/.test(n) && !/twist/.test(n));
   const isHand = i => { const d = h.arms.d; let b = 0; for (let q = 1; q < 4; q++) if (d.sw[i * 4 + q] > d.sw[i * 4 + b]) b = q; return hand[d.si[i * 4 + b]]; };
   return [
     { m: h.body, limb: i => body(i), cell: 1.5 },
     { m: h.arms, limb: (i, x) => isHand(i) ? LIMB.hand : x > 0 ? LIMB.armL : LIMB.armR, cell: l => l === LIMB.hand ? 1.25 : 1.9 },
-    { m: h.head, limb: (i, x, y, z) => y < 152 && z < (y > 149 ? 5 : 9) ? LIMB.torso : -1, cell: 1.6 },
+    { m: h.head, limb: (i, x, y, z) => y < 152 && z < (y > 149 ? 5 : 9) ? LIMB.torso : LIMB.head, cell: l => l === LIMB.head ? 2.7 : 1.6 },
     { m: h.feet, limb: (i, x) => x > 0 ? LIMB.legL : LIMB.legR, cell: 1.7 },
   ];
 }

@@ -98,7 +98,7 @@ export class Human {
   async wear(c, bareOK) {
     const key = this.want = JSON.stringify([sewn(c), bareOK, c.sex, this.shape]), f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], oI = OUTER[f.outer], fI = FEET[f.feet];
     if (fI.file && !this.files[fI.file]) this.files[fI.file] = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin')));
-    if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = [], add = (slot, I) => { if (!I.cut) return; const parts = {}; for (const k in c[slot + 'Parts'] || {}) if (c[slot + 'Parts'][k].f) parts[k] = c[slot + 'Parts'][k].f; list.push({ slot, id: I.cut, cut: c[slot + 'Cut'], moves: c[slot + 'Moves'], fabric: auto(c[slot + 'Fabric']), parts, covered: slot === 'top' && !!oI.cut || undefined }); };
+    if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = [], add = (slot, I) => { if (!I.cut) return; const parts = {}; for (const k in c[slot + 'Parts'] || {}) if (c[slot + 'Parts'][k].f) parts[k] = c[slot + 'Parts'][k].f; list.push({ slot, id: I.cut, cut: c[slot + 'Cut'], moves: c[slot + 'Moves'], acts: c[slot + 'Acts'], fabric: auto(c[slot + 'Fabric']), parts, covered: slot === 'top' && !!oI.cut || undefined }); };
     add('bottom', bI); add('top', tI); if (bI.full && !c.tuck && list.length > 1) list[1].cut = { ...list[1].cut, length: Math.max(-26, (list[1].cut?.length || 0) - 6) };       // over the gathers of a full skirt a long top would bunch up
     if (c.tuck && list.length > 1) { list.reverse(); list[0].cut = { ...list[0].cut, length: Math.max(-26, (list[0].cut?.length || 0) - 8) }; } // tucked in: worn underneath, and short enough to stay above the legs
     add('outer', oI);

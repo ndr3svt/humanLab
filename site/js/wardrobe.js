@@ -17,4 +17,4 @@ export function outfit(c, sex, bare) {
   return { top, bottom, outer: OUTER[c.outer] && c.outerOn !== false ? c.outer : 'none', feet: c.feet, under, dress, swim, over, cut: over ? bI.fit : swim ? 'swim' : under, pattern: !!tI.cut, underSeen: !swim && !over && (!!bI.open || bottom === 'none') };
 }
 // everything that decides how the clothes are cut and sewn; colours and prints are not among it
-export const sewn = c => JSON.stringify([c.feet, c.under, c.tuck, c.outerOn !== false, ...['top', 'bottom', 'outer'].map(s => [c[s], c[s + 'Cut'], c[s + 'Moves'], c[s + 'Fabric'], Object.entries(c[s + 'Parts'] || {}).filter(([, v]) => v.f).map(([k, v]) => k + v.f)])]);
+export const sewn = c => JSON.stringify([c.feet, c.under, c.tuck, c.outerOn !== false, ...['top', 'bottom', 'outer'].map(s => [c[s], c[s + 'Cut'], c[s + 'Moves'], c[s + 'Acts'], c[s + 'Fabric'], Object.entries(c[s + 'Parts'] || {}).filter(([, v]) => v.f).map(([k, v]) => k + v.f)])]);

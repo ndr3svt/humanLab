@@ -15,7 +15,7 @@ export class Clothes {
   }
   ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; if (this.line) return this.line = this.line.catch(() => {}).then(() => this.here(t, d)); return this.here(t, d); }
   // the same without a thread, on the page itself. As soon as the second solver is in play, one thing waits for the other here too
-  here(t, d) { const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : t === 'nedo' ? E.second.open(d.file) : null); } catch (e) { return Promise.reject(e); } }
+  here(t, d) { const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : t === 'nedo' ? E.second.open(d.file) : t === 'plan' ? E.plan(d.spec) : null); } catch (e) { return Promise.reject(e); } }
   set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
   // which solver moves the cloth: 'own', 'rest' (the neural one while the person stands still) or 'nedo' (always). Resolves to null, or to the reason why it cannot be
   async solver(kind) {
@@ -32,7 +32,7 @@ export class Clothes {
   groom(cfg) { this.fresh(); const m = this.h.motion; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list, fit) {
-    const turn = this.turn = (this.turn || 0) + 1, specs = list.map(({ slot, id, cut, moves, fabric, parts, covered }) => ({ slot, id, cut, moves, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms;
+    const turn = this.turn = (this.turn || 0) + 1, specs = this.specs = list.map(({ slot, id, cut, moves, acts, fabric, parts, covered }) => ({ slot, id, cut, moves, acts, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms;
     r.pieces.forEach((g, i) => { const o = old[g.slot]; now[g.slot] = o?.key === g.key ? o : this.part(g); now[g.slot].look = list[i].look; now[g.slot].info = g; now[g.slot].veil = g.gone; });
     // The old clothes stay on until the new ones hang on the body as it stands now. In between nobody is asked for a new frame, and one that is still
     // on its way would show the new clothes before they are put on properly: the skeleton alone carries the old ones for that moment

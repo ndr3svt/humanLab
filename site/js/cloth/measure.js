@@ -24,6 +24,8 @@ export function measure(h) {
   M.ridge = [6.5, 8, 10, 12, 14, 16, 18].map(x => ridge(x * sh[0] / 17.6)); M.hps = M.ridge[1]; M.tip = M.ridge[6]; M.shoulder = sh[0]; M.L = L; M.J = h.J; M.bust = Math.max(M.chest, (T[I(128)]?.g || 0) * .985); M.thigh = M.leg[I(72)]?.g || 55; M.knee = M.leg[I(48)]?.g || 38; M.calf = M.leg[I(36)]?.g || 36; M.ankle = M.leg[I(14)]?.g || 24;
   { let c = L(79); for (let y = L(88); y > L(70); y -= .5) { const P = cut(body, O, up, X, Z, y, p => Math.abs(p[0]) < 1.2); if (!P.length) { c = y; break; } } M.crotch = c; }
   { const P = cut([[h.head.base, tri(h.head)], ...body], O, up, X, Z, L(148), p => Math.hypot(p[0], p[2]) < 10); M.neck = girth(hull(P)); M.neckBox = box(P); }
+  // below the trunk: both legs together, as something that hangs from the hips has to go around them
+  for (let y = I(76) - 1; y >= I(12); y--) { const q = M.leg[y]; if (q) { const a = q.x1, b = (q.z1 - q.z0) / 2; M.torso[y] = { x0: -q.x1, x1: q.x1, z0: q.z0, z1: q.z1, g: 2 * Math.PI * Math.sqrt((a * a + b * b) / 2) }; } }
   return M;
 }
 export const at = (T, y) => { const a = Math.floor(y), s = y - a, p = T[a] || T[a + 1], q = T[a + 1] || p; if (!p) return null; return { x0: p.x0 + (q.x0 - p.x0) * s, x1: p.x1 + (q.x1 - p.x1) * s, z0: p.z0 + (q.z0 - p.z0) * s, z1: p.z1 + (q.z1 - p.z1) * s, g: p.g + (q.g - p.g) * s }; };

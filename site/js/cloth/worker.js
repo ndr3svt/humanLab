@@ -9,6 +9,7 @@ const does = {
   head({ head }) { E.hair.head(head); },
   groom({ cfg, at }) { return E.hair.groom(cfg, at); },
   hair({ cfg }) { Object.assign(E.hair.cfg, cfg); },
+  plan({ spec }) { return E.plan(spec); },
   nedo({ file }) { return E.second.open(file); },
   step({ o }) { return E.step(o); },
 };
