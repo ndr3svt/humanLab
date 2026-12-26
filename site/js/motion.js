@@ -66,16 +66,17 @@ export class Motion {
     // One movement runs into the next: what the pose would leap by at the change is added to the new one and fades out
     { const L = this.was ||= p.slice(0, 136), E = this.ease ||= new Float32Array(136); if (this.ran !== A) { this.ran = A; this.easeT = 0; for (let i = 0; i < 136; i++) E[i] = L[i] - p[i]; } const e = 1 - S((this.easeT = (this.easeT ?? 9) + dt) / .42); if (e > 0) for (let i = 0; i < 136; i++) p[i] += E[i] * e; L.set(p.subarray(0, 136)); }
     this.pre?.(p, dt); if (this.track) con = this.track.apply(p, this) || con;
-    this.lookAt(dt, p, face);
+    this.lookAt(dt, p, face); this.temper(dt, p, 0);
     this.rig.fk(p); this.solveFeet(dt, p, con); this.solveHands(dt, p, A);
     // fingers: relaxed drift plus the requested pose
     for (const s of 'lr') { const tg = this.reach[s]?.hand ? HANDS[this.reach[s].hand] : this.handPose[s]; let h = tg; const fist = Object.keys(this.emo).reduce((x, e) => x + this.emo[e] * (EMOTIONS[e].posture.fist || 0), 0); if (fist > .01 && tg === HANDS.relaxed) h = blendHand(tg, HANDS.fist, fist * .8); this.hands[s] = blendHand(this.hands[s], h, damp(dt, 9)); applyHand(p, P, s, this.hands[s], .03 * no(.5, s === 'l' ? 0 : 3) + .10 * wr); } this.track?.fingers(p);
-    this.temper(dt, p); this.spring(dt); return p;
+    this.temper(dt, p, 1); this.spring(dt); return p;
   }
   // No joint turns faster than a body can. The recordings stay below 12 rad/s in the knees and 7 in the arms; whatever asks for more is a leap: an arm that has to be somewhere
-  // else at once, a camera that lost sight of somebody. Then the limb travels there, and clothes and hair can follow. Radians and, for the hips, decimetres per second
-  temper(dt, p) {
-    const v = this.haste ||= Float32Array.from({ length: 136 }, (_, i) => { const n = this.rig.params[i] || ''; return i < 3 ? 32 : /upleg|knee|lowleg|foot|ball|talo|sub|transv/.test(n) ? 15 : /thumb|index|middle|ring|pinky/.test(n) ? 26 : /clav|uparm|elbow|lowarm|wrist/.test(n) ? 11 : 8; }), k = this.track ? 2.2 : 1, L = this.shown; if (L) for (let i = 0; i < 136; i++) { const d = p[i] - L[i], m = v[i] * k * dt; if (d > m) p[i] = L[i] + m; else if (d < -m) p[i] = L[i] - m; } (this.shown ||= new Float32Array(136)).set(p.subarray(0, 136));
+  // else at once, a camera that lost sight of somebody. Then the limb travels there, and clothes and hair can follow. Radians and, for the hips, decimetres per second.
+  // Trunk and legs come first (part 0), before the feet are placed: a planted foot has to stay where it is, whatever that asks of the knee. Arms and fingers come last (part 1)
+  temper(dt, p, part) {
+    const v = this.haste ||= Float32Array.from({ length: 136 }, (_, i) => { const n = this.rig.params[i] || ''; return i < 3 ? 32 : /upleg|knee|lowleg|foot|ball|talo|sub|transv/.test(n) ? 15 : /thumb|index|middle|ring|pinky/.test(n) ? 26 : /clav|uparm|elbow|lowarm|wrist/.test(n) ? 11 : 8; }), k = this.track ? 2.2 : 1, L = this.shown ||= p.slice(0, 136), arm = this.arms ||= Uint8Array.from({ length: 136 }, (_, i) => +/thumb|index|middle|ring|pinky|clav|uparm|elbow|lowarm|wrist/.test(this.rig.params[i] || '')); for (let i = 0; i < 136; i++) { if (arm[i] !== part) continue; const d = p[i] - L[i], m = v[i] * k * dt; if (d > m) p[i] = L[i] + m; else if (d < -m) p[i] = L[i] - m; L[i] = p[i]; }
   }
   // goes on from this pose, whatever put the body into it
   resume(p) { this.was = p.slice(0, 136); this.shown = p.slice(0, 136); this.ran = this; }
@@ -104,8 +105,8 @@ export class Motion {
       // a tracked foot that has moved on lets go of its old place and glides to the new one
       if (this.track?.legs > .5) { const o = Math.max(Math.hypot(...F.off[0]), Math.hypot(...F.off[1])); if (o > 7) F.slip = true; else if (o < 1.2) F.slip = false; if (F.slip) cur[0] = cur[1] = 0; } else F.slip = false;
       if (F.step) { const st = F.step; st.t += dt / st.T; const e = S(st.t); for (let i = 0; i < 2; i++) { F.on[i] = false; const P = pts[i], tx = P[0] + (this.speed ? 0 : 0); F.off[i][0] = lerp(st.a[i][0], tx, e) - P[0]; F.off[i][1] = lerp(st.a[i][1], P[2], e) - P[2]; } st.up = Math.sin(Math.PI * Math.min(1, st.t)) * st.h; if (st.t >= 1 || !idle) F.step = null; else cur[0] = cur[1] = 0; }
-      // a leg about to overstretch lets go like a real one: heel first, then the toes
-      F.rel ||= [false, false]; const hipW = this.toWorld(this.J(s + '_upleg')), far = (q, y) => Math.hypot(q[0] - hipW[0], q[1] - hipW[2], Math.max(0, hipW[1] - 2.2 - y)); for (let i = 0; i < 2; i++) { if (!cur[i]) F.rel[i] = false; else if (F.on[i] && !F.step && far(F.lock[i], this.thick + F.h + (i ? BALL : ANKLE)) > this.legLen * .996 + (i ? 10.5 : 0)) F.rel[i] = true; } if (F.rel[1]) F.rel[0] = true; if (F.rel[0]) cur[0] = 0; if (F.rel[1]) cur[1] = 0;
+      // A leg about to overstretch lets go like a real one: heel first, then the toes. Whoever stands lets the hips sink first, as on the edge of a step with one foot down: otherwise the lower foot would step on the spot for ever
+      F.rel ||= [false, false]; const hipW = this.toWorld(this.J(s + '_upleg')), far = (q, y) => Math.hypot(q[0] - hipW[0], q[1] - hipW[2], Math.max(0, hipW[1] - (idle ? 12 * Yk : 2.2) - y)); for (let i = 0; i < 2; i++) { if (!cur[i]) F.rel[i] = false; else if (F.on[i] && !F.step && far(F.lock[i], this.thick + F.h + (i ? BALL : ANKLE)) > this.legLen * .996 + (i ? 10.5 : 0)) F.rel[i] = true; } if (F.rel[1]) F.rel[0] = true; if (F.rel[0]) cur[0] = 0; if (F.rel[1]) cur[1] = 0;
       // coming down off an edge: the foot finishes its way to the new level before it may plant
       F.fall = false; if (!F.step && !F.on[0] && !F.on[1] && (cur[0] || cur[1])) { const q = pts.map((P, i) => [P[0] + F.off[i][0], P[2] + F.off[i][1]]), dx = q[1][0] - q[0][0], dz = q[1][1] - q[0][1], l = Math.hypot(dx, dz) || 1, gg = Math.max(...[-6.5, 0, l, l + 6.5].map(d => this.ground(q[0][0] + dx / l * d, q[0][1] + dz / l * d))); if (Math.abs(F.h - gg) > 1) { cur[0] = cur[1] = 0; F.fall = true; } }
       // locks: a planted point keeps its world position; heel and ball together always keep the real foot length
