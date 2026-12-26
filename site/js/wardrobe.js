@@ -12,8 +12,11 @@ export const FEET = { bare: { label: 'Barefoot' }, socks: { label: 'Socks', sock
 export const UNDER = { briefs: 'Briefs', trunks: 'Trunks' };
 // What a person really wears once the pieces are put together. The recipe keeps every choice, so trousers come back when the
 // dress comes off. bare: the chest may be uncovered. The editor and the human both go by this.
+// A face that comes from a photo may be that of a real person: such a person always stays dressed.
+const COVER = { bare: 'tee', sports: 'tee', swim: 'tee' };
+export const covers = (slot, k) => slot === 'top' ? !COVER[k] : k !== 'none';
 export function outfit(c, sex, bare) {
-  const top = c.top === 'bare' && !bare ? 'sports' : c.top, tI = TOP[top], dress = !!(tI.one && tI.cut), bottom = dress && BOTTOM[c.bottom].cut ? 'none' : c.bottom, bI = BOTTOM[bottom], under = UNDER[c.under] ? c.under : sex === 'f' ? 'briefs' : 'trunks', swim = top === 'swim', over = !!bI.fit;
+  const top = c.photo && COVER[c.top] ? COVER[c.top] : c.top === 'bare' && !bare ? 'sports' : c.top, tI = TOP[top], dress = !!(tI.one && tI.cut), bottom = dress && BOTTOM[c.bottom].cut ? 'none' : c.photo && c.bottom === 'none' && !dress ? 'jeans' : c.bottom, bI = BOTTOM[bottom], under = UNDER[c.under] ? c.under : sex === 'f' ? 'briefs' : 'trunks', swim = top === 'swim', over = !!bI.fit;
   return { top, bottom, outer: OUTER[c.outer] && c.outerOn !== false ? c.outer : 'none', feet: c.feet, under, dress, swim, over, cut: over ? bI.fit : swim ? 'swim' : under, pattern: !!tI.cut, underSeen: !swim && !over && (!!bI.open || bottom === 'none') };
 }
 // everything that decides how the clothes are cut and sewn; colours and prints are not among it

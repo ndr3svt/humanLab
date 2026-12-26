@@ -40,7 +40,7 @@ export class HumanLab {
     if (!this.dragging) h.shape = JSON.stringify([r.coef, r.scale, r.asym]);
     if (!same('sculpt')) h.setSculpt(r.sculpt || {}); else if (!same('coef') || !same('scale') || !same('asym') || handNew) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
     // a bare chest is for men with a flat enough one; everyone else keeps the sports top
-    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([sewn(c), r.sex, bare, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; }
+    const bare = this.bare = r.sex === 'm' && this.measures.get('form', r.coef) < .95, wk = JSON.stringify([sewn(c), r.sex, bare, r.photo, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex, photo: r.photo }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; }
     h.face.user.set(expand(r.expr)); h.motion.handPose = { l: fingered(r.hands.l, r.fingers.l), r: fingered(r.hands.r, r.fingers.r) }; h.motion.userHand = { ...h.motion.handPose }; if (h.face.target !== r.mood) h.face.setEmotion(r.mood); if (st.lightName !== r.light) st.light(r.light);
   }
   // real dye is never as pure as a screen colour
