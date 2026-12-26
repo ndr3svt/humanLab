@@ -1,7 +1,9 @@
 # Publishes the live demo on GitHub Pages:
-#   /        site/ from main
-#   /airy/   site/ from the airy-ui branch, which stays independent and is never merged by this
-# Runs on every push to main. After a change on airy-ui, start it by hand: Actions > Live demo > Run workflow (branch: main).
+#   /           site/ from main
+#   /airy/      site/ from the airy-ui branch
+#   /realism/   site/ from the airy-realism-enhanced branch
+# Both branches stay independent: they are only read here, never merged.
+# Runs on every push to main. After a change on one of them, start it by hand: Actions > Live demo > Run workflow (branch: main).
 name: Live demo
 on:
   push:
@@ -20,11 +22,14 @@ jobs:
         with: { ref: main, path: main }
       - uses: actions/checkout@v6
         with: { ref: airy-ui, path: airy }
-      - name: Put both versions side by side
+      - uses: actions/checkout@v6
+        with: { ref: airy-realism-enhanced, path: realism }
+      - name: Put the three versions side by side
         run: |
           cp -r main/site public
           cp -r airy/site public/airy
-          rm public/dev.html public/airy/dev.html
+          cp -r realism/site public/realism
+          rm public/dev.html public/airy/dev.html public/realism/dev.html
       - uses: actions/upload-pages-artifact@v5
         with: { path: public }
   deploy:
