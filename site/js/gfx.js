@@ -139,7 +139,7 @@ export class Stage {
     for (const l of [this.key, this.rim]) { const d = l === this.key ? this.uKeyD.value : this.uRimD.value; l.target.position.set(x, y, z); l.position.copy(d).multiplyScalar(420).add(l.target.position); const c = l.shadow.camera; if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.updateProjectionMatrix(); } }
   }
   post() {
-    const r = this.renderer, sp = this.pass = pass(this.scene, this.camera, { samples: 4 }), proj = this.uProj = uniform(1), asp = this.uAsp = uniform(1);
+    const r = this.renderer, sp = this.pass = pass(this.scene, this.camera, { samples: 4 }), proj = this.uProj = uniform(1), asp = this.uAsp = uniform(1), shift = this.uShift = uniform(new THREE.Vector2());
     // Highlights are squeezed before the four samples of a pixel are averaged and opened again afterwards, so that bright edges stay smooth.
     // skin.a carries the distance of everything opaque; alb.a says how much of the pixel is skin; cover how much is covered at all (the alpha
     // of hair is spent on its own coverage, and glass and shadows blend without covering)
@@ -164,7 +164,7 @@ export class Stage {
     })();
     const half = { type: THREE.HalfFloatType }, h = T.rtt(blur(tS, vec2(float(1).div(asp), 0), true), null, null, half), v = T.rtt(blur(h, vec2(0, 1), false), null, null, half);
     // contact shade: how much of the space right in front of a surface is taken (scalable ambient obscurance), at half the resolution
-    const zAt = q => { const o = covered(q).toVar(); return tS.sample(q).a.div(o.max(.02)).add(T.step(o, .3).mul(5000)); }, eye = (q, z) => vec3(q.x.mul(2).sub(1).mul(asp), q.y.oneMinus().mul(2).sub(1), 0).mul(z).div(proj.mul(2)).add(vec3(0, 0, z.negate()));
+    const zAt = q => { const o = covered(q).toVar(); return tS.sample(q).a.div(o.max(.02)).add(T.step(o, .3).mul(5000)); }, eye = (q, z) => vec3(q.x.mul(2).sub(1).add(shift.x).mul(asp), q.y.oneMinus().mul(2).sub(1).add(shift.y), 0).mul(z).div(proj.mul(2)).add(vec3(0, 0, z.negate())); // shift: the person stands beside the panel, not in the middle of the picture
     this.shadeK = uniform(1); const AN = 11;
     const ao = Fn(() => {
       const q = screenUV, z = zAt(q).toVar(), P = eye(q, z).toVar(), px = vec2(1).div(T.screenSize), dx = vec2(px.x, 0), dy = vec2(0, px.y), side = d => { const a = eye(q.add(d), zAt(q.add(d))).sub(P).toVar(), b = P.sub(eye(q.sub(d), zAt(q.sub(d)))).toVar(); return T.select(a.z.abs().lessThan(b.z.abs()), a, b); };
@@ -187,6 +187,6 @@ export class Stage {
     this.pipe = new THREE.RenderPipeline(r); this.pipe.outputNode = out;
   }
   resize(w, h, dpr) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.uAsp.value = w / h; }
-  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); if (this.cloud.due) { this.cloud.draw(...this.cloud.due); this.cloud.due = null; } this.hair.draw(); this.pipe.render(); }
+  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); this.uShift.value.fromArray(this.camera.projectionMatrix.elements, 8); if (this.cloud.due) { this.cloud.draw(...this.cloud.due); this.cloud.due = null; } this.hair.draw(); this.pipe.render(); }
 }
 export { THREE, T };
