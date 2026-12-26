@@ -8,9 +8,10 @@ import { WORK } from './trimmings.js';
 import { bake } from './detail.js';
 import { LIMB, restNormals } from './collider.js';
 import { HairEngine } from '../hair/engine.js';
+import { Second } from './second.js';
 const { min, max, abs, hypot, sqrt } = Math, clamp = (x, a, b) => min(b, max(a, x)), I128 = () => { const b = new Float32Array(128 * 12); for (let j = 0; j < 128; j++) b[j * 12] = b[j * 12 + 5] = b[j * 12 + 10] = 1; return b; };
 export class ClothEngine {
-  constructor(ex) { this.x = ex; this.worn = []; this.cfg = { gravity: 1, wind: [0, 0, 0], quality: 1, steps: 10, on: true }; this.time = 0; this.hair = new HairEngine(this); }
+  constructor(ex) { this.x = ex; this.worn = []; this.cfg = { gravity: 1, wind: [0, 0, 0], quality: 1, steps: 10, on: true }; this.time = 0; this.stir = 0; this.hair = new HairEngine(this); this.second = new Second(this); }
   f32(p, n) { return new Float32Array(this.x.memory.buffer, p, n); } u32(p, n) { return new Uint32Array(this.x.memory.buffer, p, n); } u8(p, n) { return new Uint8Array(this.x.memory.buffer, p, n); }
   // --- the body. topo: { n, tri, label, si, sw } from collider.js
   body(topo) { const x = this.x; this.topo = topo; x.release(this.base ??= x.mark()); x.body_new(topo.n, topo.tri.length / 3, 15000); this.u8(x.body_ptr(1), topo.n * 4).set(topo.si); this.f32(x.body_ptr(2), topo.n * 4).set(topo.sw); this.u32(x.body_ptr(3), topo.tri.length).set(topo.tri); this.u8(x.body_ptr(4), topo.n).set(topo.label); x.hash_new(16000); this.hair.room(); this.bones = x.alloc(128 * 48); this.top = x.mark(); this.worn = []; }
@@ -19,8 +20,9 @@ export class ClothEngine {
   person(p) { this.who = p; this.M = null; this.cache = {}; this.stamp = (this.stamp || 0) + 1; }
   tape() { return this.M ||= measure({ ...this.who.mesh, J: n => this.who.joints[n] }); }
   // --- tailoring. spec: { slot, id, cut, moves, fabric, parts: { sleeve: fabric, ... }, covered: something is worn over it }
-  make(spec) {
-    const P = PIECES[spec.id], f = { ...CUT, ...spec.cut }, F = FABRICS[spec.fabric] || FABRICS[P.fabric], q = this.cfg.quality, g = edited(P.draft(this.tape(), f, spec.covered), spec.moves), area = g.panels.reduce((s, p) => { const P = p.edges.flatMap(e => trace(e, 12).slice(0, -1)); return s + abs(P.reduce((a, q, i) => { const r = P[(i + 1) % P.length]; return a + (q[0] * r[1] - r[0] * q[1]) / 2; }, 0)); }, 0);
+  // over: how thick the clothes are that it goes over
+  make(spec, over = 0) {
+    const P = PIECES[spec.id], f = { ...CUT, ...spec.cut, covered: spec.covered }; f.ease += over * 8; f.sleeveW += over * 2.6; const F = FABRICS[spec.fabric] || FABRICS[P.fabric], q = this.cfg.quality, g = edited(P.draft(this.tape(), f, spec.covered), spec.moves), area = g.panels.reduce((s, p) => { const P = p.edges.flatMap(e => trace(e, 12).slice(0, -1)); return s + abs(P.reduce((a, q, i) => { const r = P[(i + 1) % P.length]; return a + (q[0] * r[1] - r[0] * q[1]) / 2; }, 0)); }, 0);
     const Fs = g.panels.map(p => { const k = partOf(p), f0 = FABRICS[spec.parts?.[k]] || F, f = p.ply ? { ...f0, rho: f0.rho * 1.7, bend: f0.bend * p.ply } : f0; return (p.tag === 1 || p.tag === 4) && f.rib ? { ...f, weft: f.weft * .45, bend: f.bend * 1.3, give: [f.give?.[0] ?? 1.02, (f.give?.[1] ?? 1.04) + .12] } : f; });       // ribbing gives across; ply: two layers with something stiff in between
     const h = clamp(sqrt(area / (spec.points || (P.points || 3600) * q) / .87), 1.15, 2.9), s = sew(g, h), d = dress(s, { thick: p => Fs[p].thick, hem: 1.6 });
     const work = WORK[spec.id]?.(Object.fromEntries(g.panels.map(p => [p.id, p]))), map = work && bake(g.panels, work.lines);
@@ -76,7 +78,7 @@ export class ClothEngine {
     const x = this.x, t0 = now(), out = [], Gs = []; let fresh = false; x.release(this.top); this.worn = [];
     const put = (k, G) => { this.load(k, G); const s = G.s, r = this.f32(x.cloth_ptr(k, 2), s.n * 4); if (!G.hang) return; const Z = G.asleep, p = this.f32(x.cloth_ptr(k, 0), s.n * 4), o = this.f32(x.cloth_ptr(k, 1), s.n * 4); for (let i = 0; i < s.n; i++) { const at = G.hang.drape.subarray(i * 4, i * 4 + 3); p.set(at, i * 4); o.set(at, i * 4); if (Z?.[i]) p[i * 4 + 3] = 0; } this.f32(x.cloth_ptr(k, 18), s.n * 4).set(G.normal);       // the next garment is about to lie on it: it needs to know which way it faces
       r.set(G.hang.rest); this.u8(x.cloth_ptr(k, 3), s.n * 4).set(G.hang.si); this.f32(x.cloth_ptr(k, 4), s.n * 4).set(G.hang.sw); const held = this.held(G); for (let i = 0; i < s.n; i++) r[i * 4 + 3] = held[i] * .05; if (G.g.swing) for (let v = 0; v < s.nv; v++) if (s.panels[s.pan[v]].part === 'hood') r[s.of[v] * 4 + 3] = max(.002, r[s.of[v] * 4 + 3]); };       // a hood is stiff enough to keep its shape
-    list.forEach((spec, k) => { const key = JSON.stringify([spec, this.stamp, spec.slot === 'outer' ? list.slice(0, k).map(q => [q.id, q.cut, q.fabric]) : 0]); let G = this.cache?.[key], sewn = !G; if (sewn) { G = this.make(spec); G.key = key; fresh = true; } G.asleep = G.gone = null; put(k, G); if (sewn) { const ok = this.drape(k, G, list.slice(0, k).map((_, i) => i)); if (!ok) throw new Error('drape'); this.hang(k, G); if (this.cache) this.cache[key] = G; } Gs.push(G); });
+    list.forEach((spec, k) => { const key = JSON.stringify([spec, this.stamp, spec.slot === 'outer' ? list.slice(0, k).map(q => [q.id, q.cut, q.fabric]) : 0]); let G = this.cache?.[key], sewn = !G; if (sewn) { G = this.make(spec, spec.slot === 'outer' ? max(0, ...list.slice(0, k).filter(q => q.slot === 'top').map(q => (FABRICS[q.fabric] || FABRICS[PIECES[q.id].fabric]).thick - .1)) : 0); G.key = key; fresh = true; } G.asleep = G.gone = null; put(k, G); if (sewn) { const ok = this.drape(k, G, list.slice(0, k).map((_, i) => i)); if (!ok) throw new Error('drape'); this.hang(k, G); if (this.cache) this.cache[key] = G; } Gs.push(G); });
     // what the outermost layer covers has nothing to do any more: it rests, and deep inside it is not even drawn
     const O = Gs.find(G => G.spec.slot === 'outer'); if (O) for (const G of Gs) if (G !== O && this.under(G, O)) fresh = true;
     if (fresh) x.release(this.top); Gs.forEach((G, k) => { if (fresh) put(k, G); G.k = k; this.worn.push(G); out.push(this.describe(G)); });
@@ -127,11 +129,14 @@ export class ClothEngine {
     this.pose(null, o.bones, c, s, o.x, o.y, o.z); this.time += dt;
     if (!jump) { T = walk(.8); x.body_carry(...T); for (const G of W) x.cloth_carry(G.k, ...T); }
     const v = x.body_speed(), slices = jump ? 1 : clamp(max(Math.ceil(v / 2.5), Math.ceil(dt * 60 - .3)), 1, 5);   // a slow page gets longer frames, never longer steps
-   
-    for (const G of W) { x.cloth_goal(G.k); if (jump || !cfg.on) x.cloth_reset(G.k); if (cfg.on) { x.cloth_begin(G.k); this.pull(G.k, o.tools?.[G.spec.slot], dt); this.move(G, { dt, steps: max(Math.round(cfg.steps * dt * 60), slices * 5), slices, floor: (o.floor ?? -900) + .4 }); } x.cloth_wear(G.k); }
-    this.newborn = false; this.last = { x: o.x, y: o.y, z: o.z, yaw: o.yaw }; const t1 = now(), hair = this.hair.step(dt, T); this.hairMs = now() - t1; return this.send(o, c, s, t0, hair);
+    this.stir += (min(1, max(0, v / dt / 60 - .2) / 1.3) - this.stir) * min(1, dt * 7); const rest = () => { this.newborn = false; this.last = { x: o.x, y: o.y, z: o.z, yaw: o.yaw }; const t1 = now(), hair = this.hair.step(dt, T); this.hairMs = now() - t1; return this.send(o, c, s, t0, hair); };
+    if (!jump && cfg.on && W.length && this.second.turn(v)) return this.second.frame(o, dt, slices, rest);
+    for (const G of W) { x.cloth_goal(G.k); if (jump || !cfg.on) x.cloth_reset(G.k); if (cfg.on) { x.cloth_begin(G.k); this.pull(G.k, o.tools?.[G.spec.slot], dt); this.move(G, { dt, steps: max(Math.round(cfg.steps * dt * 60), slices * 5), slices, floor: (o.floor ?? -900) + .4 }); } x.cloth_wear(G.k); } return rest();
   }
-  move(G, o) { const { F, k } = G, T = G.spec, cfg = this.cfg; if (G.g.zone === 'top') this.x.cloth_center(k, this.tape().L(118), min(.5, (o.centre ?? .05) * o.dt * 60)); this.params(k, { gravity: cfg.gravity, damp: F.damp * (cfg.damping ?? 1), wind: cfg.wind, rho: F.rho, thick: F.thick * .5 + .14, mu: F.mu, stretch: T.stretch ?? 1, bend: T.stiff ?? 1, own: cfg.self === false ? 0 : this.own(G), far: 1, time: this.time, ...o }); if (this.x.cloth_step(k) < 0) this.blown = (this.blown || 0) + 1; }
+  move(G, o) { this.ready(G, o); if (this.x.cloth_step(G.k) < 0) this.blown = (this.blown || 0) + 1; }
+  // what holds for a garment during the coming stretch of time, whoever works it out. stir: how much the body moves, 0 to 1. Cloth that is thrown about resists
+  // every quick bend a little (its threads rub on each other) and gives way when it is pushed together: folds stay broad instead of crumpling. At rest the fine ones come back
+  ready(G, o) { const { F, k } = G, T = G.spec, cfg = this.cfg; if (G.g.zone === 'top') this.x.cloth_center(k, this.tape().L(118), min(.5, (o.centre ?? .05) * o.dt * 60)); this.params(k, { gravity: cfg.gravity, damp: F.damp * (cfg.damping ?? 1), wind: cfg.wind, rho: F.rho, thick: F.thick * .5 + .14, mu: F.mu, stretch: T.stretch ?? 1, bend: (T.stiff ?? 1) * (1 + 1.5 * this.stir), own: cfg.self === false ? 0 : this.own(G), far: 1, time: this.time, soft: .8 - .3 * this.stir, ...o }); }
   // a long way in one frame: the poses in between, one after the other
   along(o, c, s, dt, T) { const x = this.x, n = o.path.length / 1536, e = dt / n; for (let r = 0; r < n; r++) { this.pose(null, o.path.subarray(r * 1536, r * 1536 + 1536), c, s, o.x, o.y, o.z); this.time += e; if (!r) x.body_carry(...T); for (const G of this.worn) { if (!r) x.cloth_carry(G.k, ...T); x.cloth_goal(G.k); x.cloth_begin(G.k); if (!r) this.pull(G.k, o.tools?.[G.spec.slot], dt); this.move(G, { dt: max(e, 1 / 240), steps: 5, slices: 1, damp: 4, floor: (o.floor ?? -900) + .4 }); x.cloth_wear(G.k); } } }
   // dressing: the body goes from the fitting pose to the current one while the cloth follows, then it comes to rest. What is open in front is led along, or an arm coming down would drag one side of it to the back

@@ -21,7 +21,7 @@ EXPORT(cloth_new) void cloth_new(i32 k, i32 n, i32 ne, i32 nb, i32 nt, i32 nm, i
 }
 // for fabrics whose shine has a direction: nv points of the flat pattern, each with two neighbours that span the weft, and which of them a drawn vertex belongs to
 EXPORT(cloth_weft) void cloth_weft(i32 k, i32 nv) { Cloth *c = C + k; c->nv = nv; c->tv = NEW(u32, nv * 3); c->tk = NEW(f32, nv * 2); c->T = NEW(f32, nv * 4); c->tm = NEW(u32, c->nr * 2); }
-EXPORT(cloth_ptr) void *cloth_ptr(i32 k, i32 f) { Cloth *c = C + k; void *a[] = { c->p, c->q, c->r, c->si, c->sw, c->home, c->mask, c->fr, c->e, c->el, c->b, c->bk, c->tri, c->m, c->rm, c->rk, c->out, c->ten, c->N, c->pr, c->g1, c->l, c->ll, c->tang, c->tv, c->tk, c->tm, c->reach }; return a[f]; }
+EXPORT(cloth_ptr) void *cloth_ptr(i32 k, i32 f) { Cloth *c = C + k; void *a[] = { c->p, c->q, c->r, c->si, c->sw, c->home, c->mask, c->fr, c->e, c->el, c->b, c->bk, c->tri, c->m, c->rm, c->rk, c->out, c->ten, c->N, c->pr, c->g1, c->l, c->ll, c->tang, c->tv, c->tk, c->tm, c->reach, c->c, c->pair, c->pd, c->g0 }; return a[f]; }
 // Cloth that is covered by the next layer only follows the skeleton: its points weigh nothing (w = 0), and threads and bends between such points are left out
 EXPORT(cloth_active) void cloth_active(i32 k, i32 ne, i32 nb, i32 nl) { Cloth *c = C + k; c->ne = ne; c->nb = nb; c->nl = nl; }
 EXPORT(cloth_pairs) i32 cloth_pairs(i32 k) { return C[k].np; }
@@ -129,6 +129,20 @@ EXPORT(cloth_step) f32 cloth_step(i32 k) {
   if (pr[22] > 0.f) for (i32 i = 0; i < n * 4; i += 4) { v4 P = ld(p + i); f32 w = lw(P); if (w == 0.f) continue; v4 b = xyz(add(ld(c->from + i), sub(ld(c->g1 + i), ld(c->g0 + i)))), d = xyz(sub(P, b)), o = ld(c->way + i); f32 t = lw(o) * .92f; if (dot3(d, o) < 0.f) t += 1.f; st(c->way + i, wasm_f32x4_replace_lane(d, 3, t)); f32 e = t - 2.2f; if (e <= 0.f) continue; v4 m = mul(d, sp(1.f / (1.f + 2.5f * e) - 1.f)); st(p + i, add(P, m)); st(q + i, add(ld(q + i), m)); }
   f32 bad = 0; for (i32 i = 0; i < n * 4; i += 4) { f32 x = p[i] + p[i + 1] + p[i + 2]; if (!(x < 1e6f && x > -1e6f)) { bad = 1; break; } } if (bad) { cloth_reset(k); return -1; }
   normals(c, p); return sqrtf_(ih2) * 0.f;
+}
+// For a solver that runs elsewhere (site/js/cloth/nedo.js). sense: which surfaces every point can touch by the time `end` of the frame, and which points
+// of the cloth are close to each other
+EXPORT(cloth_sense) i32 cloth_sense(i32 k, f32 end, f32 ahead) { Cloth *c = C + k; if (c->fresh) cloth_reset(k); body_slice(end); contacts(c, ahead, c->pr[8]); if (c->pr[12] > 0) pairs(c, c->pr[12], .55f); else c->np = 0; return c->np; }
+// accept: its answer stands in p, and in q where the points were h seconds ago. Threads that have become too long pull it back, nothing strays from the skeleton
+// or ends inside the body, and what this takes from the motion over dt seconds is taken from the speed as well. Returns -1 if the answer is not a number
+EXPORT(cloth_accept) f32 cloth_accept(i32 k, i32 sweeps, f32 give, f32 h, f32 dt) {
+  Cloth *c = C + k; f32 *p = c->p, *q = c->q; const i32 n = c->n; const f32 *pr = c->pr; f32 far = pr[14], thick = pr[8]; for (i32 i = 0; i < n * 4; i += 4) { f32 x = p[i] + p[i + 1] + p[i + 2]; if (!(x < 1e6f && x > -1e6f)) { cloth_reset(k); return -1; } } for (i32 i = 0; i < n * 4; i++) c->from[i] = p[i];
+  for (i32 s = 0; s < sweeps; s++) {
+    for (i32 o = 0; o < c->ne; o++) { i32 j = s & 1 ? o : c->ne - 1 - o; f32 *A = p + c->e[j * 2], *Bp = p + c->e[j * 2 + 1]; v4 a = ld(A), b = ld(Bp), d = xyz(sub(a, b)); f32 l = dot3(d, d), L = c->el[j * 2] * (1.f + give); if (l <= L * L) continue; l = sqrtf_(l); f32 wa = lw(a), wb = lw(b), k2 = (l - L) / (l * (wa + wb) + 1e-12f); st(A, sub(a, mul(d, sp(wa * k2)))); st(Bp, add(b, mul(d, sp(wb * k2)))); }
+    for (i32 o = 0; o < c->nl; o++) { i32 j = s & 1 ? o : c->nl - 1 - o; f32 *A = p + c->l[j * 2], *Bp = p + c->l[j * 2 + 1]; v4 a = ld(A), b = ld(Bp), d = xyz(sub(a, b)); f32 l = dot3(d, d), L = c->ll[j] * (1.f + give); if (l <= L * L) continue; l = sqrtf_(l); f32 wa = lw(a), wb = lw(b), k2 = .5f * (l - L) / (l * (wa + wb) + 1e-12f); st(A, sub(a, mul(d, sp(wa * k2)))); st(Bp, add(b, mul(d, sp(wb * k2)))); }
+    for (i32 i = 0; i < n; i++) { v4 x = ld(p + i * 4); f32 w = lw(x); if (w == 0.f) continue; if (far > 0) { v4 dg = xyz(sub(ld(c->g1 + i * 4), x)); f32 l = dot3(dg, dg), fa = c->reach[i] * far; if (l > fa * fa) x = add(x, mul(dg, sp(1.f - fa / sqrtf_(l)))); } const f32 *K = c->c + i * 16; x = against(x, x, K + 8, 0.f, 0.f, thick, 0.f); x = against(x, x, K, 0.f, 0.f, thick, 0.f); if (ly(x) < pr[18]) x = wasm_f32x4_replace_lane(x, 1, pr[18]); st(p + i * 4, wasm_f32x4_replace_lane(x, 3, w)); }
+  }
+  v4 f = sp(1.f - minf(1.f, h / dt)); for (i32 i = 0; i < n * 4; i += 4) st(q + i, add(ld(q + i), mul(xyz(sub(ld(p + i), ld(c->from + i))), f))); c->fresh = 0; normals(c, p); return 0;
 }
 // let the next garment lie on this one
 EXPORT(cloth_wear) void cloth_wear(i32 k) { Cloth *c = C + k; f32 *q0 = c->mp;

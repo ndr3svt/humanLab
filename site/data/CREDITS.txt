@@ -14,3 +14,8 @@ The person is invented.
 
 Camera and video tracking: Google MediaPipe Tasks Vision 1.5.0 and its Holistic and Face Landmarker models, Apache 2.0
 (track/MEDIAPIPE-LICENSE.txt). The files are unmodified apart from compression and renaming.
+
+Neural cloth solver (an experiment, off unless it is switched on): the Neural Deformable Optimizer by Jingyu Zhou,
+Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen, in the WebGPU port three-drape by Serdar Ozturk, with a network
+trained by him. Both Apache License 2.0, MODIFIED (NEDO-LICENSE.txt). https://github.com/zhojyu/nedo
+https://github.com/serdarozturk/three-drape

@@ -13,8 +13,15 @@ export class Clothes {
     if (this.mode !== 'sync') try { this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no answer')), 8000); this.w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; this.w.onmessage = e => { const d = e.data, f = this.wait.get(d.id); this.wait.delete(d.id); f?.(d); }; this.ask('init', { wasm: wasm.slice(0), topo }).then(() => { clearTimeout(t); ok(); }, no); });  } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w?.terminate(); this.w = null; this.wait.clear(); }
     if (!this.w) { const { ClothEngine } = await import('./engine.js'), { instance } = await WebAssembly.instantiate(wasm, {}); this.E = new ClothEngine(instance.exports); this.E.body(topo); }
   }
-  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : null); } catch (e) { return Promise.reject(e); } }
+  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; if (this.line) return this.line = this.line.catch(() => {}).then(() => this.here(t, d)); return this.here(t, d); }
+  // the same without a thread, on the page itself. As soon as the second solver is in play, one thing waits for the other here too
+  here(t, d) { const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : t === 'nedo' ? E.second.open(d.file) : null); } catch (e) { return Promise.reject(e); } }
   set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
+  // which solver moves the cloth: 'own', 'rest' (the neural one while the person stands still) or 'nedo' (always). Resolves to null, or to the reason why it cannot be
+  async solver(kind) {
+    if (kind !== 'own' && !this.second?.ok) { this.line ||= this.w ? null : Promise.resolve(); let r; try { const f = await fetch(this.base + 'nedo.bin'); if (!f.ok) throw Error('the network could not be loaded'); const file = await f.arrayBuffer(); r = await this.ask('nedo', { file }, this.w ? [file] : []); } catch (e) { r = { why: e.message }; } this.second = r; if (!r.ok) return r.why; }
+    this.cfg.solver = kind; await this.set({}); return null;
+  }
   // the body in the neutral pose at its full size: what the tailor measures
   person() {
     const h = this.h, r = h.rig, p = new Float32Array(204); for (let i = 136; i < 204; i++) p[i] = h.p[i]; const keep = r.param.slice(); r.fk(p); const bones = r.updateBones().slice(), joints = {}, mesh = {}; r.joints.forEach((n, j) => joints[n] = Array.from(r.t.slice(j * 3, j * 3 + 3))); r.fk(keep); r.updateBones();
@@ -54,7 +61,7 @@ export class Clothes {
   step(dt) {
     const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
     if (!this.busy && !this.claims && this.dt > 0) { const o = this.pose(this.dt), bones = o.bones; this.dt = 0;
-      if (this.w) { this.busy = true; this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
+      if (this.w) { this.busy = true; this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
     this.follow();
   }
   // The poses between two moments, about three centimetres apart, so that arms and legs move the cloth aside instead of appearing inside it: from the pose
@@ -64,7 +71,8 @@ export class Clothes {
     for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = from ? t : t * t * (3 - 2 * t); r.fk(b.map((v, i) => a[i] + (v - a[i]) * e)); out.set(r.updateBones(), k * 1536); } r.fk(b); r.updateBones(); return out; }
   // on: these are the first frames of clothes that have just been put on
   take(r, bones, on) {
-    if (r.hair && this.strands) this.strands.take(r.hair); if (!r.long) { this.ms += (r.ms - this.ms) * .1; if (this.w && (this.eased ? this.ms < 12 : this.ms > 26)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
+    if (r.second) { this.neural = r.second; if (r.second.why && !this.told) { this.told = true; this.second = null; this.cfg.solver = 'own'; console.warn('NeDO: ' + r.second.why); this.onSolver?.(r.second.why); } }
+    if (r.hair && this.strands) this.strands.take(r.hair); if (!r.long && !r.second) { this.ms += (r.ms - this.ms) * .1; if (this.w && (this.eased ? this.ms < 12 : this.ms > 26)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
     if (!on && (this.leaving.length || (this.any && !r.out.some(g => this.parts[g.slot]?.key === g.key)))) return; this.then = bones; for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key || (!p.worn && !on)) continue; p.worn = true; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; if (p.hard) { p.hard.update(g.v, 7, p.veil); p.hard.mesh.visible = this.live; } }
   }
   // joint motion since the frame the cloth was computed for
