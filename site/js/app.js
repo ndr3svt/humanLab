@@ -9,7 +9,7 @@ const fail = m => { failed = true; $('#load').hidden = false; $('#msg').textCont
 async function main(saved) {
   const coarse = matchMedia('(pointer:coarse)').matches; let lab;
   try { lab = await HumanLab.create({ canvas, webgl: q.get('b') === 'gl', hairQuality: coarse ? .55 : 1, clothQuality: coarse ? .65 : 1, onProgress: f => { if (failed) return; $('#bar i').style.width = Math.round(f * 100) + '%'; $('#msg').textContent = 'Loading the character, ' + Math.round(f * 100) + '%'; } }); }
-  catch (e) { console.warn(e); return fail(/load/i.test(e.message) ? 'The character data did not arrive. Check the connection and reload the page.' : 'This page needs WebGPU or WebGL 2, and this browser offers neither. Try a current version of Chrome, Edge, Safari or Firefox with hardware acceleration on.'); }
+  catch (e) { console.warn(e); return fail(/load|fetch|network|stream|compress/i.test(e.message) ? /* each browser has its own words for a broken line */ 'The character data did not arrive. Check the connection and reload the page.' : 'This page needs WebGPU or WebGL 2, and this browser offers neither. Try a current version of Chrome, Edge, Safari or Firefox with hardware acceleration on.'); }
   const h = lab.human, st = lab.stage, rig = new CameraRig(st, h, canvas), input = new Input(rig, h); input.bindStick($('#pad'), $('#knob'));
   let first = saved?.recipe; if (!first) try { first = JSON.parse(localStorage.getItem('human-lab-recipe') || 'null'); } catch { } if (first) try { lab.load(first); } catch { }
   const ed = new Editor(lab, rig, input, document.body); ed.onChange = r => { try { localStorage.setItem('human-lab-recipe', JSON.stringify(r)); } catch { } };
