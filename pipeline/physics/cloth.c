@@ -7,8 +7,9 @@
 typedef struct {
   i32 n, ne, nb, nt, nm, nr, nl, np, cap; f32 *p, *q, *g0, *g1, *r, *N, *a, *c; u8 *si, *home, *leaf, *hid; u16 *mask; f32 *sw, *fr;
   u32 *e, *b, *tri, *m, *rm, *l; f32 *ll, *el, *bk, *rk, *out, *ten; u32 *pair; f32 *pd; i32 fresh; f32 *pr, *mp, *gu, *slack, *sum;
-  f32 *tang, *knot, *from, *way, *reach; u32 *fi, *fan; i32 turn; u8 *pin; i32 nv; u32 *tv, *tm; f32 *tk, *T;      // tang: points where the cloth has passed through itself; knot: how often that has happened here; fan: the triangles around each point
+  f32 *tang, *knot, *from, *way, *reach; u32 *fi, *fan; i32 turn; u8 *pin; f32 *snag, *inset, *ax, *x0, *x1, *side, *turned; u8 *bin; i32 nv; u32 *tv, *tm; f32 *tk, *T;      // tang: points where the cloth has passed through itself; knot: how often that has happened here; fan: the triangles around each point; ax: the middle of the arm or leg beside a point of its sleeve, side: the plane that keeps the point on its own side of it
 } Cloth;
+#define BINS 66
 void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, i32 n);
 static Cloth C[8]; static i32 *H, *Hn; static i32 Hcap;
 // n particles, ne edges, nb bends, nt triangles, nm midpoints for drawing, nr drawn vertices
@@ -16,12 +17,12 @@ EXPORT(cloth_new) void cloth_new(i32 k, i32 n, i32 ne, i32 nb, i32 nt, i32 nm, i
   usize from = mark(); Cloth *c = C + k; c->n = n; c->ne = ne; c->nb = nb; c->nt = nt; c->nm = nm; c->nr = nr; c->nl = nl; c->l = NEW(u32, nl * 2); c->ll = NEW(f32, nl); c->cap = n * 7; c->np = 0; c->fresh = 1;
   c->p = NEW(f32, n * 4); c->q = NEW(f32, n * 4); c->g0 = NEW(f32, n * 4); c->g1 = NEW(f32, n * 4); c->r = NEW(f32, n * 4); c->N = NEW(f32, (n + nm) * 4); c->a = NEW(f32, n * 4); c->c = NEW(f32, n * 16);
   c->si = NEW(u8, n * 4); c->sw = NEW(f32, n * 4); c->home = NEW(u8, n); c->mask = NEW(u16, n); c->fr = NEW(f32, n); c->e = NEW(u32, ne * 2); c->el = NEW(f32, ne * 2); c->b = NEW(u32, nb * 4); c->bk = NEW(f32, nb * 8); c->tri = NEW(u32, nt * 3);
-  c->m = NEW(u32, nm * 2); c->rm = NEW(u32, nr * 2); c->rk = NEW(f32, nr * 2); c->out = NEW(f32, nr * 7); c->ten = NEW(f32, n); c->pair = NEW(u32, c->cap * 2); c->pd = NEW(f32, c->cap); c->pr = NEW(f32, 32); c->mp = NEW(f32, nm * 4); c->gu = NEW(f32, n); c->slack = NEW(f32, n + nm); c->sum = NEW(f32, n); c->tang = NEW(f32, n); c->knot = NEW(f32, n); c->from = NEW(f32, n * 4); c->way = NEW(f32, n * 4); c->fi = NEW(u32, n + 1); c->fan = NEW(u32, nt * 3); c->pin = NEW(u8, n); c->reach = NEW(f32, n); c->leaf = NEW(u8, n); c->hid = NEW(u8, n); c->nv = 0;
+  c->m = NEW(u32, nm * 2); c->rm = NEW(u32, nr * 2); c->rk = NEW(f32, nr * 2); c->out = NEW(f32, nr * 7); c->ten = NEW(f32, n); c->pair = NEW(u32, c->cap * 2); c->pd = NEW(f32, c->cap); c->pr = NEW(f32, 32); c->mp = NEW(f32, nm * 4); c->gu = NEW(f32, n); c->slack = NEW(f32, n + nm); c->sum = NEW(f32, n); c->tang = NEW(f32, n); c->knot = NEW(f32, n); c->from = NEW(f32, n * 4); c->way = NEW(f32, n * 4); c->fi = NEW(u32, n + 1); c->fan = NEW(u32, nt * 3); c->pin = NEW(u8, n); c->reach = NEW(f32, n); c->leaf = NEW(u8, n); c->hid = NEW(u8, n); c->snag = NEW(f32, n); c->inset = NEW(f32, n); c->ax = NEW(f32, n * 4); c->x0 = NEW(f32, n * 4); c->x1 = NEW(f32, n * 4); c->side = NEW(f32, n * 8); c->bin = NEW(u8, n); c->turned = NEW(f32, BINS * 2); c->nv = 0;
   __builtin_memset((void *)from, 0, mark() - from);
 }
 // for fabrics whose shine has a direction: nv points of the flat pattern, each with two neighbours that span the weft, and which of them a drawn vertex belongs to
 EXPORT(cloth_weft) void cloth_weft(i32 k, i32 nv) { Cloth *c = C + k; c->nv = nv; c->tv = NEW(u32, nv * 3); c->tk = NEW(f32, nv * 2); c->T = NEW(f32, nv * 4); c->tm = NEW(u32, c->nr * 2); }
-EXPORT(cloth_ptr) void *cloth_ptr(i32 k, i32 f) { Cloth *c = C + k; void *a[] = { c->p, c->q, c->r, c->si, c->sw, c->home, c->mask, c->fr, c->e, c->el, c->b, c->bk, c->tri, c->m, c->rm, c->rk, c->out, c->ten, c->N, c->pr, c->g1, c->l, c->ll, c->tang, c->tv, c->tk, c->tm, c->reach, c->c, c->pair, c->pd, c->g0, c->leaf }; return a[f]; }
+EXPORT(cloth_ptr) void *cloth_ptr(i32 k, i32 f) { Cloth *c = C + k; void *a[] = { c->p, c->q, c->r, c->si, c->sw, c->home, c->mask, c->fr, c->e, c->el, c->b, c->bk, c->tri, c->m, c->rm, c->rk, c->out, c->ten, c->N, c->pr, c->g1, c->l, c->ll, c->tang, c->tv, c->tk, c->tm, c->reach, c->c, c->pair, c->pd, c->g0, c->leaf, c->inset, c->ax, c->bin, c->turned, c->x1, c->side }; return a[f]; }
 // Cloth that is covered by the next layer only follows the skeleton: its points weigh nothing (w = 0), and threads and bends between such points are left out
 EXPORT(cloth_active) void cloth_active(i32 k, i32 ne, i32 nb, i32 nl) { Cloth *c = C + k; c->ne = ne; c->nb = nb; c->nl = nl; }
 EXPORT(cloth_pairs) i32 cloth_pairs(i32 k) { return C[k].np; }
@@ -33,11 +34,27 @@ static void normals(Cloth *c, const f32 *p) {
   for (i32 t = 0; t < c->nt * 3; t += 3) { u32 a = c->tri[t] * 4, b = c->tri[t + 1] * 4, g = c->tri[t + 2] * 4; v4 A = ld(p + a), n = xyz(cross(sub(ld(p + b), A), sub(ld(p + g), A))); st(N + a, add(ld(N + a), n)); st(N + b, add(ld(N + b), n)); st(N + g, add(ld(N + g), n)); }
   for (i32 i = 0; i < c->n; i++) st(N + i * 4, norm3(ld(N + i * 4)));
 }
+// Skin turns with the hand, a sleeve does not: it hangs on the shoulder and slips round the arm. How far each piece of a sleeve, as long as a hand is wide, has turned against the skin
+// as a whole is measured here, and where its points belong is turned by the same angle. Otherwise every point would be pulled after the skin, straight through the arm.
+// bin: which piece of which limb a point belongs to, 16 for each, starting at 1; ax, x1: the middle of the limb beside it
+static void slip(Cloth *c) {
+  static f32 M[BINS * 4], D[BINS * 4], R[BINS * 4], W[BINS * 2]; f32 *T = c->turned; for (i32 i = 0; i < BINS * 4; i++) M[i] = R[i] = 0; if (c->fresh || T[2] == 0.f) for (i32 b = 0; b < BINS; b++) { T[b * 2] = 1.f; T[b * 2 + 1] = 0.f; }
+  for (i32 i = 0; i < c->n; i++) { i32 b = c->bin[i]; if (b) st(M + b * 4, add(ld(M + b * 4), wasm_f32x4_replace_lane(ld(c->x1 + i * 4), 3, 1.f))); }
+  for (i32 b = 1; b < BINS - 1; b++) { if (M[b * 4 + 3] == 0.f) continue; i32 k = (b - 1) & 15, u = k && M[b * 4 - 1] > 0.f ? b - 1 : b, v = k < 15 && M[b * 4 + 7] > 0.f ? b + 1 : b; st(D + b * 4, sp(0)); if (u != v) st(D + b * 4, norm3(xyz(sub(mul(ld(M + v * 4), sp(1.f / M[v * 4 + 3])), mul(ld(M + u * 4), sp(1.f / M[u * 4 + 3])))))); }
+  if (!c->fresh) for (i32 i = 0; i < c->n; i++) { i32 b = c->bin[i]; if (!b || c->p[i * 4 + 3] == 0.f) continue; v4 d = ld(D + b * 4), g = xyz(sub(ld(c->g1 + i * 4), ld(c->x1 + i * 4))), v = xyz(sub(ld(c->p + i * 4), ld(c->x0 + i * 4))); g = sub(g, mul(d, sp(dot3(g, d)))); v = sub(v, mul(d, sp(dot3(v, d)))); f32 *r = R + b * 4; r[0] += dot3(g, v); r[1] += dot3(d, cross(g, v)); r[2] += sqrtf_(dot3(g, g) * dot3(v, v)); }
+  for (i32 b = 0; b < BINS * 2; b++) W[b] = T[b]; for (i32 b = 1; b < BINS - 1; b++) { i32 k = (b - 1) & 15; f32 x = 2.f * R[b * 4], y = 2.f * R[b * 4 + 1], w = 2.f * R[b * 4 + 2]; if (w == 0.f) continue; if (k) { x += R[b * 4 - 4]; y += R[b * 4 - 3]; w += R[b * 4 - 2]; } if (k < 15) { x += R[b * 4 + 4]; y += R[b * 4 + 5]; w += R[b * 4 + 6]; }
+    x /= w; y /= w; f32 r = sqrtf_(x * x + y * y); T[b * 2] += .5f * (x - r * T[b * 2]); T[b * 2 + 1] += .5f * (y - r * T[b * 2 + 1]); f32 l = sqrtf_(T[b * 2] * T[b * 2] + T[b * 2 + 1] * T[b * 2 + 1]); if (l > .1f) { T[b * 2] /= l; T[b * 2 + 1] /= l; } }       // a piece that lies on one side of the arm says nothing about its turn: then the last answer holds
+  for (i32 i = 0; i < c->n; i++) { i32 b = c->bin[i]; if (!b) continue; v4 a = ld(c->x1 + i * 4), d = ld(D + b * 4), g = xyz(sub(ld(c->g1 + i * 4), a)), h = mul(d, sp(dot3(g, d))), s = sub(g, h); st(c->g1 + i * 4, xyz(add(add(a, h), add(mul(s, sp(T[b * 2])), mul(cross(d, s), sp(T[b * 2 + 1]))))));
+    // the place of a frame ago gets the same turn: what lies between the two is how the skeleton has moved, and the cloth slipping round is no part of that. Resting cloth keeps to the skeleton, and would drive itself round and round
+    f32 u = T[b * 2] * W[b * 2] + T[b * 2 + 1] * W[b * 2 + 1], v = T[b * 2 + 1] * W[b * 2] - T[b * 2] * W[b * 2 + 1]; a = ld(c->x0 + i * 4); g = xyz(sub(ld(c->g0 + i * 4), a)); h = mul(d, sp(dot3(g, d))); s = sub(g, h); st(c->g0 + i * 4, xyz(add(add(a, h), add(mul(s, sp(u)), mul(cross(d, s), sp(v)))))); }
+}
 // where the draped garment would be if it only followed the skeleton
-EXPORT(cloth_goal) void cloth_goal(i32 k) { Cloth *c = C + k; f32 *t = c->g0; c->g0 = c->g1; c->g1 = t; for (i32 i = 0; i < c->n; i++) st(t + i * 4, skin(c->si + i * 4, c->sw + i * 4, ld(c->r + i * 4))); if (c->fresh) for (i32 i = 0; i < c->n * 4; i++) c->g0[i] = t[i]; }
-EXPORT(cloth_reset) void cloth_reset(i32 k) { Cloth *c = C + k; for (i32 i = 0; i < c->n; i++) { f32 w = c->p[i * 4 + 3]; v4 g = wasm_f32x4_replace_lane(ld(c->g1 + i * 4), 3, w); st(c->p + i * 4, g); st(c->q + i * 4, g); st(c->g0 + i * 4, ld(c->g1 + i * 4)); } c->fresh = 0; normals(c, c->p); }
+EXPORT(cloth_goal) void cloth_goal(i32 k) { Cloth *c = C + k; f32 *t = c->g0; c->g0 = c->g1; c->g1 = t; for (i32 i = 0; i < c->n; i++) st(t + i * 4, skin(c->si + i * 4, c->sw + i * 4, ld(c->r + i * 4))); if (c->fresh) for (i32 i = 0; i < c->n * 4; i++) c->g0[i] = t[i];
+  t = c->x0; c->x0 = c->x1; c->x1 = t; for (i32 i = 0; i < c->n; i++) if (c->ax[i * 4 + 3] > 0.f) st(t + i * 4, xyz(skin(c->si + i * 4, c->sw + i * 4, ld(c->ax + i * 4)))); if (c->fresh) for (i32 i = 0; i < c->n * 4; i++) c->x0[i] = t[i];
+  slip(c); if (c->fresh) for (i32 i = 0; i < c->n * 4; i++) c->g0[i] = c->g1[i]; }
+EXPORT(cloth_reset) void cloth_reset(i32 k) { Cloth *c = C + k; for (i32 i = 0; i < c->n; i++) { f32 w = c->p[i * 4 + 3]; v4 g = wasm_f32x4_replace_lane(ld(c->g1 + i * 4), 3, w); st(c->p + i * 4, g); st(c->q + i * 4, g); st(c->g0 + i * 4, ld(c->g1 + i * 4)); st(c->x0 + i * 4, ld(c->x1 + i * 4)); } c->fresh = 0; normals(c, c->p); }
 void carry_points(f32 *p, i32 n, f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy, f32 dz);
-EXPORT(cloth_carry) void cloth_carry(i32 k, f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy, f32 dz) { Cloth *c = C + k; f32 *a[] = { c->p, c->q, c->g1 }; for (i32 i = 0; i < 3; i++) carry_points(a[i], c->n, X, Z, cs, sn, dx, dy, dz); }
+EXPORT(cloth_carry) void cloth_carry(i32 k, f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy, f32 dz) { Cloth *c = C + k; f32 *a[] = { c->p, c->q, c->g1, c->x1 }; for (i32 i = 0; i < 4; i++) carry_points(a[i], c->n, X, Z, cs, sn, dx, dy, dz); }
 
 // A shirt that is squeezed between arms and chest creeps around the body in steps too small for friction to stop. What the shoulders of the garment
 // (everything above y0) have turned or shifted as a whole is taken back little by little; folds and swing are left alone
@@ -48,14 +65,31 @@ EXPORT(cloth_center) void cloth_center(i32 k, f32 y0, f32 f) {
   a = maxf(-.02f, minf(.02f, f * a / b)); dx = maxf(-.3f, minf(.3f, dx * f)); dz = maxf(-.3f, minf(.3f, dz * f));
   for (i32 i = 0; i < c->n; i++) if (!hm[i]) { i32 o = i * 4; f32 X = p[o] - gx, Z = p[o + 2] - gz, sx = -dx - a * Z, sz = -dz + a * X; p[o] += sx; p[o + 2] += sz; q[o] += sx; q[o + 2] += sz; }
 }
+// An arm that has slipped between two neighbours in the cloth would tear them apart for good: each is held on its own side. Such a pair lets go of every limb but its own, and the one
+// that is farther from where it belongs lets go of everything and goes back there, even if that leads through the arm. snag: 1 for the one, 2 for the other, fading.
+// If it ends up on the wrong side again and again, it is left alone until the arm moves: a knot, as with tangles
+static void snags(Cloth *c) {
+  f32 *S = c->snag; const f32 *p = c->p; for (i32 i = 0; i < c->n; i++) S[i] = S[i] > .02f ? S[i] * .9f : 0.f;
+  if (c->pr[24] <= 0.f) return;
+  for (i32 o = 0; o < c->ne; o++) { u32 a = c->e[o * 2], b = c->e[o * 2 + 1]; v4 A = ld(p + a), Bv = ld(p + b), d = sub(A, Bv); f32 L = c->el[o * 2] * 1.8f + .5f; if (dot3(d, d) <= L * L) continue; v4 u = sub(A, ld(c->g1 + a)), v = sub(Bv, ld(c->g1 + b)); i32 w = dot3(u, u) > dot3(v, v); u32 far = (w ? a : b) >> 2, near = (w ? b : a) >> 2; f32 *Kn = c->knot + far; if (S[far] < .5f) { if (*Kn > .9f) continue; *Kn = minf(1.f, *Kn + .3f); } S[far] = 2.f; S[near] = maxf(S[near], 1.f); }
+}
+// A sleeve goes round its arm. A fast arm could still slip through it between two points, and from then on the skin would hold the cloth on the wrong side for good.
+// So every point of a sleeve keeps to its own side of the arm, the side on which it was sewn, and the same holds for trouser legs. It may turn round the limb by a good right
+// angle, as sleeves do, but not get past its middle to the other side. ax: the middle beside the point, w: 10 + how far the point has to stay in front of it. end: at which fraction of the frame
+static void inside(Cloth *c, f32 end) {
+  for (i32 i = 0; i < c->n; i++) { f32 m = c->ax[i * 4 + 3] - 10.f, *S = c->side + i * 8; if (m <= -10.f) continue; v4 a = ld(c->x0 + i * 4), da = xyz(sub(ld(c->x1 + i * 4), a)), g = ld(c->g0 + i * 4); a = mad(a, da, sp(end)); g = mad(g, sub(ld(c->g1 + i * 4), g), sp(end)); v4 u = xyz(sub(g, a)); f32 l = dot3(u, u);
+    if (l < .4f || c->p[i * 4 + 3] == 0.f) { st(S, sp(0)); st(S + 4, sp(0)); continue; } u = mul(u, sp(1.f / sqrtf_(l))); st(S, wasm_f32x4_replace_lane(u, 3, dot3(a, u) + m)); st(S + 4, wasm_f32x4_replace_lane(da, 3, dot3(da, u))); }
+}
+IN v4 aside(v4 x, v4 *Q, const f32 *S, f32 back) { v4 u = ld(S); f32 d = dot3(x, u) - lw(u) + back * S[7]; if (d >= 0.f) return x; u = mul(xyz(u), sp(minf(-d, 2.5f))); *Q = add(*Q, u); return add(x, u); }      // back through the arm, without gaining speed
 // which surfaces every point can touch during the coming slice
 static void contacts(Cloth *c, f32 ahead, f32 thick) {
   const v4 none = wasm_f32x4_make(0, 0, 0, -1e9f), zero = sp(0);
   for (i32 i = 0; i < c->n; i++) {
     f32 *o = c->c + i * 16; v4 p = xyz(ld(c->p + i * 4)), v = mul(xyz(sub(ld(c->g1 + i * 4), ld(c->g0 + i * 4))), sp(ahead)); f32 l = dot3(v, v); if (l > 36.f) v = mul(v, sp(6.f / sqrtf_(l))); p = add(p, v);     // asked where the skeleton will have taken it by the end of the slice
-    const u8 wp = c->pin[i]; st(o, none); st(o + 4, zero); st(o + 8, none); st(o + 12, zero); c->pin[i] = 0; if (c->p[i * 4 + 3] == 0.f) continue; i32 x, y, z; if (!cell_of(p, &x, &y, &z)) continue; Contact k[2]; i32 m = body_near(p, x, y, z, c->mask[i], c->home[i], k); if (!m) continue;
+    const u8 wp = c->pin[i]; st(o, none); st(o + 4, zero); st(o + 8, none); st(o + 12, zero); c->pin[i] = 0; if (c->p[i * 4 + 3] == 0.f || c->snag[i] > 1.4f) continue; i32 x, y, z; if (!cell_of(p, &x, &y, &z)) continue; Contact k[2]; i32 m = body_near(p, x, y, z, c->mask[i], c->home[i], k); if (!m) { f32 *S = c->side + i * 8; if (S[3] != 0.f && dot3(p, ld(S)) < S[3]) S[3] += 3.f; continue; }
     // an arm may press a shirt against the chest, but never carry it around its outer side; the same for one trouser leg and the other
-    i32 hm = c->home[i]; for (i32 j = 0; j < m; j++) { i32 l = LIMB_OF(k[j].label); if (l == hm || !((l == 1 || l == 2 || l == 6) ? hm == 0 : (l == 3 || l == 4) && (hm == 3 || hm == 4))) continue; const f32 *g = B.mid + (hm * 40 + mini(39, maxi(0, floori((ly(p) - B.oy) / BIN)))) * 4; f32 ux = g[0] - lx(p), uz = g[1] - lz(p), w = (lx(k[j].n) * ux + lz(k[j].n) * uz) / (sqrtf_(ux * ux + uz * uz) + 1e-3f);
+    i32 hm = c->home[i], torn = c->snag[i] > .3f; f32 *S = c->side + i * 8; i32 lost = 0; if (S[3] != 0.f) { lost = dot3(p, ld(S)) < S[3]; for (i32 j = 0; j < m && !lost; j++) { i32 l = LIMB_OF(k[j].label); lost = (l == hm || (l == 6 && hm < 3)) && k[j].d < 0.f && dot3(k[j].n, ld(S)) < 0.f; } if (lost) S[3] += 3.f; }      // in the wrong half, or in the arm and nearer to its wrong side: led right through to its own side, and neither the skin nor the chest beside it has a say until then
+    for (i32 j = 0; j < m; j++) { i32 l = LIMB_OF(k[j].label); if (lost && dot3(k[j].n, ld(S)) < 0.f) { if (!j) k[0] = k[1]; m--; j--; continue; } if (torn && l != hm && (l == 1 || l == 2 || l == 6 || hm == 1 || hm == 2)) { if (!j) k[0] = k[1]; m--; j--; continue; } if (l == hm || !((l == 1 || l == 2 || l == 6) ? hm == 0 : (l == 3 || l == 4) && (hm == 3 || hm == 4))) continue; const f32 *g = B.mid + (hm * 40 + mini(39, maxi(0, floori((ly(p) - B.oy) / BIN)))) * 4; f32 ux = g[0] - lx(p), uz = g[1] - lz(p), w = (lx(k[j].n) * ux + lz(k[j].n) * uz) / (sqrtf_(ux * ux + uz * uz) + 1e-3f);
       if (w < .2f) { if (!j) k[0] = k[1]; m--; j--; } else if (w < .6f && k[j].d < thick) { w = (w - .2f) * 2.5f; k[j].off += (k[j].d - thick) * (1.f - w); } }      // and with its front or back it only leans on it: pushed forwards by one arm and backwards by the other, a shirt would wind itself up around the body
     if (!m) continue;
     // between two limbs, such as a sleeve and the chest it hangs beside: each cloth keeps to its own half of the gap, however narrow that gets. Even where
@@ -108,13 +142,14 @@ IN v4 against(v4 p, v4 q, const f32 *k, f32 back, f32 hf, f32 thick, f32 mu) {
 }
 // pr: 0 dt, 1 steps, 2 gravity, 3 damping per second, 4-6 wind cm/s, 7 areal density g/cm2, 8 distance to the skin, 9 friction, 10 stretch compliance scale,
 //     11 bend scale, 12 own thickness, 13 hold (how strongly it returns to the drape), 14 whether every point keeps within its reach (cm) of the skeleton's idea of it, 15 slices, 16 compression softness, 17 time, 18 floor, 19 slack of the long threads, 20 over-relaxation,
-//     21 how fast tangled cloth goes back to its place, per second, 22 whether trembling is calmed
+//     21 how fast tangled cloth goes back to its place, per second, 22 whether trembling is calmed, 23 how much the body moves, 0 to 1, 24 whether torn pairs are looked for: only while something moves,
+//     25 sleep: when nothing has moved for a while, cloth gets slower and slower
 EXPORT(cloth_step) f32 cloth_step(i32 k) {
   Cloth *c = C + k; const f32 *pr = c->pr; if (c->fresh) cloth_reset(k); f32 dt = pr[0]; i32 slices = (i32)pr[15], steps = (i32)pr[1], per = maxi(1, (steps + slices - 1) / slices); steps = per * slices; f32 h = dt / steps, ih2 = 1.f / (h * h), damp = maxf(0.f, 1.f - pr[3] * h);
   f32 *p = c->p, *q = c->q; const i32 n = c->n; v4 G = wasm_f32x4_make(0, -pr[2] * h * h, 0, 0); f32 air = .00078f / pr[7], vmax = 1.6f, thick = pr[8], cs = pr[10] * ih2, bs = ih2 / maxf(pr[11], 1e-4f), soft = pr[16], om = pr[20]; i32 at = 0;
-  const f32 *fr = c->fr; for (i32 i = 0; i < n * 4; i++) c->from[i] = p[i];
+  const f32 *fr = c->fr; for (i32 i = 0; i < n * 4; i++) c->from[i] = p[i]; snags(c);
   for (i32 s = 0; s < slices; s++) {
-    f32 end = (f32)(s + 1) / slices; body_slice(end); contacts(c, 1.f / slices, thick); leaves(c, 1.f / slices, !s); if (pr[12] > 0) { pairs(c, pr[12], .55f); if (!s) tangles(c, 4); } else c->np = 0;
+    f32 end = (f32)(s + 1) / slices; body_slice(end); inside(c, end); contacts(c, 1.f / slices, thick); leaves(c, 1.f / slices, !s); if (pr[12] > 0) { pairs(c, pr[12], .55f); if (!s) tangles(c, 4); } else c->np = 0;
     { f32 T = pr[17] + end * dt; for (i32 i = 0; i < n; i++) { const f32 *P = p + i * 4; c->gu[i] = .75f + .35f * sinf_(T * 3.1f + P[0] * .035f + P[1] * .021f) + .2f * sinf_(T * 7.7f + P[2] * .06f); } }
     for (i32 t = 0; t < per; t++) {
       at++; f32 al = (f32)at / steps, back = end - al, hf = 1.f / steps;
@@ -136,19 +171,20 @@ EXPORT(cloth_step) f32 cloth_step(i32 k) {
         v4 va = xyz(sub(a, ld(q + c->pair[o * 2]))), vb = xyz(sub(b, ld(q + c->pair[o * 2 + 1]))), m = mul(sub(vb, va), sp(.12f)); st(A, add(a, m)); st(Bp, sub(b, m)); }
       f32 hold = pr[13], far = pr[14], heal = pr[21] * h; v4 AL = sp(al);
       for (i32 i = 0; i < n; i++) { f32 *P = p + i * 4; v4 x = ld(P); f32 w = lw(x); if (w == 0.f) continue; v4 Q = ld(q + i * 4); f32 gk = c->r[i * 4 + 3]; gk = gk + (1.f - gk) * hold;
-        if (gk > 0 || far > 0) { v4 g0 = ld(c->g0 + i * 4), g = mad(g0, sub(ld(c->g1 + i * 4), g0), AL), dg = xyz(sub(g, x)); if (gk > 0) x = add(x, mul(dg, sp(gk))); if (c->tang[i] > 0.f || c->knot[i] > 0.f) { v4 b = mul(dg, sp(minf(.3f, c->tang[i] * heal + c->knot[i] * 12.f * h))); x = add(x, b); Q = add(Q, b); st(q + i * 4, Q); } f32 l = dot3(dg, dg), fa = c->reach[i] * far; if (far > 0 && l > fa * fa) x = add(x, mul(dg, sp(1.f - fa / sqrtf_(l)))); }
-        const f32 *K = c->c + i * 16; f32 mu = pr[9] * fr[i]; x = against(x, Q, K + 8, back, hf, thick, mu * .6f); x = against(x, Q, K, back, hf, thick, mu); if (ly(x) < pr[18]) { x = wasm_f32x4_replace_lane(x, 1, pr[18]); x = wasm_f32x4_replace_lane(wasm_f32x4_replace_lane(x, 0, lx(Q)), 2, lz(Q)); }
+        if (gk > 0 || far > 0) { v4 g0 = ld(c->g0 + i * 4), g = mad(g0, sub(ld(c->g1 + i * 4), g0), AL), dg = xyz(sub(g, x)); if (gk > 0) x = add(x, mul(dg, sp(gk))); if (c->snag[i] > 1.4f) { v4 b = mul(dg, sp(minf(.3f, 9.f * h))); x = add(x, b); Q = add(Q, b); st(q + i * 4, Q); } if (c->tang[i] > 0.f || c->knot[i] > 0.f) { v4 b = mul(dg, sp(minf(.3f, c->tang[i] * heal + c->knot[i] * 12.f * h))); x = add(x, b); Q = add(Q, b); st(q + i * 4, Q); } f32 l = dot3(dg, dg), fa = c->reach[i] * far; if (far > 0 && l > fa * fa) x = add(x, mul(dg, sp(1.f - fa / sqrtf_(l)))); }
+        { v4 q1 = Q; x = aside(x, &q1, c->side + i * 8, back); if (c->ax[i * 4 + 3] > 0.f) { Q = q1; st(q + i * 4, Q); } } const f32 *K = c->c + i * 16; f32 mu = pr[9] * fr[i]; x = against(x, Q, K + 8, back, hf, thick, mu * .6f); x = against(x, Q, K, back, hf, thick, mu); if (ly(x) < pr[18]) { x = wasm_f32x4_replace_lane(x, 1, pr[18]); x = wasm_f32x4_replace_lane(wasm_f32x4_replace_lane(x, 0, lx(Q)), 2, lz(Q)); }
         st(P, wasm_f32x4_replace_lane(x, 3, w)); }
     }
   }
-  // a point that goes back and forth from frame to frame is caught between two answers: it settles in the middle. way: the last move, and how often it turned round of late
-  if (pr[22] > 0.f) for (i32 i = 0; i < n * 4; i += 4) { v4 P = ld(p + i); f32 w = lw(P); if (w == 0.f) continue; v4 b = xyz(add(ld(c->from + i), sub(ld(c->g1 + i), ld(c->g0 + i)))), d = xyz(sub(P, b)), o = ld(c->way + i); f32 t = lw(o) * .92f; if (dot3(d, o) < 0.f) t += 1.f; st(c->way + i, wasm_f32x4_replace_lane(d, 3, t)); f32 e = t - 2.2f; if (e <= 0.f) continue; v4 m = mul(d, sp(1.f / (1.f + 2.5f * e) - 1.f)); st(p + i, add(P, m)); st(q + i, add(ld(q + i), m)); }
+  // a point that goes back and forth from frame to frame is caught between two answers: it settles in the middle. way: the last move, and how often it turned round of late.
+  // While the body moves, only what trembles by less than three millimetres: in a leg that walks, points turn round as often, and one that stood still for that would be a tooth in the cloth
+  f32 run = 11.f * minf(1.f, pr[23] * 8.f); if (pr[22] > 0.f) for (i32 i = 0; i < n * 4; i += 4) { v4 P = ld(p + i); f32 w = lw(P); if (w == 0.f) continue; v4 b = xyz(add(ld(c->from + i), sub(ld(c->g1 + i), ld(c->g0 + i)))), d = xyz(sub(P, b)), o = ld(c->way + i); f32 t = lw(o) * .92f; if (dot3(d, o) < 0.f) t += 1.f; st(c->way + i, wasm_f32x4_replace_lane(d, 3, t)); f32 e = (t - 2.2f) * (1.f - dot3(d, d) * run); e = (e <= 0.f || t < 2.2f ? 0.f : 2.5f * e) + pr[25]; if (e <= 0.f) continue; v4 m = mul(d, sp(1.f / (1.f + e) - 1.f)); st(p + i, add(P, m)); st(q + i, add(ld(q + i), m)); }
   f32 bad = 0; for (i32 i = 0; i < n * 4; i += 4) { f32 x = p[i] + p[i + 1] + p[i + 2]; if (!(x < 1e6f && x > -1e6f)) { bad = 1; break; } } if (bad) { cloth_reset(k); return -1; }
   normals(c, p); return sqrtf_(ih2) * 0.f;
 }
 // For a solver that runs elsewhere (site/js/cloth/nedo.js). sense: which surfaces every point can touch by the time `end` of the frame, and which points
 // of the cloth are close to each other
-EXPORT(cloth_sense) i32 cloth_sense(i32 k, f32 end, f32 ahead) { Cloth *c = C + k; if (c->fresh) cloth_reset(k); body_slice(end); contacts(c, ahead, c->pr[8]); leaves(c, ahead, 1); if (c->pr[12] > 0) pairs(c, c->pr[12], .55f); else c->np = 0; return c->np; }
+EXPORT(cloth_sense) i32 cloth_sense(i32 k, f32 end, f32 ahead) { Cloth *c = C + k; if (c->fresh) cloth_reset(k); body_slice(end); inside(c, end); contacts(c, ahead, c->pr[8]); leaves(c, ahead, 1); if (c->pr[12] > 0) pairs(c, c->pr[12], .55f); else c->np = 0; return c->np; }
 // accept: its answer stands in p, and in q where the points were h seconds ago. Threads that have become too long pull it back, nothing strays from the skeleton
 // or ends inside the body, and what this takes from the motion over dt seconds is taken from the speed as well. Returns -1 if the answer is not a number
 EXPORT(cloth_accept) f32 cloth_accept(i32 k, i32 sweeps, f32 give, f32 h, f32 dt) {
@@ -156,7 +192,7 @@ EXPORT(cloth_accept) f32 cloth_accept(i32 k, i32 sweeps, f32 give, f32 h, f32 dt
   for (i32 s = 0; s < sweeps; s++) {
     for (i32 o = 0; o < c->ne; o++) { i32 j = s & 1 ? o : c->ne - 1 - o; f32 *A = p + c->e[j * 2], *Bp = p + c->e[j * 2 + 1]; v4 a = ld(A), b = ld(Bp), d = xyz(sub(a, b)); f32 l = dot3(d, d), L = c->el[j * 2] * (1.f + give); if (l <= L * L) continue; l = sqrtf_(l); f32 wa = lw(a), wb = lw(b), k2 = (l - L) / (l * (wa + wb) + 1e-12f); st(A, sub(a, mul(d, sp(wa * k2)))); st(Bp, add(b, mul(d, sp(wb * k2)))); }
     for (i32 o = 0; o < c->nl; o++) { i32 j = s & 1 ? o : c->nl - 1 - o; f32 *A = p + c->l[j * 2], *Bp = p + c->l[j * 2 + 1]; v4 a = ld(A), b = ld(Bp), d = xyz(sub(a, b)); f32 l = dot3(d, d), L = c->ll[j] * (1.f + give); if (l <= L * L) continue; l = sqrtf_(l); f32 wa = lw(a), wb = lw(b), k2 = .5f * (l - L) / (l * (wa + wb) + 1e-12f); st(A, sub(a, mul(d, sp(wa * k2)))); st(Bp, add(b, mul(d, sp(wb * k2)))); }
-    for (i32 i = 0; i < n; i++) { v4 x = ld(p + i * 4); f32 w = lw(x); if (w == 0.f) continue; if (far > 0) { v4 dg = xyz(sub(ld(c->g1 + i * 4), x)); f32 l = dot3(dg, dg), fa = c->reach[i] * far; if (l > fa * fa) x = add(x, mul(dg, sp(1.f - fa / sqrtf_(l)))); } const f32 *K = c->c + i * 16; x = against(x, x, K + 8, 0.f, 0.f, thick, 0.f); x = against(x, x, K, 0.f, 0.f, thick, 0.f); if (ly(x) < pr[18]) x = wasm_f32x4_replace_lane(x, 1, pr[18]); st(p + i * 4, wasm_f32x4_replace_lane(x, 3, w)); }
+    for (i32 i = 0; i < n; i++) { v4 x = ld(p + i * 4); f32 w = lw(x); if (w == 0.f) continue; if (far > 0) { v4 dg = xyz(sub(ld(c->g1 + i * 4), x)); f32 l = dot3(dg, dg), fa = c->reach[i] * far; if (l > fa * fa) x = add(x, mul(dg, sp(1.f - fa / sqrtf_(l)))); } { v4 q1 = x; x = aside(x, &q1, c->side + i * 8, 0.f); } const f32 *K = c->c + i * 16; x = against(x, x, K + 8, 0.f, 0.f, thick, 0.f); x = against(x, x, K, 0.f, 0.f, thick, 0.f); if (ly(x) < pr[18]) x = wasm_f32x4_replace_lane(x, 1, pr[18]); st(p + i * 4, wasm_f32x4_replace_lane(x, 3, w)); }
   }
   v4 f = sp(1.f - minf(1.f, h / dt)); for (i32 i = 0; i < n * 4; i += 4) st(q + i, add(ld(q + i), mul(xyz(sub(ld(p + i), ld(c->from + i))), f))); c->fresh = 0; normals(c, p); return 0;
 }
@@ -178,8 +214,9 @@ EXPORT(cloth_draw) void cloth_draw(i32 k, f32 cs, f32 sn, f32 X, f32 Y, f32 Z) {
   for (i32 i = 0; i < n; i++) sl[i] += (maxf(-.8f, minf(1.f, su[i] * 1.6f)) - sl[i]) * .12f; for (i32 i = 0; i < c->nm; i++) sl[n + i] = (sl[c->m[i * 2]] + sl[c->m[i * 2 + 1]]) * .5f;
   for (i32 i = 0; i < c->nm; i++) { u32 a = c->m[i * 2] * 4, b = c->m[i * 2 + 1] * 4; v4 A = ld(p + a), Bv = ld(p + b), na = ld(N + a), nb = ld(N + b), d = sub(Bv, A), m = xyz(mul(add(A, Bv), sp(.5f))); f32 ka = dot3(d, na), kb = dot3(d, nb); m = add(m, mul(sub(mul(nb, sp(kb)), mul(na, sp(ka))), sp(.1875f))); st(mp + i * 4, m); st(N + (n + i) * 4, norm3(add(na, nb))); }
   for (i32 i = 0; i < c->nv; i++) { v4 P = ld(p + c->tv[i * 3]); st(c->T + i * 4, norm3(xyz(add(mul(sub(ld(p + c->tv[i * 3 + 1]), P), sp(c->tk[i * 2])), mul(sub(ld(p + c->tv[i * 3 + 2]), P), sp(c->tk[i * 2 + 1])))))); }
-  f32 *o = c->out;
+  f32 *o = c->out; const f32 *in = c->inset;       // inset: what the next layer covers is drawn a little deeper, so that it does not show through
   for (i32 i = 0; i < c->nr; i++, o += 7) { u32 s = c->rm[i * 2]; const f32 *P = s < (u32)n ? p + s * 4 : mp + (s - n) * 4; v4 x = ld(P), nn = ld(N + s * 4); f32 t = c->rk[i * 2], th = c->rk[i * 2 + 1]; if (th != 0.f || t != 0.f) { u32 r = c->rm[i * 2 + 1]; x = add(x, mul(sub(ld(r < (u32)n ? p + r * 4 : mp + (r - n) * 4), x), sp(t))); x = sub(x, mul(nn, sp(th))); if (th > 0.f) nn = sub(sp(0), nn); }
+    { f32 e = s < (u32)n ? in[s] : .5f * (in[c->m[(s - n) * 2]] + in[c->m[(s - n) * 2 + 1]]); if (e > 0.f) x = sub(x, mul(ld(N + s * 4), sp(e))); }
     nn = mul(nn, sp(1.f + sl[s])); f32 a = lx(x) - X, b = lz(x) - Z, u = lx(nn), w = lz(nn); o[0] = cs * a - sn * b; o[1] = ly(x) - Y; o[2] = sn * a + cs * b; o[3] = cs * u - sn * w; o[4] = ly(nn); o[5] = sn * u + cs * w; o[6] = c->nv ? packed(add(ld(c->T + c->tm[i * 2] * 4), ld(c->T + c->tm[i * 2 + 1] * 4)), ld(N + s * 4), cs, sn) : 0.f; }
 }
 // how far each point is stretched, for the inspector

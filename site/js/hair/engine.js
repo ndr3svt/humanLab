@@ -4,7 +4,7 @@ import { groom } from './groom.js';
 import { restNormals } from '../cloth/collider.js';
 const N = 704, K = 20;
 export class HairEngine {
-  constructor(E) { this.E = E; this.x = E.x; this.cfg = { on: true, mu: .28, rub: .16, volume: 1, stiff: 1, hold: 1, drag: 3.2, gravity: 1, wind: 1 }; }
+  constructor(E) { this.E = E; this.x = E.x; this.cfg = { on: true, mu: .28, rub: .16, volume: 1, stiff: 1, hold: 1, drag: 3.2, with: [1, 11], gravity: 1, wind: 1 }; }
   room() { const x = this.x; x.hair_new(N, K); x.field_new(230000); this.n = 0; }
   // who grows it: the head's shape and maps
   head(d) { this.heads = (this.heads || 0) + 1; if (d.face) this.maps = d; this.hd = { ...this.maps, ...d, nrm: null }; this.field = false; }
@@ -27,7 +27,8 @@ export class HairEngine {
     E.f32(x.hair_ptr(0), n * k * 4).set(rest); E.f32(x.hair_ptr(1), n * k).set(lay); E.f32(x.hair_ptr(2), n * 4).set(g); E.u8(x.hair_ptr(5), n * 4).set(si); E.f32(x.hair_ptr(6), n * 4).set(sw); x.hair_load(n, k, this.hd.joint, straight ? 1 : 0); this.n = n; this.k = k;
     for (let i = 0; i < settle; i++) { this.params(1 / 60, { drag: i < settle * .7 ? 9 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } x.hair_rebase(); rest.set(E.f32(x.hair_ptr(0), n * k * 4));
   }
-  params(dt, o = {}) { const c = this.cfg, e = this.E.cfg, w = o.wind || e.wind, P = this.E.f32(this.x.hair_ptr(4), 14), k = o.wind ? 1 : c.wind; P[0] = dt; P[1] = o.steps ?? Math.max(8, Math.round(dt * 600)); P[2] = 980 * c.gravity * (e.gravity ?? 1); P[3] = o.drag ?? c.drag; P[4] = w[0] * k; P[5] = w[1] * k; P[6] = w[2] * k; P[7] = this.E.time; P[8] = c.mu; P[9] = o.rub ?? c.rub; P[10] = c.volume; P[11] = c.stiff; P[12] = .12; P[13] = c.hold; }
+  // with: hair is a mass of its own, but no whip: it goes along with the head a little, and more so when somebody runs
+  params(dt, o = {}) { const c = this.cfg, e = this.E.cfg, w = o.wind || e.wind, P = this.E.f32(this.x.hair_ptr(4), 17), k = o.wind ? 1 : c.wind; P[0] = dt; P[1] = o.steps ?? Math.max(8, Math.round(dt * 600)); P[2] = 980 * c.gravity * (e.gravity ?? 1); P[3] = o.drag ?? c.drag; P[4] = w[0] * k; P[5] = w[1] * k; P[6] = w[2] * k; P[7] = this.E.time; P[8] = c.mu; P[9] = o.rub ?? c.rub; P[10] = c.volume; P[11] = c.stiff; P[12] = .12; P[13] = c.hold; P[14] = o.with ?? c.with[0] + c.with[1] * this.E.stir; P[15] = this.E.stir; P[16] = o.steps ? 0 : this.E.sleep; }
   // after the clothes have moved. carry: the part of a walk, or all of a jump, that comes for free
   step(dt, carry) {
     const { x } = this; if (!this.n) return null; if (this.first || !this.cfg.on) { x.hair_fresh(); this.first = false; } else if (carry) x.hair_carry(...carry); this.params(dt, this.cfg.on ? {} : { steps: 1 }); if (x.hair_step() < 0) this.blown = (this.blown || 0) + 1;

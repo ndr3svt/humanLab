@@ -35,7 +35,8 @@ function tight(p) { const to = new Map(), index = new Uint32Array(p.index.length
 const short = uv => Uint16Array.from(uv, v => round(min(1, max(0, v)) * 65535)), colour = c => { const o = new Uint16Array(c.length); for (let i = 0; i < c.length; i++) o[i] = i % 4 === 3 ? 65535 : round(min(1, max(0, c[i])) * 65535); return o; };
 
 export async function exportPerson(lab, { pose = 'now', size = 2048, hair = 'light', moves = true } = {}, say = () => {}) {
-  const h = lab.human, rig = h.rig, C = h.clothes, arms = pose === 'arms', keep = { p: h.p.slice(), e: h.expr.slice(), g: { ...h.gaze }, live: h.live, still: lab.still }, stage = lab.stage, clay = stage.clay.value, bake = new Baker(stage); lab.frozen = true; stage.clay.value = 0;
+  const h = lab.human, rig = h.rig, C = h.clothes, arms = pose === 'arms', keep = { p: h.p.slice(), e: h.expr.slice(), g: { ...h.gaze }, live: h.live, still: lab.still }, stage = lab.stage, clay = stage.clay.value, bake = new Baker(stage); lab.frozen = true; stage.clay.value = h.on?.plain ? 1 : 0;       // a plain model stays one in the file
+ 
   try {
     // Arms out: the clothes and the hair need a moment to come to rest there, by the same physics as always
     if (arms) { lab.still = 'arms'; for (let i = 0; i < 120; i++) { if (i % 12 === 0) { say('Holding the arms out'); await new Promise(r => setTimeout(r)); } lab.step(1 / 60); while (C.busy) await new Promise(r => setTimeout(r, 2)); } }

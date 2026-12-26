@@ -76,7 +76,7 @@ export class Human {
     const warp = P => { const o = [0, 0, 0]; for (let i = 0; i < P.length; i += 3) { this.neckAt(P[i], P[i + 1], P[i + 2], o); P[i] += o[0]; P[i + 2] += o[2]; } };
     this.arms.identity(this.coef); this.hand.shape(this.arms.base, this.handCfg); this.nails.sink(this.arms.base, this.hand.normals); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
     this.restArms(quick);
-    this.mouth.fit(); this.head.update(null, null); this.head.normals(); if (!quick) this.setHair();
+    this.mouth.fit(); this.head.update(null, null); this.head.normals(); this.placeChest(); if (!quick) this.setHair();
   }
   // Arms hang beside the body, not inside it. How far they are held out follows from hips, waist, shoulders, arms and what is worn: the arm of
   // the standing body is moved outwards until forearm and hand only just touch. The upper forearm may press in a little, as flesh does
@@ -93,7 +93,7 @@ export class Human {
   refit() { const D = this.D.head; this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]); for (const e of this.eyes) e.R -= .03; this.mouth.fit(); }
   // stand still for the sculptor. arms: also hold them away from the body
   hold(dt, arms) { this.held ||= Float32Array.from(this.p.subarray(0, 136)); const k = this.heldK = Math.min(1, Math.max(0, (this.heldK || 0) + (arms ? 1 : -1) * dt * 2.5)), e = k * k * (3 - 2 * k); for (let i = 0; i < 136; i++) this.p[i] = this.held[i] * (1 - e); this.live = true; this.dt = dt; this.refresh(); return k > 0 && k < 1; }
-  release() { this.held = null; this.heldK = 0; }
+  release() { this.held = null; this.heldK = 0; this.motion.resume(this.p); }
   fitGarment(p) { const m = p.m; m.src = p.item.tuck ? m.d.posT : m.d.pos; m.identity(this.coef); m.pos.set(m.src); }
   // ---- wardrobe. Shoes are loaded, everything else is cut, sewn and draped for this body; until it is ready the old outfit stays on
   async wear(c, bareOK) {
@@ -123,9 +123,26 @@ export class Human {
     const fitT = tI.fit || (tI.cut || f.top !== 'bare' ? 'sports' : null), under = tI.cut;
     if (fitT && !under) { w.top.value.set(...TOPS[fitT][0]); w.top2.value.set(...TOPS[fitT][1]); } else w.top.value.set(0, 0, 0, 0); w.bot.value.set(...BOTTOMS[f.cut]); w.sock.value = fI.sock || -9;
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
-    const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(c); w.chest.value = f.top === 'bare' ? 1 : 0; w.bodyHair.value = fem ? 0 : .42;
+    const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(c); w.chest.value = f.top === 'bare' && !f.plain ? 1 : 0; this.clay(); this.placeChest(); w.bodyHair.value = fem ? 0 : .42;
     this.garments = G; this.spread = this.room(f); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
     this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { if (this.photo) this.strip(false); else { this.bare = false; this.strip(true); } }
+  }
+  // everything in matt clay: because it was chosen as the view, or because a figure without a top is shown as a plain model
+  clay(on) { if (on !== undefined) this.inClay = on; this.stage.clay.value = this.inClay || this.on?.plain ? 1 : 0; }
+  // Is this a flat chest? Measured on the body itself, so that a sculpted one counts as well: how far it stands out against the breastbone and over the fold below it, in centimetres.
+  // Of 1200 random people, men lie at -1.1 in the middle and women at +.35; nearly all the women and the men with a soft, full chest are above the limit
+  flat() {
+    const B = this.body, P = B.base, D = B.d.pos, S = this.sculpt.body, sides = this.chestMap ||= [1, -1].map(s => [[10.2, 125.2, 1.6], [1.2, 125.2, 1.4], [10, 119, 1.3]].map(([x, y, r]) => { const L = []; for (let i = 0; i < B.n; i++) if (D[i * 3 + 2] > 3 && Math.hypot(D[i * 3] - s * x, D[i * 3 + 1] - y) < r) L.push(i); return L; }));
+    if (S) for (let i = 0; i < B.n; i++) if (S[i * 3 + 2] > 1.2 && D[i * 3 + 2] > 3 && Math.abs(D[i * 3]) < 16 && D[i * 3 + 1] > 118 && D[i * 3 + 1] < 133) return false;
+    const z = L => L.reduce((q, i) => q + P[i * 3 + 2], 0) / L.length; return sides.every(([top, bone, fold]) => { const q = z(top); return q - z(bone) + .25 * (q - z(fold)) < -.55; });
+  }
+  // may this body show a bare chest? Asked at every change, so that it also holds while a slider is moving and while new clothes are being sewn
+  judge(ok) { const f = this.on; this.bareOK = ok; if (!f || f.top !== 'bare' || f.plain === !ok) return; f.plain = !ok; this.w.chest.value = ok ? 1 : 0; this.clay(); this.placeChest(); }
+  // Nipples belong where the chest stands out most to the front and a little to the side, not at one spot of the skin: on a slim man that is higher and farther out than on a heavy one.
+  // at: moved by hand, cm outwards and up
+  placeChest(at) {
+    if (at) this.chestAt = at; if (!this.w || !(this.w.chest.value > 0 || this.bareOK)) return; const P = this.body.base, D = this.body.d.pos, [dx, dy] = this.chestAt || [0, 0], c = Math.cos(.5), s = Math.sin(.5), L = []; let best = -1e9; for (let i = 0; i < this.body.n; i++) { const x = P[i * 3], y = P[i * 3 + 1]; if (x < 5 || x > 18 || y < 118 || y > 134 || D[i * 3 + 2] < 2) continue; const v = P[i * 3 + 2] * c + x * s - .02 * (y - 126.5) ** 2; L.push([v, i]); if (v > best) best = v; }
+    let W = 0, X = 0, Y = 0; for (const [v, i] of L) { const w = Math.exp((v - best) / .12); W += w; X += w * D[i * 3]; Y += w * D[i * 3 + 1]; } if (W) this.w.spot.value.set(Math.min(20, Math.max(3, X / W + dx)), Math.min(140, Math.max(112, Y / W - .4 + dy)), 1.45);
   }
   // how far the arms are held off for these clothes
   room(f) { const a = TOP[f.top].spread || 0, o = OUTER[f.outer]; return Math.max(o.cut ? a * .5 + o.spread : a, BOTTOM[f.bottom].spread || 0); }
@@ -145,7 +162,7 @@ export class Human {
   join(a, b, ring, ia, ib) { const A = a.cur, B = b.cur, n = a.nrm, m = b.nrm; for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3; B[q] = A[p]; B[q + 1] = A[p + 1]; B[q + 2] = A[p + 2]; } return () => { for (let i = 0; i < ring.length; i += 2) { const p = ring[i + ia] * 3, q = ring[i + ib] * 3, x = n[p] + m[q], y = n[p + 1] + m[q + 1], z = n[p + 2] + m[q + 2], l = Math.hypot(x, y, z); if (l < .2) continue; n[p] = m[q] = x / l; n[p + 1] = m[q + 1] = y / l; n[p + 2] = m[q + 2] = z / l; } }; }
   // without the clothes, for shaping the body; underwear stays on
   strip(on) {
-    if (this.photo) on = false; if (!!this.bare === on || !this.on) return; this.bare = on; this.showAll = on; this.clothes.show(!on); const w = this.w; if (on) { w.chest.value = this.bareOK ? 1 : w.chest.value; this.wore = [w.top.value.clone(), w.top2.value.clone()]; if (this.on.top !== 'bare' && !TOP[this.on.top].fit && !this.bareOK) { w.top.value.set(...TOPS.sports[0]); w.top2.value.set(...TOPS.sports[1]); } } else { w.top.value.copy(this.wore[0]); w.top2.value.copy(this.wore[1]); }
+    if (this.photo) on = false; if (!!this.bare === on || !this.on) return; this.bare = on; this.showAll = on; this.clothes.show(!on); const w = this.w; if (on) { w.chest.value = this.bareOK ? 1 : w.chest.value; if (this.bareOK) this.placeChest(); this.wore = [w.top.value.clone(), w.top2.value.clone()]; if (this.on.top !== 'bare' && !TOP[this.on.top].fit && !this.bareOK) { w.top.value.set(...TOPS.sports[0]); w.top2.value.set(...TOPS.sports[1]); } } else { w.top.value.copy(this.wore[0]); w.top2.value.copy(this.wore[1]); }
     for (const k in this.closet) this.closet[k].mesh.visible = !on && Object.values(this.garments).includes(this.closet[k]); this.cover();
   }
   // after the scalp was shaped: hair grows from the new surface
@@ -172,7 +189,7 @@ export class Human {
     const r = this.rig, H = this.head, E = this.expr;
     r.fk(this.p); this.bones.set(r.updateBones()); const act = this.useCorrectives ? r.activations() : null;
     // far from the camera the face and shoes refresh less often; nobody can see the difference
-    this.tick = (this.tick || 0) + 1; const cp = this.stage.camera.position, gp = this.group.position, far = this.live && Math.hypot(cp.x - gp.x, cp.z - gp.z) > 300, skipHead = far && this.tick % 2 === 1 && this.once, skipShoes = this.live && this.tick % 4 !== 0 && this.once; this.once = true;
+    this.tick = (this.tick || 0) + 1; const cp = this.stage.camera.position, gp = this.group.position, lens = this.stage.lens || 1, far = this.live && Math.hypot(cp.x - gp.x, cp.y - 90, cp.z - gp.z) / lens > 300, skipHead = far && this.tick % 2 === 1 && this.once, skipShoes = this.live && this.tick % 4 !== 0 && this.once; this.once = true;
     if (!skipHead) H.update(E, act);
     if (!skipHead) for (let s = 0; s < 2; s++) { const e = this.eyes[s], c = e.c, re = this.D.head.re, P = H.cur, gy = this.gaze.yaw - (this.gaze.verge || 0) * e.side, gp = this.gaze.pitch, gx = Math.sin(gy) * Math.cos(gp), gu = Math.sin(gp), gz = Math.cos(gy) * Math.cos(gp), near = Math.cos(DOME); for (const i of this.lidV[s]) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, l = Math.hypot(x, y, z), q = (x * gx + y * gu + z * gz) / l, m = (q > near ? e.R * prof(Math.acos(Math.min(1, q))) + .012 : e.R) + .02 + .05 * Math.min(1, re[i] / 7); if (l < m) { const k = m / l; P[i * 3] = c.x + x * k; P[i * 3 + 1] = c.y + y * k; P[i * 3 + 2] = c.z + z * k; } } }
     if (!skipHead) H.normals();
@@ -189,8 +206,8 @@ export class Human {
     const hm = this.boneMatrix(r.J.c_head), D = this.D.head; this.headM = hm; this.stage.camera.updateMatrixWorld();
     const cam = new THREE.Vector3().setFromMatrixPosition(this.stage.camera.matrixWorld);
     this.eyes[0].lids(this.pts(D.rimR, H.cur)); this.eyes[1].lids(this.pts(D.rimL, H.cur)); this.group.updateMatrixWorld();
-    for (const w of this.wet) w.update(hm); this.mouth.update(E, hm); { const near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12], hm.elements[13] + 160 * hm.elements[5], hm.elements[14]]))); this.fh = (this.fh || 0) + 1; if (near < 220 || this.fh % 3 === 1 || !this.live) this.faceHair.update(); this.faceHair.frame(hm); this.stage.hair.ref.value = near; } this.hu.px.value = 2 * Math.tan(this.stage.camera.fov * Math.PI / 360) / this.stage.renderer.domElement.height;
-    this.hair?.frame(hm, this.near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12] + hm.elements[4] * 165, hm.elements[13] + hm.elements[5] * 165, hm.elements[14] + hm.elements[6] * 165]))));
+    for (const w of this.wet) w.update(hm); this.mouth.update(E, hm); { const near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12], hm.elements[13] + 160 * hm.elements[5], hm.elements[14]]))) / lens; this.fh = (this.fh || 0) + 1; if (near < 220 || this.fh % 3 === 1 || !this.live) this.faceHair.update(); this.faceHair.frame(hm); this.stage.hair.ref.value = near; } this.hu.px.value = 2 * Math.tan(this.stage.camera.fov * Math.PI / 360) / this.stage.renderer.domElement.height;
+    this.hair?.frame(hm, (this.near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12] + hm.elements[4] * 165, hm.elements[13] + hm.elements[5] * 165, hm.elements[14] + hm.elements[6] * 165])))) / lens);
     { const on = !!this.hair?.mesh.visible, C = this.stage.cloud; C.on.value = on ? 1 : 0; C.due = on ? [hm, this.group.matrixWorld, this.hair.bounds()] : null; }       // poured when the picture is drawn, not for every step in between
     for (const e of this.eyes) e.pose(hm, this.gaze.yaw + (this.gaze.verge || 0) * -e.side, this.gaze.pitch, cam);
   }

@@ -1,5 +1,6 @@
 // The page's side of clothes and hair physics: sends the moving body to the physics thread, receives cloth and hair guides, and draws the cloth.
-// A frame that arrives late is carried on by the skeleton on the graphics card, so cloth never trails behind the body.
+// The page draws a pose only when its clothes are back (`flying`): body and cloth of the same moment. Where that would take too long, on a slow or busy computer, the clothes of the
+// frame before are carried on by the skeleton on the graphics card. That is nearly right for trousers, and wrong for a skirt between two running legs.
 import { THREE, BoneTexture } from '../gfx.js';
 import { Collider, bodySets } from './collider.js';
 import { PIECES } from './tailor.js';
@@ -61,7 +62,7 @@ export class Clothes {
   step(dt) {
     const h = this.h, m = h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
     if (!this.busy && !this.claims && this.dt > 0) { const o = this.pose(this.dt), bones = o.bones; this.dt = 0;
-      if (this.w) { this.busy = true; this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
+      if (this.w) { this.busy = true; this.flying = performance.now(); this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.flying = 0; this.take(r, bones); this.follow(); }, e => { this.busy = false; this.flying = 0; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones); }
     this.follow();
   }
   // The poses between two moments, about three centimetres apart, so that arms and legs move the cloth aside instead of appearing inside it: from the pose

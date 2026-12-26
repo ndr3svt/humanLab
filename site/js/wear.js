@@ -3,7 +3,7 @@
 import { THREE, T } from './gfx.js';
 const { Fn, vec3, vec4, float, uniform, mix, smoothstep, min, max, abs, exp, sin } = T;
 export function wearUniforms() {
-  return { top: uniform(new THREE.Vector4(0, 0, 0, 0)), top2: uniform(new THREE.Vector4(0, 0, 0, 0)), bot: uniform(new THREE.Vector4(0, 0, 0, 0)), sock: uniform(0), cTop: uniform(new THREE.Color('#2f3136')), cBot: uniform(new THREE.Color('#2f3136')), cSock: uniform(new THREE.Color('#d8d6d0')), bodyHair: uniform(.6), chest: uniform(1) };
+  return { top: uniform(new THREE.Vector4(0, 0, 0, 0)), top2: uniform(new THREE.Vector4(0, 0, 0, 0)), bot: uniform(new THREE.Vector4(0, 0, 0, 0)), sock: uniform(0), cTop: uniform(new THREE.Color('#2f3136')), cBot: uniform(new THREE.Color('#2f3136')), cSock: uniform(new THREE.Color('#d8d6d0')), bodyHair: uniform(.6), chest: uniform(1), spot: uniform(new THREE.Vector3(11, 128, 1.45)) };
 }
 // top: on, hem height, front neckline, back neckline; top2: inner strap edge, outer strap edge, sleeve length (0 = armhole), one-piece
 // bot: on, waist height, leg end height, brief cut

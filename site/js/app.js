@@ -2,6 +2,7 @@ import { HumanLab } from './api.js';
 import { CameraRig, Input } from './controls.js';
 import { Editor } from './editor.js';
 import { Pace } from './pace.js';
+import { View } from './ui/view.js';
 const $ = s => document.querySelector(s), q = new URLSearchParams(location.search), canvas = $('#view');
 let failed = false; // files still arriving must not write over the reason
 const fail = m => { failed = true; $('#load').hidden = false; $('#msg').textContent = m; $('#bar').hidden = true; };
@@ -24,12 +25,16 @@ async function main(saved) {
   // the pointer hangs on a pane of glass between the person and the camera; after a while without one they look at you again
   const ptr = { x: 0, y: 0, t: -1e9 }; for (const k of ['pointermove', 'pointerdown']) addEventListener(k, e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = performance.now(); }, { passive: true }); document.documentElement.addEventListener('pointerleave', () => ptr.t = -1e9);
   const aim = () => { if (performance.now() - ptr.t > 6000 || !h.headM) return null; const r = canvas.getBoundingClientRect(), C = st.camera, E = h.headM.elements, H = h.motion.toWorld([E[4] * 162 + E[8] * 9 + E[12], E[5] * 162 + E[9] * 9 + E[13], E[6] * 162 + E[10] * 9 + E[14]]), d = Math.hypot(C.position.x - H[0], C.position.y - H[1], C.position.z - H[2]), v = C.position.clone().set((ptr.x - r.left) / r.width * 2 - 1, 1 - (ptr.y - r.top) / r.height * 2, .5).unproject(C).sub(C.position).normalize(), f = C.getWorldDirection(C.position.clone()), glass = d - Math.min(90, Math.max(34, d * .45)); return C.position.clone().addScaledVector(v, glass / Math.max(.2, v.dot(f))).toArray(); };
-  const step = dt => { const t0 = performance.now(); furnish(dt); const steer = input.update(), a = h.actions, tk = h.tracker; if (tk?.mode !== tm) { tm = tk?.mode; layout(); } if (steer && tk?.mode === 'play') tk.stop(); if (tk?.mode && tk.drv.legs > .5) h.motion.setMove(null, 0); else if (steer) { if (a.go) a.go = null; if (a.cur && a.cur.def.mask === 'full' && !a.sitting && a.cur.t > .5 && a.cur.name !== 'jump') a.stop(); if (a.sitting && a.cur?.held) lab.play('stand'); if (!a.cur) h.motion.align = null; if (h.motion.user) { ed.posing = false; ed.poseMode(false); h.motion.user = null; } }
-    const c = st.camera.position, m = ed.lookMode || 'cam', at = m === 'pointer' || m === 'eyes' ? aim() : null, busy = a.lookOverride; lab.lookAt(busy || (h.motion.speed > 60 || m === 'free' ? null : m === 'mug' ? lab.world.mug.position.toArray() : m === 'pointer' && at ? at : [c.x, c.y, c.z])); lab.glance(!busy && m === 'eyes' ? at : null); lab.step(dt); rig.update(dt); ed.frame(); cpu = performance.now() - t0; st.render(); };
-  rig.shot('full', true); furnish(1, true); step(1 / 60); $('#load').hidden = true; let last = performance.now(), n = 0, t0 = last;
-  st.renderer.setAnimationLoop(() => { const now = performance.now(), ms = now - last; last = now; if (lab.frozen) return; step(Math.min(.05, ms / 1000)); if (++n && now - t0 > 700) { ed.frame(Math.round(n * 1000 / (now - t0))); n = 0; t0 = now; }
-    if (cpu > ms * .6 || lab.sewing) pace.skip(); else if (pace.frame(ms)) layout(); });      // slow because of something else than drawing: a coarser picture would not help
-  window.humanlab = { lab, h, rig, ed, step, st, pace, get world() { return lab.world; } };
+  const move = dt => { const t0 = performance.now(); furnish(dt); const steer = input.update(), a = h.actions, tk = h.tracker; if (tk?.mode !== tm) { tm = tk?.mode; layout(); } if (steer && tk?.mode === 'play') tk.stop(); if (tk?.mode && tk.drv.legs > .5) h.motion.setMove(null, 0); else if (steer) { if (a.go) a.go = null; if (a.cur && a.cur.def.mask === 'full' && !a.sitting && a.cur.t > .5 && a.cur.name !== 'jump') a.stop(); if (a.sitting && a.cur?.held) lab.play('stand'); if (!a.cur) h.motion.align = null; if (h.motion.user) { ed.posing = false; ed.poseMode(false); h.motion.user = null; } }
+    const c = st.camera.position, m = ed.lookMode || 'cam', at = m === 'pointer' || m === 'eyes' ? aim() : null, busy = a.lookOverride; lab.lookAt(busy || (h.motion.speed > 60 || m === 'free' ? null : m === 'mug' ? lab.world.mug.position.toArray() : m === 'pointer' && at ? at : [c.x, c.y, c.z])); lab.glance(!busy && m === 'eyes' ? at : null); lab.step(dt); cpu = performance.now() - t0; };
+  const view = new View(ed, rig, lab, document.body), draw = dt => { const t0 = performance.now(); rig.update(dt); view.frame(); ed.frame(); cpu += performance.now() - t0; st.render(); }, step = dt => { move(dt); draw(dt); };
+  rig.shot('full', true); furnish(1, true); step(1 / 60); $('#load').hidden = true; let last = performance.now(), last0 = null, n = 0, t0 = last;
+  // First the picture, then the next pose: while the picture is on the screen, the physics thread works out the clothes for that pose, and the next picture waits for them. A computer
+  // that needs much longer than a frame for them does not wait: there the clothes are carried on as they were
+  let held = 0; st.renderer.setAnimationLoop(() => { const now = performance.now(), C = h.clothes; if (lab.frozen) { last = now; return; } if (C?.flying && now - C.flying < (held > 40 ? 0 : 90)) { last0 ??= now; return; } if (C?.flying) held = Math.min(90, held + 3); else if (held) held--;
+    const ms = now - last, waited = last0 !== null; last = now; last0 = null; const dt = Math.min(.05, ms / 1000); draw(dt); move(dt); if (++n && now - t0 > 700) { ed.frame(Math.round(n * 1000 / (now - t0))); n = 0; t0 = now; }
+    if (waited || cpu > ms * .6 || lab.sewing) pace.skip(); else if (pace.frame(ms)) layout(); });      // slow because of something else than drawing: a coarser picture would not help
+  window.humanlab = { lab, h, rig, ed, step, st, pace, view, get world() { return lab.world; } };
 }
 const boot = d => main(d).catch(e => { console.error(e); fail('Something went wrong while starting: ' + e.message); });
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

@@ -37,13 +37,15 @@ export class SkinLighting extends THREE.PhysicalLightingModel {
     const r = T.roughness, nl = dot(normalView, lightDirection), irr = nl.clamp().mul(lightColor).toVar();
     // slight wrap in red where the surface is thin
     reflectedLight.directDiffuse.addAssign(irr.mul(T.diffuseColor.rgb).mul(1 / Math.PI));
-    const f0 = vec3(.028), l1 = T.BRDF_GGX({ lightDirection, f0, f90: float(1), roughness: r }), l2 = T.BRDF_GGX({ lightDirection, f0, f90: float(1), roughness: r.mul(r).mul(.55).max(.04) });
-    reflectedLight.directSpecular.addAssign(irr.mul(mix(l1, l2, .22)).mul(this.o.spec));
+    // The shine of skin: a wide lobe from its relief and a narrower one from the film of oil. Neither is a mirror, unless there is gloss or
+    // varnish on it, and a lamp is no point either: its size widens both
+    const f0 = vec3(.028), wide = q => q.mul(q).mul(q).mul(q).add(.006).pow(.25), l1 = T.BRDF_GGX({ lightDirection, f0, f90: float(1), roughness: wide(r.mul(1.12).min(1)) }), l2 = T.BRDF_GGX({ lightDirection, f0, f90: float(1), roughness: wide(r.mul(.66).max(r.min(.25))) });
+    reflectedLight.directSpecular.addAssign(irr.mul(mix(l1, l2, .32)).mul(this.o.spec));
   }
   finish({ context }) {
     const { reflectedLight, outgoingLight } = context, d = this.o.extra ? reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse).add(this.o.extra) : reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse);
     const a = T.diffuseColor.rgb.max(.002).sqrt();
-    const c = this.o.cloth, spec = reflectedLight.directSpecular.add(reflectedLight.indirectSpecular.mul(this.o.cavity));
+    const c = this.o.cloth, spec = reflectedLight.directSpecular.add(reflectedLight.indirectSpecular.mul(this.o.cavity).mul(.78));
     if (!c) { pSkin.assign(vec4(d.div(a).max(0).min(6), positionView.z.negate())); pAlb.assign(vec4(a, 1)); outgoingLight.assign(spec.max(0).min(8)); return; }
     // fitted clothes share the skin's mesh but must not glow like skin: they skip the blur
     const k = c.step(.5).oneMinus(); pSkin.assign(vec4(d.div(a).max(0).min(6).mul(k.oneMinus()), positionView.z.negate())); pAlb.assign(vec4(mix(a, vec3(1), k), 1)); outgoingLight.assign(spec.add(d.mul(k)).max(0).min(8));
