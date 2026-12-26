@@ -1,4 +1,4 @@
-// From colours in a photo to the numbers of the recipe. The rule is the same for skin, eyes and hair: choose what looks here, in studio light, as it looks there.
+// From colours in a photo to the numbers of the recipe. The rule for skin and eyes: choose what looks here, in studio light, as it looks there.
 // The tables say how our renderer shows each value (tools/marks.mjs measures them). All colours in linear light.
 const { min, max, log, exp, abs, round } = Math, lum = c => c[0] * .2126 + c[1] * .7152 + c[2] * .0722, clamp = (x, a, b) => min(b, max(a, x));
 export const hex = c => '#' + c.map(v => { v = clamp(v, 0, 1); return round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055)).toString(16).padStart(2, '0'); }).join('');
@@ -14,6 +14,11 @@ export function tone(c) {
 }
 // An iris shows three quarters outer and a quarter inner ring, darker than their colour, under a thin veil of reflections
 export function irises(c) { const E = exposure(c), m = c.iris.map(v => max(.004, (v / E - .012) / .58)), blue = clamp((m[2] / m[0] - .3) / .5, 0, 1), y = lum(m), inner = [0, 1, 2].map(i => m[i] * [1.22, 1.15, 1.05][i] * (1 - blue) + y * [1.4, .98, .45][i] * blue); return [hex(m.map((v, i) => max(.003, (v - .25 * inner[i]) / .75))), hex(inner)]; }
-// Hair lies in its own shade: what shows is about half of its colour, of light hair only a quarter. A dark tone without any warmth is shine on black hair, combed back tightly
-// for example; grey hair is much lighter than that
-export function hair(c) { if (!c.hair) return null; const E = exposure(c), m = c.hair.map(v => v / E), shine = clamp((1.7 - m[0] / max(m[2], .001)) / .5, 0, 1) * clamp((.13 - lum(m)) / .06, 0, 1); return hex(m.map(v => { const y = clamp((v - .004) * (1 - .7 * shine), .001, .125); return y * (1.8 + 30 * y); })); }
+// Hair is taken as it shows, its brighter half: that is what we call its colour. The white of the eye tells the colour of the light. Dark hair that looks grey is shine on black
+// or brown hair, since hair never reflects more blue than red by itself: the grey part is taken off. Really grey hair is much lighter than that
+export function hair(c) {
+  if (!c.hair) return null; const E = exposure(c), cast = c.white ? clamp(c.white[0] / max(c.white[2], .01) / 1.3, .7, 2.4) ** .35 : 1, h = [c.hair[0] / E / cast, c.hair[1] / E, c.hair[2] / E * cast], y = lum(h), dark = clamp((.17 - y) / .1, 0, 1), shine = clamp((h[2] - h[0] / 1.7) / (1 - 1 / 1.7), 0, min(...h) * .85) * dark, m = h.map(v => v - shine), Y = lum(m);
+  // blue and violet only count if they are plain to see: then it is dye
+  if (m[2] > m[0] ? m[2] < m[0] * 1.8 || Y < .05 : m[2] > m[1] && (m[2] < m[1] * 1.6 || Y < .02)) { m[0] = max(m[0], Y * 1.05); m[1] = min(m[1], Y); m[2] = m[1] * .92; }
+  return hex(m.map(v => clamp(v, .004, .8)));
+}
