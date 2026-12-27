@@ -110,7 +110,7 @@ export class Human {
   fitGarment(p) { const m = p.m; m.src = p.item.tuck ? m.d.posT : m.d.pos; m.identity(this.coef); m.pos.set(m.src); }
   // ---- wardrobe. Shoes are loaded, everything else is cut, sewn and draped for this body; until it is ready the old outfit stays on
   async wear(c, bareOK) {
-    const key = this.want = JSON.stringify([sewn(c), bareOK, c.sex, c.photo, this.shape]), f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], oI = OUTER[f.outer], fI = FEET[f.feet];
+    const key = this.want = JSON.stringify([sewn(c), bareOK, c.sex, c.photo, this.shape]), f = outfit(c, c.sex, bareOK), tI = f.T, bI = f.B, oI = OUTER[f.outer], fI = FEET[f.feet];
     if (fI.file && !this.files[fI.file]) { const d = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin'))); if (!this.files[fI.file]) { d.garment = new Garment(d); await this.take(d.garment); this.files[fI.file] ||= d; } }
     if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = [], add = (slot, I) => { if (!I.cut) return; const parts = {}; for (const k in c[slot + 'Parts'] || {}) if (c[slot + 'Parts'][k].f) parts[k] = c[slot + 'Parts'][k].f; list.push({ slot, id: I.cut, cut: c[slot + 'Cut'], moves: c[slot + 'Moves'], acts: c[slot + 'Acts'], fabric: auto(c[slot + 'Fabric']), parts, covered: slot === 'top' && !!oI.cut || undefined }); };
     add('bottom', bI); add('top', tI); if (bI.full && !c.tuck && list.length > 1) list[1].cut = { ...list[1].cut, length: Math.max(-26, (list[1].cut?.length || 0) - 6) };       // over the gathers of a full skirt a long top would bunch up
@@ -130,7 +130,7 @@ export class Human {
     return p;
   }
   dress(c, bareOK) {
-    const f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], oI = OUTER[f.outer], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f'; this.on = f; this.bareOK = bareOK; this.photo = !!c.photo;
+    const f = outfit(c, c.sex, bareOK), tI = f.T, bI = f.B, oI = OUTER[f.outer], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f'; this.on = f; this.bareOK = bareOK; this.photo = !!c.photo;
     if (fI.file) G.feet = this.piece('feet', c.feet, fI); for (const k in this.closet) this.closet[k].mesh.visible = Object.values(G).includes(this.closet[k]); if (G.feet) G.feet.item = { tuck: !(bI.cut && bI.long) };
     // fitted wear; underwear is always there
     const fitT = tI.fit || (tI.cut || f.top !== 'bare' ? 'sports' : null), under = tI.cut;
@@ -164,7 +164,7 @@ export class Human {
     let W = 0, X = 0, Y = 0; for (const [v, i] of L) { const w = Math.exp((v - best) / .12); W += w; X += w * D[i * 3]; Y += w * D[i * 3 + 1]; } if (W) this.w.spot.value.set(Math.min(20, Math.max(3, X / W + dx)), Math.min(140, Math.max(112, Y / W - .4 + dy)), 1.45);
   }
   // how far the arms are held off for these clothes
-  room(f) { const a = TOP[f.top].spread || 0, o = OUTER[f.outer]; return Math.max(o.cut ? a * .5 + o.spread : a, BOTTOM[f.bottom].spread || 0); }
+  room(f) { const a = f.T.spread || 0, o = OUTER[f.outer]; return Math.max(o.cut ? a * .5 + o.spread : a, f.B.spread || 0); }
   // colours and prints change without sewing anything again
   tint(c) {
     if (c) { this.paintFit?.(c); this.dyes = c; } const u = this.cu, P = this.clothes.parts, q = this.dyes, K = Object.keys(CLOTH_PARTS), C = this.dyeing ||= new THREE.Color(), soft = v => { C.set(v); const g = C.r * .3 + C.g * .59 + C.b * .11; return C.setRGB(C.r + (g - C.r) * .16, C.g + (g - C.g) * .16, C.b + (g - C.b) * .16); };

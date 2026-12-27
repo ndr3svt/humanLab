@@ -1,6 +1,7 @@
 // Fabrics as they are measured in a lab: weight (g/cm²), stretch along the length, across and on the bias (dyn/cm), stiffness
 // against bending (dyn·cm), friction, thickness (cm) and how far the long threads give. The same table drives the simulation and the look (material.js).
 export const FABRICS = {
+  stretch: { name: 'Stretch jersey', rho: .021, warp: 1.5e4, weft: 1.1e4, bias: 8e3, bend: 9, mu: .9, thick: .07, damp: 2.6, give: [1.8, 1.9], tight: true },
   jersey: { name: 'Jersey', rho: .018, warp: 2.2e5, weft: 9e4, bias: 6e4, bend: 34, mu: .5, thick: .14, damp: 1.6, give: [1.04, 1.08], rib: true },
   cotton: { name: 'Poplin', rho: .013, warp: 1.2e6, weft: 1e6, bias: 6e4, bend: 90, mu: .45, thick: .10, damp: 1.2 },
   linen: { name: 'Linen', rho: .017, warp: 1.6e6, weft: 1.4e6, bias: 8e4, bend: 210, mu: .45, thick: .13, damp: 1.4 },
