@@ -141,7 +141,7 @@ export const PIECES = {
   // close-fitting things are drafted to the body itself, and then the flat pieces are made smaller (snug): what is left over around the body the knit makes up for by stretching
   sportsknit: { draft: (M, f) => snug(top(M, f, { tight: 1, ease: 0, nw: 8.8, nf: 13.5, nb: 9, hem: 114, sw: -4.2, under: 126.5 }), .86, .95), sliders: TOPS, fabric: 'stretch', points: 1250, snug: true },
   fittedknit: { draft: (M, f) => snug(top(M, f, { tight: 1, ease: 0, nw: 8.6, nf: 12, nb: 5.5, hem: 86, sw: -3.4, under: 126.5, fitted: 1 }), .89, .96), sliders: TOPS, fabric: 'stretch', points: 1700, snug: true },
-  baseknit: { draft: (M, f) => snug(top(M, f, { tight: 1, ease: 0, nw: 7.6, nf: 7, nb: 2, hem: 85, sw: 0, under: 126.5, fitted: 1, sleeve: 'long', reach: 2 }), .9, .96), sliders: [...TOPS, ...SLV], fabric: 'stretch', points: 2300, snug: true },
+  baseknit: { draft: (M, f) => snug(top(M, f, { tight: 1, ease: 0, nw: 7.6, nf: 7, nb: 2, hem: 82, sw: 0, under: 126.5, fitted: 1, sleeve: 'long', reach: 2 }), .9, .91), sliders: [...TOPS, ...SLV], fabric: 'stretch', points: 2300, snug: true },
   cyclingknit: { draft: (M, f) => snug(trousers(M, f, { tight: 1, waistEase: 0, hipEase: 0, thighEase: 0, hem: 57 }), .87, .95), sliders: TRS, fabric: 'stretch', points: 1500, snug: true },
   leggingsknit: { draft: (M, f) => snug(trousers(M, f, { tight: 1, waistEase: 0, hipEase: 0, thighEase: 0, hem: 11 }), .87, .955), sliders: TRS, fabric: 'stretch', points: 2100, snug: true },
   // a hood has no room under a jacket: there the hoodie is cut with a ribbed neckline
