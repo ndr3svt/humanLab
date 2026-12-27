@@ -15,7 +15,7 @@ Novacheck 1998, Fukuchi et al. 2017). Squats, jump, push-ups, curls, side bends 
 Muscles and bones (anatomy.bin, flesh.bin): BodyParts3D 3.0 (2011), (c) The Database Center for Life Science, licensed under
 CC Attribution-Share Alike 2.1 Japan. MODIFIED: simplified, fitted into the page's body and hung on its joints. These two files
 are passed on under the same licence. Source: https://github.com/Kevin-Mattheus-Moerman/BodyParts3D (a mirror).
-The database itself, now version 4.0, is meanwhile under CC Attribution 4.0 International:
+The current version 4.0 is under CC Attribution 4.0 International, but lacks some of the muscles used here:
 https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 
 Rendering: three.js, MIT licence.

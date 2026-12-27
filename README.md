@@ -34,7 +34,8 @@ What is new compared with `airy-realism-enhanced`:
 | **9. Skin and light** | Paler where it is stretched, creased where it folds, redder at knees, elbows and heels. After effort warmth, sweat and deeper breath. A grey room |
 | **10. Exercises** | Squats, a jump, push-ups, curls with 1, 5 and 10 kg, side bends and arms up, all from the same solver |
 
-It should also be quicker than before, although there is more to do: page and physics now work at the same time, and light on bent limbs is worked out in a small WebAssembly module.
+There is more to do in every frame, yet it is shorter in ordinary clothes: on a two-core machine without a graphics card 22 to 48 ms instead of 36 to 56 with T-shirt, jeans and trainers, because page and physics
+now work at the same time. The new knitwear costs more than the painted clothes did, 18 to 27 ms instead of 16 to 18.
 
 What earlier branches had already added:
 
@@ -505,7 +506,7 @@ the numbers for photos come from pictures of invented people.
 | Tracking maths alone, points made from known poses \* | 0.1 to 3 degrees per bone |
 | Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error \* | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
 | Planted feet while that movement plays, on two body sizes \* | at most 0.49 cm drift, 0.05 cm below the floor |
-| Clothes on ten outfits, three of them with an outer layer: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 2.5 cm; 0.2 to 4.4 % of the points lay more than 0.35 cm under the skin at the worst moment, the deepest 3.6 cm |
+| Clothes on thirteen outfits, three with an outer layer, three with tight knit: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 2.6 cm, a hood 4.8 cm; 0.1 to 4.5 % of the points lay more than 0.35 cm under the skin at the worst moment, the deepest 3.8 cm |
 | Is every limb inside its clothes? Ten random people walk, run, sit, wave and pick things up for 20 seconds at uneven frame rates (`tools/inside.mjs`) | solver never failed in 8,432 frames; with long sleeves and legs 2.7 % of the rays from the middle of a limb find no cloth, where a cuff rides up |
 | Clothes and hair on fourteen outfits, body held still \* | 99 % of the points move less than 0.6 mm per frame, the most restless one 5 mm |
 | Twenty-four random people, dressed and standing (`tools/fit.mjs`) | every neckline, sleeve and hem goes around the right limb; necklines at most 0.2 cm to one side; sleeves end 0.2 to 2 cm past the wrist joint; no arm more than 0.1 cm inside the body. Six people had a piece that crossed itself in a few places when it was sewn |
@@ -521,8 +522,9 @@ the numbers for photos come from pictures of invented people.
 | Hair colour read from pictures of 88 people of ours, on plain and busy backgrounds \* | none of the 8 bare heads is taken for hair; 13 of 80 heads of hair cannot be told and keep their colour; the others are usually off by a factor of 1.9 in brightness, darkest for coils, lightest for shiny tied hair |
 | NeDO: slope of its energy in the shaders against finite differences (`tools/nedo.mjs`) \* | at most 2.4 millionths off |
 | Straps and collars at 60, 30 and 20 frames per second \* | hold in all seven cases tried |
-| Worker time per frame for cloth and hair, two-core machine | median 12 to 28 ms, of which hair 2 to 4 ms; three layers are the slowest. Running costs about twice as much as standing |
-| Page time per frame without drawing, same machine | median 8 to 12 ms |
+| Worker time per frame for cloth and hair, two-core machine | median 13 to 33 ms, of which hair 2 to 4 ms; three layers are the slowest. Running costs about twice as much as standing |
+| Page time per frame without drawing, same machine | 8 to 12 ms (9 ms in the branch before) |
+| One whole frame: page, physics and 4 ms set aside for drawing; standing, walking, running | T-shirt, jeans, trainers: 22 to 25, 35 to 40, 47 ms (36, 47, 56 ms). Sports top and leggings: 18, 24, 27 ms (painted: 16, 16, 18 ms) |
 | Sewing an outfit / combing a style, same machine \* | 1.2 to 4 s / 0.5 to 1.1 s |
 | Reading a photo, same machine without a GPU \* | about 4 s, on top of fetching the face tracker once |
 
@@ -590,8 +592,8 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
 - Walk and run are solved from those recordings and drawn towards published averages: Schwartz et al. 2008 (walking), Novacheck 1998 and [Fukuchi et al. 2017](https://doi.org/10.7717/peerj.3298) (running). The
   method follows [Mordatch et al. 2012](https://homes.cs.washington.edu/~zoran/behavior-discovery.pdf) and [Erez and Todorov 2012](https://homes.cs.washington.edu/%7Etodorov/papers/ErezIROS12.pdf), body segments de Leva 1996.
 - Muscles and bones: BodyParts3D 3.0 (2011), © The Database Center for Life Science, licensed under [CC BY-SA 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en), from
-  [this mirror](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D). **Modified:** simplified, fitted into the page's body, hung on its joints. The database itself, now version 4.0, is meanwhile under
-  [CC BY 4.0](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), so going over to it would lift the share-alike condition. Strengths and levers after Holzbaur et al. 2005, Rajagopal et al. 2016, Murray et al. 1995 and Ackland et al. 2008, sharing after
+  [this mirror](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D). **Modified:** simplified, fitted into the page's body, hung on its joints. The current version 4.0 is under
+  [CC BY 4.0](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), without share-alike, but it lacks the muscles of belly, back and jaw. Strengths and levers after Holzbaur et al. 2005, Rajagopal et al. 2016, Murray et al. 1995 and Ackland et al. 2008, sharing after
   Crowninshield and Brand 1981.
 - Shoulder height and body size: [ANSUR II](https://www.openlab.psu.edu/ansur2/). Smooth fine mesh: curved PN triangles (Vlachos et al. 2001). Folds: Gabor noise (Lagae et al. 2009).
 - Tracking and photos: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
