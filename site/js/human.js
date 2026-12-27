@@ -13,8 +13,11 @@ import { TOP, BOTTOM, OUTER, FEET, outfit, sewn } from './wardrobe.js';
 import { PARTS as CLOTH_PARTS } from './cloth/tailor.js';
 import { METAL } from './cloth/solid.js';
 import { Garment } from './garment.js';
+import { Fine, spread } from './fine.js';
+import { Flesh } from './flesh.js';
+import { Effort } from './effort.js';
 import { Clothes } from './cloth/client.js';
-import { LIMB } from './cloth/collider.js';
+import { LIMB, restNormals } from './cloth/collider.js';
 import { clothUniforms } from './cloth.js';
 import { Eye, EyeWet, eyeUniforms, prof, DOME } from './eyes.js';
 import { Mouth } from './mouth.js';
@@ -36,7 +39,7 @@ function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
 export class Human {
   constructor(stage, base = './data/', opt = {}) { this.stage = stage; this.base = base; this.opt = opt; this.group = new THREE.Group(); stage.scene.add(this.group); this.p = new Float32Array(NP); this.expr = new Float32Array(72); this.coef = new Float32Array(SHAPES); this.gaze = { yaw: 0, pitch: 0 }; this.asym = 1; this.neck = 0; this.spread = 0; this.useCorrectives = true; }
   async loadAssets(progress = () => {}) {
-    const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin', ways: 'ways.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', noise: 'noise.jpg' };
+    const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin', ways: 'ways.bin', flesh: 'flesh.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', noise: 'noise.jpg' };
     const total = Object.keys(files).length + Object.keys(img).length; let done = 0; const tick = () => progress(++done / total);
     this.buf = async f => { const r = await fetch(this.base + f); if (!r.ok) throw new Error('Could not load ' + f); return inflate(await r.arrayBuffer()); };
     const D = this.D = {}, X = this.X = {};
@@ -50,7 +53,7 @@ export class Human {
     this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
     this.arms = new Morph(D.arms); this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
-    const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.body = new Morph(D.body); this.bodyPart = new Part(this.body, skin, { attrs: { rp: [D.body.pos, 3] } }); this.group.add(this.bodyPart.mesh);
+    const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.body = new Morph(D.body); this.fine = new Fine(this.body); this.bodyPart = new Part(this.fine, skin, { attrs: { rp: [this.fine.pos, 3] } }); this.group.add(this.bodyPart.mesh);
     { const d = D.feet, rp = Float32Array.from(d.rp, v => v * d.meta.rps); d.face0 = d.face; this.feet = new Garment(d); this.feetPart = new Part(this.feet, skin, { attrs: { rp: [rp, 3] } }); this.group.add(this.feetPart.mesh); }
     this.cu = clothUniforms(); this.closet = {}; this.files = {}; this.garments = {}; this.layers = []; this.cur = {};
     this.eyes = [new Eye(stage, X, this.eu, -1), new Eye(stage, X, this.eu, 1)]; for (const e of this.eyes) this.group.add(e.mesh);
@@ -61,7 +64,7 @@ export class Human {
     this.faceHair = new FaceHair(stage, this.hu, this.head, this.eyes); this.group.add(...this.faceHair.group);
     // vertices near the lids, kept outside the eyeball
     const re = D.head.re; this.lidV = [[], []]; for (let i = 0; i < this.head.n; i++) if (re[i] <= 26) this.lidV[D.head.pos[i * 3] < 0 ? 0 : 1].push(i);
-    this.motion = new Motion(r, D.motion); this.face = new Face(3); this.setIdentity();
+    this.flesh = new Flesh(this); this.effort = new Effort(r, D.flesh.meta.muscles); this.motion = new Motion(r, D.motion); this.face = new Face(3); this.setIdentity();
   }
   pts(rim, src) { return Array.from(rim, i => [src[i * 3], src[i * 3 + 1], src[i * 3 + 2]]); }
   // slight natural asymmetry, a smooth warp shared by everything on the head
@@ -69,12 +72,12 @@ export class Human {
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
   setIdentity(quick) { this.once = false; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
-    this.measureLegs(); this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
+    this.measureLegs(); this.effort.fit(this.p, this.kg || 70, this.female ? 1 : 0); this.flesh.sex = this.female ? 'f' : 'm'; this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
     for (const e of this.eyes) e.R -= .03;
     const warp = P => { const o = [0, 0, 0]; for (let i = 0; i < P.length; i += 3) { this.neckAt(P[i], P[i + 1], P[i + 2], o); P[i] += o[0]; P[i + 2] += o[2]; } };
-    this.arms.identity(this.coef); this.hand.shape(this.arms.base, this.handCfg); this.nails.sink(this.arms.base, this.hand.normals); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
+    this.arms.identity(this.coef); this.hand.shape(this.arms.base, this.handCfg); this.nails.sink(this.arms.base, this.hand.normals); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.raise(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
     this.restArms(quick);
     this.mouth.fit(); this.head.update(null, null); this.head.normals(); this.placeChest(); if (!quick) this.setHair();
   }
@@ -85,6 +88,12 @@ export class Human {
     const at = i => { const b = r.bones, o = [0, 0, 0]; for (let q = 0; q < 4; q++) { const w = C.sw[i * 4 + q]; if (!w) continue; const k = C.si[i * 4 + q] * 12; for (let c = 0; c < 3; c++) o[c] += w * (b[k + c * 4] * R[i * 4] + b[k + c * 4 + 1] * R[i * 4 + 1] + b[k + c * 4 + 2] * R[i * 4 + 2] + b[k + c * 4 + 3]); } return o; }; let w = m.wide || 0;
     for (let it = 0; it < (quick ? 2 : 5); it++) { r.fk(m.standing(this.p, w)); r.updateBones(); const side = new Map(); for (const i of B) { const [x, y, z] = at(i), k = Math.round(y / 1.6) * 1000 + Math.round(z / 1.6); if (!(side.get(k) >= x)) side.set(k, x); } let gap = 9; for (const i of A) { const [x, y, z] = at(i), a = Math.round(y / 1.6), b = Math.round(z / 1.6); let s = -1; for (let u = a - 1; u <= a + 1; u++) for (let v = b - 1; v <= b + 1; v++) s = Math.max(s, side.get(u * 1000 + v) ?? -1); if (s > 0) gap = Math.min(gap, x - s - room + 1.1 * Math.max(0, 1 - (R[i * 4] - 34) / 15)); } const n = Math.min(.42, Math.max(0, w - gap / 56)); if (Math.abs(n - w) < .003) { w = n; break; } w = n; }
     m.wide = w; r.fk(keep); r.updateBones();
+  }
+  // muscles, tendons and bones that lie close under the skin stand out by a few millimetres, the leaner the person the more
+  raise(B) {
+    const F = this.fine, m = this.body, R0 = this.D.flesh.relief, R = F.relief ||= new Float32Array(F.n), k = this.lean ?? .8, f = this.bosom ?? 0, P = F.pos, N = restNormals(B, m.triAll || m.tri, m.n), S = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    for (let i = 0; i < F.n; i++) { const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2], breast = f * S((z - 3) / 4) * S((y - 112) / 5) * S((137 - y) / 5) * S((17 - x) / 3); R[i] = R0[i] / 127 * .55 * k * (1 - breast * .92); }       // nothing of the ribs shows through a breast
+    for (let i = 0; i < m.n; i++) for (let c = 0; c < 3; c++) B[i * 3 + c] += N[i * 3 + c] * R[i];
   }
   // what was shaped by hand lies on top of every measurement
   shaped(k) { const S = this.sculpt[k]; if (!S) return; const m = this[k], B = m.base || m.pos; for (let i = 0; i < B.length; i++) B[i] += S[i]; }
@@ -127,6 +136,12 @@ export class Human {
     this.garments = G; this.spread = this.room(f); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
     this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { if (this.photo) this.strip(false); else { this.bare = false; this.strip(true); } }
   }
+  // ---- under the skin. what: 'muscles', 'bones' or null. Fetched the first time it is wanted
+  async inside(what) {
+    this.inner = what; if (what && !this.anatomy) { this.anatomy = 'on its way'; const [{ Anatomy }, d] = await Promise.all([import('./anatomy.js'), this.buf('anatomy.bin')]); this.anatomy = new Anatomy(this, this.stage, unpack(d)); } if (typeof this.anatomy === 'string' || this.inner !== what) return; this.anatomy?.show(what); this.peel();
+  }
+  // skin, hair and clothes step aside while bones or muscles are looked at; eyes and teeth stay
+  peel() { const off = !!this.inner && typeof this.anatomy === 'object', all = [this.headPart.mesh, this.armPart.mesh, this.bodyPart.mesh, this.feetPart.mesh, this.nails.mesh, ...this.wet.flatMap(w => [w.mesh, w.car]), ...this.faceHair.group, ...Object.values(this.garments).map(g => g.mesh), ...this.mouth.group, ...Object.values(this.clothes?.parts || {}).flatMap(p => [p.mesh, p.hard?.mesh]), this.hair?.mesh, ...(this.jewels ? [this.jewels] : [])].filter(Boolean); for (const m of all) m.layers.set(off ? 5 : 0); this.stage.camera.layers.disable(5); this.eu.bare.value = off ? 1 : 0; if (off !== !!this.peeled) { this.peeled = off; this.hideHair = off; if (this.hair) this.hair.mesh.visible = !off; } }
   // everything in matt clay: because it was chosen as the view, or because a figure without a top is shown as a plain model
   clay(on) { if (on !== undefined) this.inClay = on; this.stage.clay.value = this.inClay || this.on?.plain ? 1 : 0; }
   // Is this a flat chest? Measured on the body itself, so that a sculpted one counts as well: how far it stands out against the breastbone and over the fold below it, in centimetres.
@@ -154,8 +169,9 @@ export class Human {
       const l = a.value.r * .3 + a.value.g * .59 + a.value.b * .11; o.cord.value.copy(own.trim?.a ? soft(own.trim.a) : a.value).multiplyScalar(l > .5 ? .86 : 1.25).addScalar(l > .5 ? 0 : .05); o.knob.value.copy(a.value).multiplyScalar(l > .35 ? .42 : .55).addScalar(l > .35 ? .01 : .02); if (p.id === 'blouse') o.knob.value.setRGB(.72, .70, .66); o.metal.value.set(p.id === 'zip' ? METAL.silver : METAL.brass); } }
   // which skin can be seen: everything that does not lie well inside a piece of cloth
   cover() {
-    const G = this.garments, all = this.showAll, keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i]); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); part.limit(K.every(v => v) ? null : K); }
+    const G = this.garments, all = this.showAll, keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i]); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); const L = K.every(v => v) ? null : K; if (part.m !== this[k]) this[k].limit(L); part.limit(L); }
     for (const k of ['body', 'arms', 'head']) this[k].tuck = all || !keep ? null : keep[k + 'Tuck'];
+    this.fine.tuck = this.body.tuck && spread(this.fine.T, this.body.tuck);
     this.feetPart.mesh.visible = all || !G.feet;
   }
   // one surface where two skin parts meet: same place, same normal
@@ -201,16 +217,17 @@ export class Human {
   refresh() {
     const r = this.rig, H = this.head, E = this.expr;
     r.fk(this.p); this.bones.set(r.updateBones()); const act = this.useCorrectives ? r.activations() : null; if (act) (this.actShown ||= new Float32Array(3000)).set(act);
+    const Ef = this.effort, step = this.live ? this.dt || 0 : 0; if (step) Ef.update(step, this.motion); if (this.live) this.flesh.move(step, this.motion, Ef);
     // far from the camera the face and shoes refresh less often; nobody can see the difference
     this.tick = (this.tick || 0) + 1; const cp = this.stage.camera.position, gp = this.group.position, lens = this.stage.lens || 1, far = this.live && Math.hypot(cp.x - gp.x, cp.y - 90, cp.z - gp.z) / lens > 300, skipHead = far && this.tick % 2 === 1 && this.once, skipShoes = this.live && this.tick % 4 !== 0 && this.once; this.once = true;
     if (!skipHead) H.update(E, act);
     if (!skipHead) for (let s = 0; s < 2; s++) { const e = this.eyes[s], c = e.c, re = this.D.head.re, P = H.cur, gy = this.gaze.yaw - (this.gaze.verge || 0) * e.side, gp = this.gaze.pitch, gx = Math.sin(gy) * Math.cos(gp), gu = Math.sin(gp), gz = Math.cos(gy) * Math.cos(gp), near = Math.cos(DOME); for (const i of this.lidV[s]) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, l = Math.hypot(x, y, z), q = (x * gx + y * gu + z * gz) / l, m = (q > near ? e.R * prof(Math.acos(Math.min(1, q))) + .012 : e.R) + .02 + .05 * Math.min(1, re[i] / 7); if (l < m) { const k = m / l; P[i * 3] = c.x + x * k; P[i * 3 + 1] = c.y + y * k; P[i * 3 + 2] = c.z + z * k; } } }
     if (!skipHead) H.normals();
     const G = this.garments, B = this.body, A = this.arms, F = this.feet, foot = this.feetPart.mesh.visible, D_ = this.D, skip = k => k === 'feet' && skipShoes;
-    A.update(null, act); this.hand.flex(this.p, A.cur, this.handCfg); if (!this.live || !far || this.tick % 3 === 0) this.nails.update(); if (A.shown !== 0) A.normals(); let joins = [];
-    B.update(null, act); if (B.shown !== 0) { joins.push(this.join(H, B, D_.body.headr, 0, 1), this.join(A, B, D_.body.armr, 0, 1)); B.normals(); }
+    A.update(null, act); this.flesh.apply('arms', Ef); this.hand.flex(this.p, A.cur, this.handCfg); if (!this.live || !far || this.tick % 3 === 0) this.nails.update(); if (A.shown !== 0) A.normals(); let joins = [];
+    B.update(null, act); this.flesh.apply('body', Ef); if (B.shown !== 0) { joins.push(this.join(H, B, D_.body.headr, 0, 1), this.join(A, B, D_.body.armr, 0, 1)); B.normals(); }
     if (foot) { F.update(act); if (B.shown !== 0) joins.push(this.join(B, F, D_.feet.ring, 0, 1)); F.normals(); }
-    for (const j of joins) j(); if (!skipHead || B.shown) this.headPart.upload(); if (A.shown !== 0) this.armPart.upload(); if (B.shown !== 0) this.bodyPart.upload(); if (foot) this.feetPart.upload();
+    for (const j of joins) j(); if (B.shown !== 0) { this.fine.update(); this.fine.normals(); } if (!skipHead || B.shown) this.headPart.upload(); if (A.shown !== 0) this.armPart.upload(); if (B.shown !== 0) this.bodyPart.upload(); if (foot) this.feetPart.upload();
     for (const k in G) if (!skip(k)) G[k].m.update(act);
     if (G.feet && !skip('feet')) { G.feet.m.normals(); G.feet.upload(); }
     if (this.led) this.clothes.follow(); else this.clothes?.step(this.dt || 0);
@@ -222,6 +239,7 @@ export class Human {
     for (const w of this.wet) w.update(hm); this.mouth.update(E, hm); { const near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12], hm.elements[13] + 160 * hm.elements[5], hm.elements[14]]))) / lens; this.fh = (this.fh || 0) + 1; if (near < 220 || this.fh % 3 === 1 || !this.live) this.faceHair.update(); this.faceHair.frame(hm); this.stage.hair.ref.value = near; } this.hu.px.value = 2 * Math.tan(this.stage.camera.fov * Math.PI / 360) / this.stage.renderer.domElement.height;
     this.hair?.frame(hm, (this.near = cam.distanceTo(new THREE.Vector3(...this.motion.toWorld([hm.elements[12] + hm.elements[4] * 165, hm.elements[13] + hm.elements[5] * 165, hm.elements[14] + hm.elements[6] * 165])))) / lens);
     { const on = !!this.hair?.mesh.visible, C = this.stage.cloud; C.on.value = on ? 1 : 0; C.due = on ? [hm, this.group.matrixWorld, this.hair.bounds()] : null; }       // poured when the picture is drawn, not for every step in between
+    if (this.inner && typeof this.anatomy === 'object') { this.peel(); this.anatomy.update(); }
     for (const e of this.eyes) e.pose(hm, this.gaze.yaw + (this.gaze.verge || 0) * -e.side, this.gaze.pitch, cam);
   }
 }

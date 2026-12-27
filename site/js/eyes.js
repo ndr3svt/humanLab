@@ -11,7 +11,7 @@ function ballGeometry() {
   for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const a = i * (ns + 1) + j, b = a + ns + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix); return g;
 }
-export function eyeUniforms() { return { iris: uniform(new THREE.Color('#50605b')), iris2: uniform(new THREE.Color('#6f5a3c')), ring: uniform(.75), pupil: uniform(.36), irisR: uniform(.372), red: uniform(.25), scl: uniform(new THREE.Color(.66, .595, .555)), wet: uniform(0) }; }
+export function eyeUniforms() { return { iris: uniform(new THREE.Color('#50605b')), iris2: uniform(new THREE.Color('#6f5a3c')), ring: uniform(.75), pupil: uniform(.36), irisR: uniform(.372), red: uniform(.25), scl: uniform(new THREE.Color(.66, .595, .555)), wet: uniform(0), bare: uniform(0) }; }      // bare: no lids around it, as in the views under the skin
 export class Eye {
   constructor(stage, tex, u, side) {           // side: -1 right, +1 left (character's own)
     this.side = side; this.c = new THREE.Vector3(); this.R = 1.5; this.q = new THREE.Quaternion();
@@ -37,7 +37,7 @@ export class Eye {
       const du = acc.x.sub(el), dl = el.sub(acc.y), open = acc.x.sub(acc.y).max(.02);
       const inner = x.mul(side).mul(-1);                         // +1 towards the nose
       const sh = smoothstep(-.03, .34, du).mul(smoothstep(-.03, .10, du).mul(.5).add(.5)).mul(smoothstep(-.03, .13, dl)).mul(smoothstep(1.12, .72, abs(x)));
-      return vec4(sh, inner, du, dl);
+      return vec4(mix(sh, 1, u.bare), mix(inner, 0, u.bare), du, dl);
     })().toVar();
     const vein = tex.sclera?.isTexture ? texture(tex.sclera, vec2(atan(P.x, P.z).mul(.45).add(.5), P.y.mul(.45).add(.5))).r : float(0);
     m.colorNode = Fn(() => {
