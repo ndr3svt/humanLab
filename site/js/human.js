@@ -48,7 +48,7 @@ export class Human {
     this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); await this.clothes.set({});
   }
   // the meshes come first: their numbers move into the memory of the module that works on them, and everything built afterwards finds them there
-  make() { const D = this.D; hairline(D.head); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.skins = []; }
+  make() { const D = this.D; hairline(D.head); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.arms.feels = this.fine.feels = true; this.skins = []; }
   async take(...meshes) { this.skins.push(await this.posing(...meshes)); }
   build() {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
@@ -75,7 +75,7 @@ export class Human {
   asymWarp(P) { const a = this.asym; if (!a) return; for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (y < 145) continue; const f = Math.min(1, Math.max(0, (z - 2) / 6)); P[i] += a * f * (.075 * Math.exp(-(((y - 156) / 4) ** 2)) - .03 * Math.exp(-(((y - 160) / 1.6) ** 2)) * Math.exp(-((x / 2.5) ** 2))); P[i + 1] += a * f * (.045 * Math.tanh(x / 2.5) * Math.exp(-(((y - 163.4) / 2.6) ** 2)) - .055 * Math.tanh(x / 1.6) * Math.exp(-(((y - 155.6) / 1.6) ** 2))); } }
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
-  setIdentity(quick) { this.once = false; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
+  setIdentity(quick) { this.once = false; this.skins[0].stale = true; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
     this.measureLegs(); this.effort.fit(this.p, this.kg || 70, this.female ? 1 : 0); this.flesh.sex = this.female ? 'f' : 'm'; this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
@@ -204,7 +204,7 @@ export class Human {
   // the next moment: actions, movement, face. Nothing is drawn yet
   think(dt) { this.live = true; this.dt = dt; const m = this.motion, f = this.face; m.emo = f.emo; this.actions?.update(dt); this.tracker?.update(dt); m.update(dt, this.p, f); this.expr.set(f.update(dt, m.gaze)); this.gaze.yaw = f.gaze[0]; this.gaze.pitch = f.gaze[1]; this.gaze.verge = .018; this.flush = f.flush; this.swing = [...m.sway]; }
   show(led) {
-    const m = this.motion, w = this.swing; this.u.flush.value = this.flush; this.cu.sway.value.set(...w); this.cu.swayS.value.set(w[1] * .5, w[1] * .3, w[2] * .5);
+    const m = this.motion, w = this.swing; { const x = this.effort.strain, u = this.u; u.flush.value = this.flush + .5 * x; u.heat.value = x; u.sweat.value = Math.min(1, Math.max(0, (x - .3) / .55)) * (this.sweats ?? 1); } this.cu.sway.value.set(...w); this.cu.swayS.value.set(w[1] * .5, w[1] * .3, w[2] * .5);
     this.group.position.set(m.pos.x, m.pos.y, m.pos.z); this.group.rotation.y = m.yaw; this.group.updateMatrixWorld(true); this.led = led; this.refresh(); this.led = false; if (this.actions?.holding) this.actions.hold(); { const A = this.actions, on = !!A?.cur?.def.weights; if (on || this.armed) A.bells(on ? A.cur : null); this.armed = on; }
   }
   // ---- Two moments at once: while the physics thread works out the clothes for the pose after this one, the page builds and draws this one, and neither waits for the other.
@@ -218,8 +218,11 @@ export class Human {
   // back to one moment, the later one
   settle() { if (this.later) { this.put(this.later); this.later = null; } }
   boneMatrix(j) { const b = this.rig.bones, o = j * 12; return new THREE.Matrix4().set(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7], b[o + 8], b[o + 9], b[o + 10], b[o + 11], 0, 0, 0, 1); }
+  // how large the skin is around every point while nobody moves: against that it is stretched or folded later
+  atRest() { const q = this.skins[0], { arms: A, body: B, fine: F } = this, I = this.still ||= (() => { const b = new Float32Array(1536); for (let j = 0; j < 128; j++) b[j * 12] = b[j * 12 + 5] = b[j * 12 + 10] = 1; return b; })(); q.stale = false; q.set(I, null); A.update(null, null); A.normals(); q.keep(A); B.update(null, null); B.normals(); F.update(); F.normals(); q.keep(F); }
   refresh() {
     const r = this.rig, H = this.head, E = this.expr;
+    if (this.skins[0].stale) this.atRest();
     r.fk(this.p); this.bones.set(r.updateBones()); const act = this.useCorrectives ? r.activations() : null; for (const q of this.skins) q.set(this.bones.data, act); if (act) (this.actShown ||= new Float32Array(3000)).set(act);
     const Ef = this.effort, step = this.live ? this.dt || 0 : 0; if (step) Ef.update(step, this.motion); if (this.live) this.flesh.move(step, this.motion, Ef);
     // far from the camera the face and shoes refresh less often; nobody can see the difference

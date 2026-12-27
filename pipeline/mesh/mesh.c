@@ -2,7 +2,7 @@
 // between those of the model onto the curve their neighbours ask for. The graphics card bends everything once more, so positions and normals go back into the straight pose they are stored in.
 // No memory of its own: site/js/posed.js lays everything out and writes sizes and addresses into m[k].
 #include "../physics/core.h"
-typedef struct { i32 n, r, nt, ne, nl; f32 *base, *cur, *nrm, *P, *M, *N; u8 *si; f32 *sw; u32 *tri, *vm; f32 *op, *on, *tuck; u32 *cst; u16 *ci; short *cd; f32 *cs; u32 *est; u16 *ei; short *ed; f32 *es; u32 *ea, *eb; u8 *rim; f32 *relief; u32 *live; f32 *uw; u16 *ui; f32 *cage; } Mesh;
+typedef struct { i32 n, r, nt, ne, nl; f32 *base, *cur, *nrm, *P, *M, *N; u8 *si; f32 *sw; u32 *tri, *vm; f32 *op, *on, *tuck; u32 *cst; u16 *ci; short *cd; f32 *cs; u32 *est; u16 *ei; short *ed; f32 *es; u32 *ea, *eb; u8 *rim; f32 *relief; u32 *live; f32 *uw; u16 *ui; f32 *cage; f32 *area, *tight; } Mesh;       // area: of the skin around each point at rest, tight: how much larger it is now
 static Mesh m[8]; static f32 J[128 * 12], A[3000], X[72];
 EXPORT(mesh) i32 *mesh(i32 k) { return (i32 *)(m + k); }
 EXPORT(shared) f32 *shared(i32 i) { return i == 0 ? J : i == 1 ? A : X; }
@@ -28,6 +28,7 @@ EXPORT(mesh_pose) void mesh_pose(i32 k) { Mesh *q = m + k; for (i32 i = 0; i < q
 EXPORT(mesh_light) void mesh_light(i32 k) {
   Mesh *q = m + k; f32 *N = q->N, *P = q->P; __builtin_memset(N, 0, (usize)q->n * 16); const u32 *t = q->tri;
   for (i32 i = 0; i < q->nt; i++, t += 3) { u32 a = t[0] * 4, b = t[1] * 4, c = t[2] * 4; v4 O = ld(P + a), n = cross(sub(ld(P + b), O), sub(ld(P + c), O)); st(N + a, add(ld(N + a), n)); st(N + b, add(ld(N + b), n)); st(N + c, add(ld(N + c), n)); }
+  if (q->area) for (i32 i = 0; i < q->n; i++) { v4 n = ld(N + i * 4); f32 a = q->area[i]; if (a > 0.f) q->tight[i] = maxf(.45f, minf(1.9f, sqrtf_(dot3(n, n)) / a)); }
   for (i32 i = 0; i < q->n; i++) { v4 n = ld(N + i * 4); const f32 *M = q->M + i * 12; v4 a = ld(M), b = ld(M + 4), c = ld(M + 8); st3(q->nrm + i * 3, norm3(xyz(add(add(mul(cross(b, c), sp(lx(n))), mul(cross(c, a), sp(ly(n)))), mul(cross(a, b), sp(lz(n))))))); }
 }
 // The finer mesh g of a mesh k: its own points first, then one for every edge, on the curve that the normals at both ends ask for (curved PN triangles, Vlachos 2001), with the relief of what lies under the skin
@@ -42,5 +43,7 @@ EXPORT(mesh_curve) void mesh_curve(i32 k, i32 g) {
     v4 y = sub(x, wasm_f32x4_make(lw(r[0]), lw(r[1]), lw(r[2]), 0.f)); st3(f->cur + i * 3, mul(add(add(mul(A0, sp(lx(y))), mul(A1, sp(ly(y)))), mul(A2, sp(lz(y)))), sp(1.f / D)));
   }
 }
-// one entry for every corner of the texture map, as it goes to the graphics card
-EXPORT(mesh_split) void mesh_split(i32 k, i32 tuck) { Mesh *q = m + k; for (i32 i = 0; i < q->r; i++) { u32 v = q->vm[i] * 3; v4 p = ld3(q->cur + v); if (tuck) p = add(p, ld3(q->tuck + v)); st3(q->op + i * 3, p); st3(q->on + i * 3, ld3(q->nrm + v)); } }
+// the skin as it lies now counts as unstretched
+EXPORT(mesh_keep) void mesh_keep(i32 k) { Mesh *q = m + k; for (i32 i = 0; i < q->n; i++) { v4 n = ld(q->N + i * 4); q->area[i] = sqrtf_(dot3(n, n)); q->tight[i] = 1.f; } }
+// one entry for every corner of the texture map, as it goes to the graphics card. The length of a normal tells how far the skin is stretched there
+EXPORT(mesh_split) void mesh_split(i32 k, i32 tuck) { Mesh *q = m + k; for (i32 i = 0; i < q->r; i++) { u32 v = q->vm[i] * 3; v4 p = ld3(q->cur + v), n = ld3(q->nrm + v); if (tuck) p = add(p, ld3(q->tuck + v)); if (q->area) n = mul(n, sp(q->tight[v / 3])); st3(q->op + i * 3, p); st3(q->on + i * 3, n); } }

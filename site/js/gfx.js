@@ -81,6 +81,7 @@ export const LIGHTS = {
   window: { key: [[-420, 170, 150], 3.1, '#f6f8ff', .20], rim: [[260, 240, -200], .7, '#ffeedd', .10], env: 'window', envI: .62, paper: '#f3f2ef', shade: .42, exp: 1.02 },
   daylight: { key: [[210, 360, 190], 4.1, '#fff1dc', .03], rim: [[-220, 200, -200], .9, '#c4dbff', .10], env: 'day', envI: .92, paper: '#f1f5f8', shade: .5, exp: .86 },
   golden: { key: [[330, 130, 70], 4.4, '#ffbd80', .04], rim: [[-250, 210, -200], 1.5, '#ffc793', .10], env: 'golden', envI: .98, paper: '#f8efe4', shade: .42, exp: 1.0 },
+  grey: { key: [[-230, 350, 250], 2.7, '#fff5ea', .15], rim: [[230, 300, -250], 2.1, '#e8f0ff', .09], env: 'grey', envI: .60, paper: '#a7a9ac', shade: .60, exp: 1.02 },
   night: { key: [[-190, 250, 170], 3.0, '#a8c2ff', .08], rim: [[160, 190, -190], 3.6, '#ff9a57', .05], env: 'night', envI: .85, paper: '#171b23', shade: .75, exp: 1.3 },
 };
 // what stands around the person: a dome (above, level, below) and boxes of light: width, height, place, colour, strength
@@ -90,6 +91,8 @@ const ROOMS = {
   window: { dome: ['#8b8e93', '#77797c', '#8a857d'], box: [...[2, 15].flatMap(y => [-1, 11].map(z => [10.5, 11.5, [-31, y, z], '#f2f7ff', 10])), [16, 26, [30, 6, 6], '#fff3e4', .85]] },
   day: { dome: ['#6fa2e2', '#d9e6f0', '#a39c8f'], box: [[9, 9, [22, 34, 20], '#fff1d6', 18], [40, 14, [-20, 18, 26], '#ffffff', 1.5]] },
   golden: { dome: ['#6f8fc4', '#ffcf9a', '#a8927c'], box: [[12, 9, [30, 8, -16], '#ffb469', 20], [30, 24, [-22, 14, 22], '#c3d4ff', 1.3]] },
+  // no walls to be seen: one large soft lamp, a strip from behind, everything else even grey
+  grey: { dome: ['#8d9094', '#74777b', '#64666a'], box: [[24, 28, [-22, 20, 18], '#fff5ea', 4.6], [6, 28, [22, 12, -22], '#eef4ff', 6], [26, 12, [2, 32, 2], '#ffffff', 2.2], [10, 24, [28, 6, 12], '#e9eef6', 1.1]] },
   night: { dome: ['#0f1829', '#1f2b40', '#101116'], box: [[10, 14, [-24, 18, 18], '#a9c4ff', 6], [5, 9, [22, 12, -20], '#ff9a50', 14], [3, 3, [12, 8, 26], '#ffc58a', 9]] },
 };
 const domeAt = (d, y, o) => o.copy(d[1]).lerp(y > 0 ? d[0] : d[2], Math.min(1, Math.abs(y) * 2.2));

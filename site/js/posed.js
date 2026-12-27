@@ -1,10 +1,10 @@
 // The skin in every frame, in WebAssembly (pipeline/mesh/mesh.c): adding up changes of shape, normals of the surface as it is bent, the points of the finer mesh.
 // A mesh that is taken in keeps its arrays (cur, nrm, outP ...), only that they now lie in the memory of the module, so everything else reads and writes them as before.
-const FIELDS = ['n', 'r', 'nt', 'ne', 'nl', 'base', 'cur', 'nrm', 'P', 'M', 'N', 'si', 'sw', 'tri', 'vm', 'op', 'on', 'tuck', 'cst', 'ci', 'cd', 'cs', 'est', 'ei', 'ed', 'es', 'ea', 'eb', 'rim', 'relief', 'live', 'uw', 'ui', 'cage'], AT = Object.fromEntries(FIELDS.map((k, i) => [k, i]));
+const FIELDS = ['n', 'r', 'nt', 'ne', 'nl', 'base', 'cur', 'nrm', 'P', 'M', 'N', 'si', 'sw', 'tri', 'vm', 'op', 'on', 'tuck', 'cst', 'ci', 'cd', 'cs', 'est', 'ei', 'ed', 'es', 'ea', 'eb', 'rim', 'relief', 'live', 'uw', 'ui', 'cage', 'area', 'tight'], AT = Object.fromEntries(FIELDS.map((k, i) => [k, i]));
 export class Posed {
   static async load(buf) { const mod = await WebAssembly.compile(buf); return async (...meshes) => new Posed((await WebAssembly.instantiate(mod, {})).exports, meshes); }
   constructor(x, meshes) {
-    this.x = x; const all = [], jobs = meshes.map((m, k) => { const want = {}, d = m.d, T = m.T, w = (key, K, n, from) => { const o = { K, n, from }; want[key] = o; all.push(o); }, n = m.n, r = m.r, tri = m.triAll || m.tri; w('cur', Float32Array, n * 3, m.cur); w('nrm', Float32Array, n * 3, m.nrm); w('P', Float32Array, n * 4); w('M', Float32Array, n * 12); w('N', Float32Array, n * 4); w('si', Uint8Array, n * 4, d.si); w('sw', Float32Array, n * 4, Float32Array.from(d.sw, v => v / 65535)); w('tri', Uint32Array, tri.length, tri);
+    this.x = x; const all = [], jobs = meshes.map((m, k) => { const want = {}, d = m.d, T = m.T, w = (key, K, n, from) => { const o = { K, n, from }; want[key] = o; all.push(o); }, n = m.n, r = m.r, tri = m.triAll || m.tri; w('cur', Float32Array, n * 3, m.cur); w('nrm', Float32Array, n * 3, m.nrm); w('P', Float32Array, n * 4); w('M', Float32Array, n * 12); w('N', Float32Array, n * 4); if (m.feels) { w('area', Float32Array, n); w('tight', Float32Array, n, new Float32Array(n).fill(1)); } w('si', Uint8Array, n * 4, d.si); w('sw', Float32Array, n * 4, Float32Array.from(d.sw, v => v / 65535)); w('tri', Uint32Array, tri.length, tri);
       if (m.outP !== m.cur) { w('vm', Uint32Array, r, d.vmap); w('op', Float32Array, r * 3); w('on', Float32Array, r * 3); w('tuck', Float32Array, n * 3); }
       if (T) { w('ea', Uint32Array, T.ea.length, T.ea); w('eb', Uint32Array, T.eb.length, T.eb); w('rim', Uint8Array, T.rim.length, T.rim); w('relief', Float32Array, n); w('live', Uint32Array, T.ea.length, Uint32Array.from({ length: T.ea.length }, (_, i) => i)); }
       else if (d.ui) { w('base', Float32Array, n * 3, m.pos); w('uw', Float32Array, n * 6, m.uw); w('ui', Uint16Array, n * 6, d.ui); w('cage', Float32Array, m.nc * 3); }
@@ -19,10 +19,13 @@ export class Posed {
   }
   // joints of this pose, how strongly each corrective is at work, the face
   set(bones, act) { this.bones.set(bones.length > 1536 ? bones.subarray(0, 1536) : bones); this.on = !!act; if (act) this.act.set(act); }
+  // from now on the skin is measured against the shape it has in this moment
+  keep(m) { this.x.mesh_keep(m.posed.k); }
   // after clothes were put on or taken off: which triangles are left, which correctives still matter
   sync(m) {
     const q = m.posed, { v, S } = q; if (q.tri !== m.tri) { q.tri = m.tri; v.tri.set(m.tri); S[AT.nt] = m.tri.length / 3; } if (v.live) { const L = m.live; if (L) v.live.set(L); else v.live.forEach((_, i) => v.live[i] = i); S[AT.nl] = L ? L.length : m.T.ea.length; }
     if (v.cst && q.co !== m.co) { q.co = m.co; const c = m.co, d = m.d; v.cst.set(c ? c.st : d.co_st); v.ci.set(c ? c.i : d.co_i); v.cd.set(c ? c.d : d.co_d); }
+    this.stale = true;
   }
   morph(m, expr, act) { if (expr) this.face.set(expr); this.x.mesh_morph(m.posed.k, expr ? 1 : 0, act ? 1 : 0); return m.cur; }
   drape(m) { this.x.mesh_cage(m.posed.k); }
