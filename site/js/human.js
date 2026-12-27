@@ -18,7 +18,7 @@ import { LIMB } from './cloth/collider.js';
 import { clothUniforms } from './cloth.js';
 import { Eye, EyeWet, eyeUniforms, prof, DOME } from './eyes.js';
 import { Mouth } from './mouth.js';
-import { Motion } from './motion.js';
+import { Motion, ANKLE } from './motion.js';
 import { Face } from './face.js';
 import { DEFAULT } from './recipe.js';
 import { FaceHair, hairUniforms } from './hair.js';
@@ -179,7 +179,7 @@ export class Human {
   // the tailor and the hairdresser both work on the body in its neutral pose
   async person() { const k = this.shape + '|' + this.sculptAt; if (this.sized !== k) { this.sized = k; await this.clothes.person(); } }
   // leg length and hip height of the current body, so that the clips fit any stature
-  measureLegs() { const r = this.rig, p = new Float32Array(NP); for (let i = 136; i < NP; i++) p[i] = this.p[i]; r.fk(p); const t = r.t, J = r.J, d = (a, b) => Math.hypot(t[J[a] * 3] - t[J[b] * 3], t[J[a] * 3 + 1] - t[J[b] * 3 + 1], t[J[a] * 3 + 2] - t[J[b] * 3 + 2]), m = this.motion; m.legLen = d('l_upleg', 'l_lowleg') + d('l_lowleg', 'l_foot'); m.scale = m.legLen / 84.03; { const a = J.l_foot * 3, b = J.l_ball * 3; m.footLen = Math.hypot(t[a] - t[b], t[a + 2] - t[b + 2]); } m.hipFix = 0; this.shoulderX = t[J.l_uparm * 3]; const j = J.c_head * 4; m.restHead = Array.from(r.q.subarray(j, j + 4)); }
+  measureLegs() { const r = this.rig, p = new Float32Array(NP); for (let i = 136; i < NP; i++) p[i] = this.p[i]; r.fk(p); const t = r.t, J = r.J, d = (a, b) => Math.hypot(t[J[a] * 3] - t[J[b] * 3], t[J[a] * 3 + 1] - t[J[b] * 3 + 1], t[J[a] * 3 + 2] - t[J[b] * 3 + 2]), m = this.motion; m.legLen = d('l_upleg', 'l_lowleg') + d('l_lowleg', 'l_foot'); m.scale = m.legLen / 84.03; { const a = J.l_foot * 3, b = J.l_ball * 3; m.footLen = Math.hypot(t[a] - t[b], t[a + 2] - t[b + 2]); } m.hipFix = (1 - m.scale) * ANKLE; this.shoulderX = t[J.l_uparm * 3]; const j = J.c_head * 4; m.restHead = Array.from(r.q.subarray(j, j + 4)); }
   update(dt) { this.settle(); this.think(dt); this.show(); }
   // the next moment: actions, movement, face. Nothing is drawn yet
   think(dt) { this.live = true; this.dt = dt; const m = this.motion, f = this.face; m.emo = f.emo; this.actions?.update(dt); this.tracker?.update(dt); m.update(dt, this.p, f); this.expr.set(f.update(dt, m.gaze)); this.gaze.yaw = f.gaze[0]; this.gaze.pitch = f.gaze[1]; this.gaze.verge = .018; this.flush = f.flush; this.swing = [...m.sway]; }
