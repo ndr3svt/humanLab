@@ -5,7 +5,7 @@ const STYLE = {
   walk: { T: 1.04, v: 142, N: 64, stance: .61, swing: .85, clear: 1.5, wide: [4.6, 6.4], hip: [36, 35, 33, 28, 23, 17, 11, 6, 2, -2, -5, -5, -1, 8, 18, 26, 32, 36, 37, 36].map(v => v - 11.6), knee: [6, 13, 19, 19, 16, 13, 10, 8, 6, 7, 12, 20, 34, 49, 58, 58, 50, 36, 19, 6], ankle: [-2, -6, -2, 2, 5, 7, 9, 10, 11, 12, 10, 2, -14, -19, -11, -4, 1, 2, 1, -1],
     toes: [16, 8, 1, 0, 0, 0, 1, 3, 8, 16, 27, 38, 36, 22, 12, 8, 8, 11, 15, 17], on: [-.02, .30, .08, .60] },
   run: { T: .72, v: 350, N: 48, stance: .37, clear: 3, wide: [3, 6], lean: .07, hip: [42, 41, 38, 31, 22, 12, 3, -3, -5, -3, 3, 12, 22, 32, 41, 47, 50, 50, 47, 44].map(v => v - 14), knee: [15, 29, 41, 45, 41, 33, 24, 18, 20, 29, 43, 61, 78, 91, 97, 93, 79, 57, 32, 15], ankle: [4, 7, 16, 21, 21, 15, 3, -13, -21, -19, -13, -8, -4, -1, 1, 3, 5, 6, 6, 5],
-    toes: [6, 2, 0, 2, 10, 22, 34, 34, 22, 12, 8, 6, 5, 5, 5, 5, 6, 8, 9, 8], on: [-.02, .17, .04, .36] },
+    toes: [6, 2, 0, 2, 10, 22, 34, 34, 22, 12, 8, 6, 5, 5, 5, 5, 6, 8, 9, 8], on: [-.01, .16, .045, .365] },
 };
 export function gait(name, say = console.log, { scale = null, f = .5 } = {}) {
   const st = STYLE[name], { rig, m, base, points, mass } = body(scale, f), k = m.scale, T = st.T * Math.sqrt(k), v = st.v * Math.sqrt(k), N = st.N, h = T / N, clip = data.meta.clips[name], free = data.meta.params, n = free.length, names = free.map(i => rig.params[i]), row = new Float32Array(n), lag = name === 'run' ? .49 : 0;
@@ -27,8 +27,10 @@ export function gait(name, say = console.log, { scale = null, f = .5 } = {}) {
     // a swinging foot clears the floor by a good centimetre
     const up = st.clear * S((x - st.stance - .03) / .07) * S((.965 - x) / .05); for (let k = 0; k < 6; k++) r.push(up > 0 ? Math.max(0, up - o.p[(s * 6 + k) * 3 + 1]) / .25 : 0); } return r; }; wish.sd = [2, 2.5, 3];
   const lim = rig.lim, sv = new Solver({ rig, mass, free, ref, base, h, loop: true, adv, points, marks: MARKS, wish }), leg = /upleg|knee|lowleg|foot|ball/; void lim;
+  // from the moment a point of the sole is down it stays where it is, however little weight it carries
+  sv.still = (t, k) => { const s = Math.floor(k / 6), i = k % 6, x = (t / N + s * .5 + 1) % 1, win = (a, b, e) => { const y = x > .9 ? x - 1 : x; return S((y - a) / e) * S((b - y) / e); }; return i < 2 ? win(st.on[0] + .015, st.on[1] - .02, .02) : i < 4 ? win(st.on[2], st.on[3] - .1, .03) : win(st.on[2], st.on[3] - .02, .03); };
   const near = names.map(q => q === 'root_tx' ? 1 / .12 : q === 'root_tz' ? 1 / .3 : q === 'root_ty' ? 1 / .6 : /root_r/.test(q) ? 1 / .05 : /_twist|lean0/.test(q) && leg.test(q) ? 1 / .12 : leg.test(q) ? 1 / .6 : /spine/.test(q) ? 1 / .05 : /neck|head/.test(q) ? 1 / .06 : 1 / .10);
-  const jerk = names.map(q => /root_t/.test(q) ? .6 : /ball/.test(q) ? .3 : leg.test(q) ? .5 : 1.6), w = { near, jerk, keep: 0, root: 30, f: 1.5, df: .06, gap: .4, slip: 10, pen: .4, cone: .02, lim: 60 };
+  const jerk = names.map(q => /root_t/.test(q) ? .6 : /ball/.test(q) ? .3 : leg.test(q) ? .5 : 1.6), w = { near, jerk, keep: 0, root: 30, f: 1.5, df: .06, gap: .4, slip: 10, pen: .4, cone: .02, lim: 60, still: 6 };
   // the legs first find their style without forces, then the soles are given what a gait gives them, and physics grows stronger
   const load = () => { for (let t = 0; t < N; t++) { const F = sv.F[t]; F.fill(0); const L = [0, 1].map(s => { const x = (t / N + s * .5) % 1; return x < st.stance ? S(x / .12) * S((st.stance - x) / .12) : 0; }), sum = name === 'walk' ? L[0] + L[1] || 1 : 1, g = name === 'walk' ? 1 : 1 / st.stance / 2 * 1.35; for (const s of [0, 1]) { const x = (t / N + s * .5) % 1 / st.stance, c = S(x * 1.05), W = [Math.max(0, 1 - 2 * c), 1 - Math.abs(2 * c - 1), Math.max(0, 2 * c - 1)]; for (let i = 0; i < 6; i++) F[(s * 6 + i) * 3 + 1] = L[s] / sum * W[i >> 1] / 2 * g; } } };
   sv.solve({ ...w, gap: 1e3, slip: 1e5, root: 1e3 }, 12, s => say('  style ' + s)); load();
@@ -44,7 +46,7 @@ export function report(name, g, say = console.log) {
 }
 // what the page needs of it: the pose relative to a body that moves on at an even speed, when heel and ball carry weight, and how the floor pushes
 export function clip(g) {
-  const { sv, N, h, v, names, K = sv.K } = g, z = names.indexOf('root_tz'), q = sv.Q.map((r, t) => { const o = Array.from(r); if (sv.loop) o[z] -= v * h * t / 10; return o; }), on = sv.F.map(f => [0, 1].flatMap(s => [[0, 1], [2, 3, 4, 5]].map(p => p.reduce((a, i) => a + f[(s * 6 + i) * 3 + 1], 0) > .035)));
+  const { sv, N, h, v, names, K = sv.K } = g, z = names.indexOf('root_tz'), q = sv.Q.map((r, t) => { const o = Array.from(r); if (sv.loop) o[z] -= v * h * t / 10; return o; }), on = sv.F.map(f => [0, 1].flatMap(s => [[0, 1], [2, 3, 4, 5]].map(p => p.reduce((a, i) => a + f[(s * 6 + i) * 3 + 1], 0) > (v > 250 ? .1 : .035))));
   // one stretch of contact per stride and point: gaps and blinks of the solution are closed
   if (sv.loop) for (let c = 0; c < 4; c++) { let best = [0, 0]; for (let t = 0; t < N; t++) { let n = 0; if (!on[t][c]) continue; while (n < N && (on[(t + n) % N][c] || on[(t + n + 1) % N][c] || on[(t + n + 2) % N][c])) n++; while (!on[(t + n - 1) % N][c]) n--; if (n > best[1]) best = [t, n]; } for (let n = 0; n < N; n++) on[(best[0] + n) % N][c] = n < best[1]; }
   const load = sv.F.map((f, t) => [0, 1].flatMap(s => { let x = 0, y = 0, zz = 0, cz = 0, cx = 0; const o = sv.fit[t], a = o.m.subarray(s * 12 + 6, s * 12 + 9), b = o.m.subarray(s * 12 + 9, s * 12 + 12); for (let i = 0; i < 6; i++) { const k = (s * 6 + i) * 3, w = f[k + 1]; x += f[k]; y += w; zz += f[k + 2]; cx += w * o.p[k]; cz += w * ((o.p[k + 2] - a[2]) * (b[2] - a[2]) + (o.p[k] - a[0]) * (b[0] - a[0])) / ((b[2] - a[2]) ** 2 + (b[0] - a[0]) ** 2 || 1); } return [x, y, zz, y > .02 ? cz / y : 0]; }));
