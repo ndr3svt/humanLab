@@ -3,8 +3,9 @@ import { CameraRig, Input } from './controls.js';
 import { Editor } from './editor.js';
 import { Pace } from './pace.js';
 import { View } from './ui/view.js';
+import { Bars } from './ui/bars.js';
 const $ = s => document.querySelector(s), q = new URLSearchParams(location.search), canvas = $('#view');
-const KEY = 'human-lab-realism'; // the older versions are served at the same address and would drop what they do not know: coat, make-up, sculpting
+const KEY = 'human-lab-living-body'; // the older versions are served at the same address and would drop what they do not know: coat, make-up, sculpting
 let failed = false; // files still arriving must not write over the reason
 const fail = m => { failed = true; $('#load').hidden = false; $('#msg').textContent = m; $('#bar').hidden = true; };
 async function main(saved) {
@@ -12,7 +13,7 @@ async function main(saved) {
   try { lab = await HumanLab.create({ canvas, webgl: q.get('b') === 'gl', hairQuality: coarse ? .55 : 1, clothQuality: coarse ? .65 : 1, onProgress: f => { if (failed) return; $('#bar i').style.width = Math.round(f * 100) + '%'; $('#msg').textContent = 'Loading the character, ' + Math.round(f * 100) + '%'; } }); }
   catch (e) { console.warn(e); return fail(/load|fetch|network|stream|compress/i.test(e.message) ? /* each browser has its own words for a broken line */ 'The character data did not arrive. Check the connection and reload the page.' : 'This page needs WebGPU or WebGL 2, and this browser offers neither. Try a current version of Chrome, Edge, Safari or Firefox with hardware acceleration on.'); }
   const h = lab.human, st = lab.stage, rig = new CameraRig(st, h, canvas), input = new Input(rig, h); input.bindStick($('#pad'), $('#knob'));
-  let first = saved?.recipe; if (!first) try { first = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('human-lab-recipe') || 'null'); } catch { } if (first) try { lab.load(first); } catch { }
+  let first = saved?.recipe; if (!first) try { first = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('human-lab-realism') || localStorage.getItem('human-lab-recipe') || 'null'); } catch { } if (first) try { lab.load(first); } catch { }
   const ed = new Editor(lab, rig, input, document.body); ed.onChange = r => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { } };
   if (saved?.tab) ed.show(saved.tab); window.claude?.hot?.snapshot?.(() => ({ recipe: lab.recipe(), tab: ed.tab }));
   // as sharp as the machine allows: a very large window starts a little coarser and becomes finer while there is time to spare
@@ -28,7 +29,7 @@ async function main(saved) {
   const aim = () => { if (performance.now() - ptr.t > 6000 || !h.headM) return null; const r = canvas.getBoundingClientRect(), C = st.camera, E = h.headM.elements, H = h.motion.toWorld([E[4] * 162 + E[8] * 9 + E[12], E[5] * 162 + E[9] * 9 + E[13], E[6] * 162 + E[10] * 9 + E[14]]), d = Math.hypot(C.position.x - H[0], C.position.y - H[1], C.position.z - H[2]), v = C.position.clone().set((ptr.x - r.left) / r.width * 2 - 1, 1 - (ptr.y - r.top) / r.height * 2, .5).unproject(C).sub(C.position).normalize(), f = C.getWorldDirection(C.position.clone()), glass = d - Math.min(90, Math.max(34, d * .45)); return C.position.clone().addScaledVector(v, glass / Math.max(.2, v.dot(f))).toArray(); };
   const move = dt => { const t0 = performance.now(); furnish(dt); const steer = input.update(), a = h.actions, tk = h.tracker; if (tk?.mode !== tm) { tm = tk?.mode; layout(); } if (steer && tk?.mode === 'play') tk.stop(); if (tk?.mode && tk.drv.legs > .5) h.motion.setMove(null, 0); else if (steer) { if (a.go) a.go = null; if (a.cur && a.cur.def.mask === 'full' && !a.sitting && a.cur.t > .5 && a.cur.name !== 'jump') a.stop(); if (a.sitting && a.cur?.held) lab.play('stand'); if (!a.cur) h.motion.align = null; if (h.motion.user) { ed.posing = false; ed.poseMode(false); h.motion.user = null; } }
     const c = st.camera.position, m = ed.lookMode || 'cam', at = m === 'pointer' || m === 'eyes' ? aim() : null, busy = a.lookOverride; lab.lookAt(busy || (h.motion.speed > 60 || m === 'free' ? null : m === 'mug' ? lab.world.mug.position.toArray() : m === 'pointer' && at ? at : [c.x, c.y, c.z])); lab.glance(!busy && m === 'eyes' ? at : null); lab.step(dt, true); cpu = performance.now() - t0; };
-  const view = new View(ed, rig, lab, document.body), draw = dt => { const t0 = performance.now(); rig.update(dt); view.frame(); ed.frame(); cpu += performance.now() - t0; st.render(); }, step = dt => { move(dt); draw(dt); };
+  const view = new View(ed, rig, lab, document.body), bars = new Bars(lab, document.querySelector('main')), draw = dt => { const t0 = performance.now(); rig.update(dt); view.frame(); bars.frame(); ed.frame(); cpu += performance.now() - t0; st.render(); }, step = dt => { move(dt); draw(dt); };
   rig.shot('full', true); furnish(1, true); step(1 / 60); $('#load').hidden = true; let last = performance.now(), last0 = null, n = 0, t0 = last;
   // The clothes for this picture have arrived: off goes the next pose to the physics thread, and while it works on that, this picture is built and drawn (human.js lead). The next one waits
   // until its clothes are there. A computer that needs much longer than a frame for them does not wait: there the clothes are carried on as they were

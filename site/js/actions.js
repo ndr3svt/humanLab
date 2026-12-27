@@ -6,7 +6,7 @@
 //   play: [[clip, times], ...] instead of clip: one after the other; -1 plays it backwards. wait: seconds to get the feet in place first
 //   weights: kilograms in each hand
 //   tick(a, c)  -> per-frame: set hand targets, attach objects; pose(a, p, motion) -> edit pose parameters
-//   face, look, talk
+//   face, look, talk; sport: listed among the exercises
 import { THREE } from './gfx.js';
 import { STOOL, STEP } from './world.js';
 import { expand } from './face.js';
@@ -20,14 +20,14 @@ const WAVE = { n: ['_uparm_twist', '_uparm_ry', '_uparm_rz', '_elbow_bend', '_lo
 const palms = (a, c) => { const m = c.m, r = m.rig, t = r.t, P = m.clips[a.clip].palms; a.hold ||= {}; for (const s of ['l', 'r']) { const on = P?.[Math.max(0, Math.min(P.length - 1, Math.round(a.frame) % P.length))]?.[s === 'l' ? 0 : 1] && a.w > .5, w = r.J[s + '_wrist'] * 3, k = r.J[s + '_middle1'] * 3; if (!on) { if (a.hold[s]) c.reach(s, a.hold[s] = null); m.handPose[s] = a.w > .5 ? HANDS.flat : HANDS.relaxed; continue; }
   if (!a.hold[s]) { const p = m.toWorld([0, 1, 2].map(i => t[w + i] + (t[k + i] - t[w + i]) * .55)), q = m.toWorld([t[k], t[k + 1], t[k + 2]]), o = m.toWorld([t[w], t[w + 1], t[w + 2]]); a.hold[s] = { pos: [p[0], c.world.ground(p[0], p[2]), p[2]], at: .55, off: 1.9, fwd: nrm([q[0] - o[0], 0, q[2] - o[2]]), palm: [0, -1, 0], hand: 'flat', rate: 30 }; } c.reach(s, a.hold[s]); } };
 const level = (a, p, m, dt) => { const r = m.rig, t = r.t, P = r.P; r.fk(p); let e = 0, n = 0; for (const s of ['l', 'r']) { const h = a.hold?.[s]; if (!h) continue; const w = r.J[s + '_wrist'] * 3, k = r.J[s + '_middle1'] * 3; e += t[w + 1] * .45 + t[k + 1] * .55 - 1.9 + m.pos.y - h.pos[1]; n++; } a.low = (a.low || 0) + ((n ? e / n : 0) - (a.low || 0)) * (1 - Math.exp(-dt * 9)); if (Math.abs(a.low) < .02) return; const z = t[r.J.l_ball * 3 + 2], zs = t[r.J.l_uparm * 3 + 2], zh = t[r.J.root * 3 + 2]; if (zs - z < 60) return; p[P.root_rx] += a.low / (zs - z); p[P.root_ty] -= a.low * (zh - z) / (zs - z) / 10; };
-const curl = kg => ({ play: [['curl' + kg, kg > 5 ? 3 : 4]], mask: 'full', in: .7, out: .6, plant: true, weights: kg, label: 'Curls ' + kg + ' kg', can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, tick(a, c) { for (const s of 'lr') c.m.handPose[s] = HANDS.bar; }, face: kg > 5 ? a => { const w = win(a.t % 3.2, .2, 1.7, .5); return { browLowerer: .35 * w, lipPressor: .4 * w, eyesClosed: .12 * w }; } : undefined });
+const curl = kg => ({ play: [['curl' + kg, kg > 5 ? 3 : 4]], mask: 'full', in: .7, out: .6, plant: true, weights: kg, label: 'Curls ' + kg + ' kg', sport: true, can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, tick(a, c) { for (const s of 'lr') c.m.handPose[s] = HANDS.bar; }, face: kg > 5 ? a => { const w = win(a.t % 3.2, .2, 1.7, .5); return { browLowerer: .35 * w, lipPressor: .4 * w, eyesClosed: .12 * w }; } : undefined });
 export const ACTIONS = {
-  squat: { play: [['squat', 3]], wait: .55, mask: 'full', in: .45, out: .4, plant: true, label: 'Squats', can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: .5 },
-  jump: { clip: 'jump', mask: 'full', in: .22, out: .22, root: 'free', label: 'Jump', can: c => c.m.speed < 170 || 'Slow down first.', face: a => ({ jawDrop: win(a.t, .8, 1.4) * .12, browLowerer: win(a.t, .3, .85) * .3 }) },
-  pushup: { play: [['pushdown', 1], ['pushup', 4], ['pushdown', -1]], mask: 'full', in: .3, out: .35, plant: true, label: 'Push-ups', can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: 0, tick: palms, pose: (a, p, m, dt) => level(a, p, m, dt), end(c) { c.reach('l', null); c.reach('r', null); }, face: a => { const w = win(a.t, 2.8, a.dur - 2.6, .6) * (.5 + .5 * Math.sin((a.t - 2.6) / 1.9 * 6.283)); return { browLowerer: .3 * w, lipPressor: .3 * w }; } },
+  squat: { play: [['squat', 3]], wait: .55, mask: 'full', in: .45, out: .4, plant: true, label: 'Squats', sport: true, can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: .5 },
+  jump: { clip: 'jump', mask: 'full', in: .22, out: .22, root: 'free', label: 'Jump', sport: true, can: c => c.m.speed < 170 || 'Slow down first.', face: a => ({ jawDrop: win(a.t, .8, 1.4) * .12, browLowerer: win(a.t, .3, .85) * .3 }) },
+  pushup: { play: [['pushdown', 1], ['pushup', 4], ['pushdown', -1]], mask: 'full', in: .3, out: .35, plant: true, label: 'Push-ups', sport: true, can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: 0, tick: palms, pose: (a, p, m, dt) => level(a, p, m, dt), end(c) { c.reach('l', null); c.reach('r', null); }, face: a => { const w = win(a.t, 2.8, a.dur - 2.6, .6) * (.5 + .5 * Math.sin((a.t - 2.6) / 1.9 * 6.283)); return { browLowerer: .3 * w, lipPressor: .3 * w }; } },
   curl1: curl(1), curl5: curl(5), curl10: curl(10),
-  sidebend: { play: [['sidebend', 2]], mask: 'full', in: .5, out: .45, plant: true, label: 'Side bends', can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: .25, tick(a, c) { const t = (a.t / 5.4) % 1; c.m.handPose.r = t < .5 ? HANDS.flat : HANDS.relaxed; c.m.handPose.l = t >= .5 ? HANDS.flat : HANDS.relaxed; } },
-  armsup: { clip: 'armsup', mask: 'full', in: .4, out: .4, plant: true, label: 'Arms up', can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: .3, tick(a, c) { for (const s of 'lr') c.m.handPose[s] = win(a.t, .3, 3.6) > .3 ? HANDS.flat : HANDS.relaxed; } },
+  sidebend: { play: [['sidebend', 2]], mask: 'full', in: .5, out: .45, plant: true, label: 'Side bends', sport: true, can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: .25, tick(a, c) { const t = (a.t / 5.4) % 1; c.m.handPose.r = t < .5 ? HANDS.flat : HANDS.relaxed; c.m.handPose.l = t >= .5 ? HANDS.flat : HANDS.relaxed; } },
+  armsup: { clip: 'armsup', mask: 'full', in: .4, out: .4, plant: true, label: 'Arms up', sport: true, can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, look: .3, tick(a, c) { for (const s of 'lr') c.m.handPose[s] = win(a.t, .3, 3.6) > .3 ? HANDS.flat : HANDS.relaxed; } },
   sit: { clip: 'sit', mask: 'full', from: .1, in: .3, out: .35, hold: true, plant: true, label: 'Sit', can: c => !c.sitting || 'Already sitting.', approach: () => ({ x: STOOL.x, z: STOOL.z + 25, yaw: 0, near: 46 }), tick(a, c) { c.sitting = a.t > 1.2; c.world.free = true; }, next: 'stand' },
   stand: { clip: 'stand', mask: 'full', from: .5, to: 1.62, in: .3, out: .4, plant: true, label: 'Stand up', can: c => c.sitting || 'Not sitting.', end(c) { c.sitting = false; c.world.free = false; } },
   pickup: { clip: 'pickup', mask: 'full', rate: 1.05, in: .25, out: .35, plant: true, label: 'Pick up', can: c => c.holding ? 'Hands are full.' : c.sitting ? 'Stand up first.' : true, approach: c => c.stanceFor(c.world.mug.position),
@@ -41,7 +41,7 @@ export const ACTIONS = {
 };
 export class Actions {
   constructor(h, world) { this.h = h; this.m = h.motion; this.world = world; this.cur = null; this.queue = []; this.holding = false; this.sitting = false; this.target = null; this.grip = null; this.note = ''; }
-  list() { return Object.entries(ACTIONS).map(([id, a]) => ({ id, label: a.label })); }
+  list() { return Object.entries(ACTIONS).map(([id, a]) => ({ id, label: a.label, sport: !!a.sport })); }
   // returns true, or a sentence that says why it cannot start
   play(name) {
     const d = ACTIONS[name]; if (!d) return 'Unknown action.'; if (this.cur && !(this.cur.def.hold && this.cur.held)) { if (this.cur.def.mask === 'full') return 'Busy.'; this.stop(); }
