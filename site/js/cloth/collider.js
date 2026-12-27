@@ -34,8 +34,12 @@ export class Collider {
   }
   // marks the points of a mesh that the collider reads, so that they keep moving even when clothes hide them
   uses(m) { const u = new Uint8Array(m.n); for (const [q, , v] of this.groups) if (q === m) for (const i of v) u[i / 3] = 1; return u; }
+  // the corrective shapes, cut down to the points that are read here
+  few(m, v) { const M = this.cuts ||= new Map(); let T = M.get(m); if (T !== undefined) return T; const d = m.d; if (!d.co_st || d.ui) { M.set(m, null); return null; } const to = new Int32Array(m.n).fill(-1); v.forEach((i, k) => to[i / 3] = k); const st = new Uint32Array(3001), I = [], D = []; for (let u = 0; u < 3000; u++) { st[u] = I.length; for (let k = d.co_st[u]; k < d.co_st[u + 1]; k++) { const t = to[d.co_i[k]]; if (t >= 0) { I.push(t); D.push(d.co_d[k * 3], d.co_d[k * 3 + 1], d.co_d[k * 3 + 2]); } } } st[3000] = I.length; M.set(m, T = { st, i: Uint16Array.from(I), d: Int16Array.from(D) }); return T; }
   // rest positions with the current shape, expression and muscle bulges; src: 'cur' while moving, 'base' for the resting shape
-  gather(src = 'cur', out = this.rest) { for (const [m, at, v] of this.groups) { const P = m[src] || m.cur; for (let k = 0, o = at * 4; k < v.length; k++, o += 4) { const i = v[k]; out[o] = P[i]; out[o + 1] = P[i + 1]; out[o + 2] = P[i + 2]; out[o + 3] = 1; } }
+  // more: how much each corrective shape will grow until the pose that is asked for; the mesh itself is not there yet
+  gather(src = 'cur', out = this.rest, more) { for (const [m, at, v] of this.groups) { const P = m[src] || m.cur; for (let k = 0, o = at * 4; k < v.length; k++, o += 4) { const i = v[k]; out[o] = P[i]; out[o + 1] = P[i + 1]; out[o + 2] = P[i + 2]; out[o + 3] = 1; }
+      if (more) { const T = this.few(m, v), s = m.d.co_s; if (T) for (let u = 0; u < 3000; u++) { const w = more[u] * s[u]; if (w > 2e-7 || w < -2e-7) for (let k = T.st[u], e = T.st[u + 1]; k < e; k++) { const o = (at + T.i[k]) * 4, j = k * 3; out[o] += w * T.d[j]; out[o + 1] += w * T.d[j + 1]; out[o + 2] += w * T.d[j + 2]; } } } }
     // a shoe is the foot, as much thicker as the shoe stands off it
     if (this.over) this.low.forEach((i, k) => { const o = i * 4, w = this.over[k]; out[o] += this.nor[i * 3] * w; out[o + 1] += this.nor[i * 3 + 1] * w; out[o + 2] += this.nor[i * 3 + 2] * w; }); return out; }
 }

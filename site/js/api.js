@@ -53,7 +53,8 @@ export class HumanLab {
   lookAt(p) { this.human.motion.look = p; }
   glance(p) { this.human.motion.glance = p; }
   setEmotion(n) { this.r.mood = n; this.human.face.setEmotion(n); }
-  step(dt) { const h = this.human; if (this.still) this.moving = h.hold(dt, this.still === 'arms'); else { if (h.held) h.release(); h.update(dt); } this.world.update(h); }
+  // lead: think one pose ahead, so that page and physics thread work at the same time (what is drawn is then one frame behind)
+  step(dt, lead) { const h = this.human; if (this.still) this.moving = h.hold(dt, this.still === 'arms'); else { if (h.held) h.release(); if (lead) h.lead(dt); else h.update(dt); } this.world.update(h); }
   update(dt) { this.step(dt); this.stage.render(); }
   // measured, on the posed-up body: total height in centimetres without shoes
   height() { return this.r.scale.height; }

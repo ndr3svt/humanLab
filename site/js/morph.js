@@ -28,7 +28,7 @@ export class Morph {
   update(expr, act) {
     const d = this.d; this.cur.set(this.base);
     if (expr && d.ex_st) for (let e = 0; e < 72; e++) if (expr[e]) this.add(d.ex_st, d.ex_i, d.ex_d, d.ex_s, e, expr[e]);
-    const q = this.co; if (act && d.co_st) for (let u = 0; u < 3000; u++) if (act[u] > 1e-4) q ? this.add(q.st, q.i, q.d, d.co_s, u, act[u]) : this.add(d.co_st, d.co_i, d.co_d, d.co_s, u, act[u]);
+    const q = this.co, sc = d.co_s; if (act && d.co_st) for (let u = 0; u < 3000; u++) if (act[u] * sc[u] > 5e-8) q ? this.add(q.st, q.i, q.d, sc, u, act[u]) : this.add(d.co_st, d.co_i, d.co_d, sc, u, act[u]);       // 5e-8: nowhere more than 16 thousandths of a millimetre
     return this.cur;
   }
   normals() {
