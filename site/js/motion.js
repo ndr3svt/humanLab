@@ -44,7 +44,7 @@ export class Motion {
     this.time += dt; const k = this.scale, rk = Math.sqrt(k), Vw = this.clips.walk.speed * rk, Vr = this.clips.run.speed * rk, A = this.act, B = A?.under || (A?.full ? A : null), full = B ? B.w : 0; let gait = 0;
     for (const n in this.emo) gait += this.emo[n] * EMOTIONS[n].gait.speed;
     // --- speed and heading
-    const moving = this.dir !== null && !(B && B.def.root !== 'free'), tgt = moving ? this.want * gait : 0, acc = tgt > this.speed ? 260 : 340; const v0 = this.speed; let turnErr = 0; if (moving) turnErr = wrap(this.dir - this.yaw); const gate = moving ? Math.max(0, Math.cos(clamp(turnErr, -1.5, 1.5))) : 1;
+    const moving = this.dir !== null && !(B && B.def.root !== 'free'), tgt = moving ? this.want * gait : 0, acc = tgt > this.speed ? lerp(200, 270, S(this.speed / Vw - .8)) : lerp(250, 340, S(this.speed / Vw - .8)); const v0 = this.speed; let turnErr = 0; if (moving) turnErr = wrap(this.dir - this.yaw); const gate = moving ? Math.max(0, Math.cos(clamp(turnErr, -1.5, 1.5))) : 1;
     this.speed += clamp(tgt * (.25 + .75 * gate) - this.speed, -acc * dt, acc * dt); if (this.speed < .5 && !tgt) this.speed = 0;
     const rate = this.speed < 30 ? 3.6 : lerp(4.2, 2.6, S((this.speed - Vw) / (Vr - Vw))); let dy = 0; if (moving) dy = clamp(turnErr * Math.min(1, dt * 7), -rate * dt, rate * dt); this.yaw = wrap(this.yaw + dy);
     if (this.align) { const g = this.align, e = damp(dt, 5); this.pos.x += (g.x - this.pos.x) * e; this.pos.z += (g.z - this.pos.z) * e; const d = wrap(g.yaw - this.yaw); this.yaw = wrap(this.yaw + clamp(d, -3.2 * dt, 3.2 * dt)); dy = clamp(d, -3.2 * dt, 3.2 * dt); }
