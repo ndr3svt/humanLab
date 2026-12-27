@@ -7,7 +7,10 @@
 
 **[Open the live demo](https://ndr3svt.github.io/humanLab/)** or its [quiet white version](https://ndr3svt.github.io/humanLab/airy/) (branch `airy-ui`). Nothing to install; about 35 MB to load.
 
-**New: the [realism version](https://ndr3svt.github.io/humanLab/realism/)** (branch `airy-realism-enhanced`): simulated cloth and hair, sculpting, make-up,
+**New: the [living body](https://ndr3svt.github.io/humanLab/living/)** (branch `air-realism-living-body`): walking, running and exercises solved from weight and
+floor contact, muscles that glow as they work, soft tissue, and tight clothes as real knit. [What it can do, with pictures](https://github.com/ndr3svt/humanLab/tree/air-realism-living-body#readme).
+
+**The [realism version](https://ndr3svt.github.io/humanLab/realism/)** (branch `airy-realism-enhanced`): simulated cloth and hair, sculpting, make-up,
 sewing patterns, a face from a photo and GLB export. [What it can do, with pictures](https://github.com/ndr3svt/humanLab/tree/airy-realism-enhanced#readme).
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
