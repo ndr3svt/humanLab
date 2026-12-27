@@ -6,7 +6,7 @@ export class Rig {
     this.d = d; this.joints = d.meta.joints; this.params = d.meta.params;
     this.J = Object.fromEntries(this.joints.map((n, i) => [n, i]));
     this.P = Object.fromEntries(this.params.map((n, i) => [n, i]));
-    this.par = d.par; this.lim = d.lim;
+    this.par = d.par; this.lim = d.lim; for (const q of 'lr') this.lim[this.P[q + '_clavicle_ry'] * 2] = -.36;   // the model's artists stopped at its rest pose; hanging arms pull the shoulders lower
     this.jp = new Float32Array(NJ * 7);
     this.t = new Float64Array(NJ * 3); this.q = new Float64Array(NJ * 4); this.s = new Float64Array(NJ);
     this.bones = new Float32Array(128 * 12);          // 3 rows of 4 per joint, bind -> posed

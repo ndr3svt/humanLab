@@ -3,6 +3,7 @@
 import { Chain, LEG, ARM } from './ik.js';
 import { HANDS, blendHand, applyHand } from './hands.js';
 import { EMOTIONS } from './face.js';
+import { girdleAt, lifted, shrug } from './posture.js';
 const S = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (dt, r) => 1 - Math.exp(-dt * r), lerp = (a, b, t) => a + (b - a) * t;
 export const ANKLE = 7.39, BALL = 2.08, HIP = 87.9;
 const UP = n => /^(spine|neck|head|[lr]_(clav|uparm|elbow|lowarm|wrist|thumb|index|middle|ring|pinky))/.test(n);
@@ -17,9 +18,13 @@ export class Motion {
   }
   foot() { return { on: [false, false], lock: [[0, 0], [0, 0]], off: [[0, 0], [0, 0]], yawL: 0, step: null, h: 0, vis: 1 }; }
   // somebody who just stands there, arms held out by w. body: the parameters that carry the proportions
-  standing(body, w) { const p = new Float32Array(204), P = this.rig.P, q = this.sample('stance', 0, new Float32Array(this.np)); for (let i = 136; i < 204; i++) p[i] = body[i]; for (let i = 0; i < this.np; i++) p[this.map[i]] = q[i]; for (const s of 'lr') { p[P[s + '_lowarm_twist']] += this.palmIn; p[P[s + '_uparm_rz']] -= .07; p[P[s + '_uparm_ry']] += w - .025; p[P[s + '_clavicle_ry']] = Math.max(0, p[P[s + '_clavicle_ry']] + .012); applyHand(p, P, s, HANDS.relaxed, 0); } return p; }
+  standing(body, w) { const p = new Float32Array(204), P = this.rig.P, q = this.sample('stance', 0, new Float32Array(this.np)); for (let i = 136; i < 204; i++) p[i] = body[i]; for (let i = 0; i < this.np; i++) p[this.map[i]] = q[i]; for (const s of 'lr') { p[P[s + '_lowarm_twist']] += this.palmIn; p[P[s + '_uparm_rz']] -= .07; p[P[s + '_uparm_ry']] += w - .025; p[P[s + '_clavicle_ry']] += .012; applyHand(p, P, s, HANDS.relaxed, 0); } this.rig.fk(p); for (const s of 'lr') shrug(this.rig, p, s, girdleAt(lifted(this.rig, s))); return p; }
   // --- clip sampling (frames are 30 per second)
-  sample(name, f, out) { const c = this.clips[name], { q, s } = this.d, n = this.np; let a = Math.floor(f), t = f - a, b = a + 1; if (c.loop) { a = ((a % c.n) + c.n) % c.n; b = ((b % c.n) + c.n) % c.n; } else { a = clamp(a, 0, c.n - 1); b = clamp(b, 0, c.n - 1); } const A = (c.start + a) * n, B = (c.start + b) * n; for (let i = 0; i < n; i++) out[i] = (q[A + i] * (1 - t) + q[B + i] * t) * s[i]; return out; }
+  // a smooth curve through the frames (Catmull-Rom): straight lines between them would give every joint a small knock thirty times a second
+  sample(name, f, out) {
+    const c = this.clips[name], { q, s } = this.d, n = this.np, a = Math.floor(f), t = f - a, at = i => (c.start + (c.loop ? ((i % c.n) + c.n) % c.n : clamp(i, 0, c.n - 1))) * n, A = at(a - 1), B = at(a), C = at(a + 1), D = at(a + 2), t2 = t * t, t3 = t2 * t, wa = (-t3 + 2 * t2 - t) / 2, wb = (3 * t3 - 5 * t2 + 2) / 2, wc = (-3 * t3 + 4 * t2 + t) / 2, wd = (t3 - t2) / 2;
+    for (let i = 0; i < n; i++) out[i] = (q[A + i] * wa + q[B + i] * wb + q[C + i] * wc + q[D + i] * wd) * s[i]; return out;
+  }
   con(name, f) { const c = this.clips[name]; let a = Math.round(f); a = c.loop ? ((a % c.n) + c.n) % c.n : clamp(a, 0, c.n - 1); const o = (c.start + a) * 4; return this.d.con.subarray(o, o + 4); }
   headSigns() { // how each neck parameter turns the face, measured once on the rig
     const r = this.rig, p = new Float32Array(204), dir = () => { r.fk(p); const j = r.J.c_head * 4, [x, y, z, w] = r.q.subarray(j, j + 4); return [x, y, z, w]; }, a = dir(), inv = [-a[0], -a[1], -a[2], a[3]], mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -57,7 +62,7 @@ export class Motion {
     const P = this.rig.P, kn = (1 - a) * (1 - full); p[0] *= k; p[2] *= k; p[1] = (p[1] * 10 + HIP) * k / 10 - HIP / 10 + this.hipFix / 10; 
     // posture of the current mood, breathing, weight shift, lean into starts, stops and turns
     const T = this.time, calm = 1 - .75 * wr, br = Math.sin(T * (1.5 + 1.2 * wr)) * (.8 + .8 * wr); for (const nm in this.emo) { const e = this.emo[nm]; if (e > .002) { const o = EMOTIONS[nm].posture; for (const x in o) { if (x === 'clav') { p[P.l_clavicle_ry] += o[x] * e; p[P.r_clavicle_ry] += o[x] * e; } else if (x === 'arm') { p[P.l_elbow_bend] += o[x] * e * 1.6; p[P.r_elbow_bend] += o[x] * e * 1.6; } else if (x in P) p[P[x]] += o[x] * e; } } }
-    p[P.l_lowarm_twist] += this.palmIn * kn; p[P.r_lowarm_twist] += this.palmIn * kn; p[1] += .11 * kn; p[P.l_uparm_rz] -= .07 * kn; p[P.r_uparm_rz] -= .07 * kn; p[P.l_uparm_ry] -= .025 * kn; p[P.r_uparm_ry] -= .025 * kn; p[P.spine_bend1] += -.010 * br; p[P.l_uparm_rz] += this.armOut * a * (1 - full); p[P.r_uparm_rz] += this.armOut * a * (1 - full); { const w = (this.wide || 0) * (1 - .4 * full) * (1 - wr); p[P.l_uparm_ry] += w; p[P.r_uparm_ry] += w; } p[P.head_bend] -= .05 * Math.sign(this.hs.head_bend[0]) * -1 * -1; p[P.l_clavicle_ry] = Math.max(0, p[P.l_clavicle_ry] + .012 + .012 * br); p[P.r_clavicle_ry] = Math.max(0, p[P.r_clavicle_ry] + .012 + .012 * br); p[P.neck_bend] += .006 * br;
+    p[P.l_lowarm_twist] += this.palmIn * kn; p[P.r_lowarm_twist] += this.palmIn * kn; p[1] += .11 * kn; p[P.l_uparm_rz] -= .07 * kn; p[P.r_uparm_rz] -= .07 * kn; p[P.l_uparm_ry] -= .025 * kn; p[P.r_uparm_ry] -= .025 * kn; p[P.spine_bend1] += -.010 * br; p[P.l_uparm_rz] += this.armOut * a * (1 - full); p[P.r_uparm_rz] += this.armOut * a * (1 - full); { const w = (this.wide || 0) * (1 - .4 * full) * (1 - wr); p[P.l_uparm_ry] += w; p[P.r_uparm_ry] += w; } p[P.head_bend] -= .05 * Math.sign(this.hs.head_bend[0]) * -1 * -1; p[P.l_clavicle_ry] += .012 + .012 * br; p[P.r_clavicle_ry] += .012 + .012 * br; p[P.neck_bend] += .006 * br;
     const no = (f, o) => Math.sin(T * f + o) * .6 + Math.sin(T * f * 1.618 + o * 2.1) * .4, id = kn * this.fidget; const sh = id * (S(.5 + 1.1 * no(.21, 1)) * 2 - 1); p[0] += sh * .24; p[2] += id * no(.33, 4) * .05; p[1] -= Math.abs(sh) * .03;
     p[P.spine_lean0] += -sh * .030 * Math.sign(this.hs.spine_lean0[2] || 1) * -1; p[P.spine_twist1] += id * no(.17, 2) * .030; p[P.l_uparm_ry] += id * no(.41, 3) * .012; p[P.r_uparm_ry] += id * no(.37, 6) * .012; p[P.l_elbow_bend] += id * no(.29, 5) * .02; p[P.r_elbow_bend] += id * no(.31, 7) * .02;
     const mv = 1 - full; p[P.spine_bend0] += this.lean[0] * .12 * mv; p[4 - 1] += 0; const rl = this.lean[1] * .14 * mv; p[P.spine_lean0] += rl * Math.sign(this.hs.spine_lean0[2] || 1) * -1; p[P.spine_twist1] += clamp(dy / Math.max(dt, .001) * .045, -.22, .22) * Math.sign(this.hs.spine_twist1[1] || 1) * mv;
@@ -66,12 +71,14 @@ export class Motion {
     // One movement runs into the next: what the pose would leap by at the change is added to the new one and fades out
     { const L = this.was ||= p.slice(0, 136), E = this.ease ||= new Float32Array(136); if (this.ran !== A) { this.ran = A; this.easeT = 0; for (let i = 0; i < 136; i++) E[i] = L[i] - p[i]; } const e = 1 - S((this.easeT = (this.easeT ?? 9) + dt) / .42); if (e > 0) for (let i = 0; i < 136; i++) p[i] += E[i] * e; L.set(p.subarray(0, 136)); }
     this.pre?.(p, dt); if (this.track) con = this.track.apply(p, this) || con;
-    this.lookAt(dt, p, face); this.temper(dt, p, 0);
-    this.rig.fk(p); this.solveFeet(dt, p, con); this.solveHands(dt, p, A);
+    this.girdle(dt, p); this.lookAt(dt, p, face); this.temper(dt, p, 0);
+    this.rig.fk(p); this.solveFeet(dt, p, con); this.solveHands(dt, p, A); this.lift = { l: lifted(this.rig, 'l'), r: lifted(this.rig, 'r') };
     // fingers: relaxed drift plus the requested pose
     for (const s of 'lr') { const tg = this.reach[s]?.hand ? HANDS[this.reach[s].hand] : this.handPose[s]; let h = tg; const fist = Object.keys(this.emo).reduce((x, e) => x + this.emo[e] * (EMOTIONS[e].posture.fist || 0), 0); if (fist > .01 && tg === HANDS.relaxed) h = blendHand(tg, HANDS.fist, fist * .8); this.hands[s] = blendHand(this.hands[s], h, damp(dt, 9)); applyHand(p, P, s, this.hands[s], .03 * no(.5, s === 'l' ? 0 : 3) + .10 * wr); } this.track?.fingers(p);
     this.temper(dt, p, 1); this.spring(dt); return p;
   }
+  // The collarbones follow the arms: low while an arm hangs, up when it reaches over the head. Where a hand is led to a place, the arm of the frame before tells
+  girdle(dt, p) { const r = this.rig, G = this.lifts ||= {}; r.fk(p); for (const s of 'lr') { let e = lifted(r, s); if (this.lift) e += (this.lift[s] - e) * this.reachW[s]; G[s] = G[s] === undefined ? e : G[s] + (e - G[s]) * damp(dt, 14); const g = girdleAt(G[s]), own = Math.max(0, p[r.P[s + '_clavicle_ry']]); shrug(r, p, s, g > 0 ? Math.max(0, g - own) : g); } }
   // No joint turns faster than a body can. The recordings stay below 12 rad/s in the knees and 7 in the arms; whatever asks for more is a leap: an arm that has to be somewhere
   // else at once, a camera that lost sight of somebody. Then the limb travels there, and clothes and hair can follow. Radians and, for the hips, decimetres per second.
   // Trunk and legs come first (part 0), before the feet are placed: a planted foot has to stay where it is, whatever that asks of the knee. Arms and fingers come last (part 1)

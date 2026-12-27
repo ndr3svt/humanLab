@@ -60,15 +60,19 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
 // diffusion and the weave of the cloth swallow. area: tangent of the light's half angle, seen from the subject
 const RANGE = 850, disc = (n, k) => { const r = Math.sqrt((k + .5) / n), f = k * 2.39996; return [Math.cos(f) * r, Math.sin(f) * r, r]; };
 // name: which lamp. What hair takes away from its light comes from the cloud, not from the map: it is soft, and thin hair lets more through
-const areaShadow = (stage, name, look, soft) => Fn(({ depthTexture, shadowCoord }) => {
+// On the bare floor nothing swallows the grain: there it takes more taps, and only where the lamp's picture reaches
+const areaShadow = (stage, name, few, some) => Fn(({ depthTexture, shadowCoord }, builder) => {
+  const floor = !!builder?.material?.isShadowNodeMaterial, look = floor ? 14 : few, soft = floor ? 34 : some;
   depthTexture.compareFunction = null; depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
   const turn = T.interleavedGradientNoise(T.screenCoordinate.xy).mul(6.2832).toVar(), c = cos(turn).toVar(), s = sin(turn).toVar(), uvcm = float(.5).div(stage.uHalf).toVar(), z = shadowCoord.z.mul(RANGE).toVar(), at = ([x, y], r) => texture(depthTexture, shadowCoord.xy.add(vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y))).mul(r).mul(uvcm))).r.mul(RANGE);
-  const area = stage.area[name], R = area.mul(14).clamp(.7, 3.2).toVar(), sum = float(0).toVar(), n = float(0).toVar();
-  for (let k = 0; k < look; k++) { const t = disc(look, k), d = at(t, R).toVar(), hit = T.step(d, z.sub(float(.12).add(R.mul(t[2] * .55)))); sum.addAssign(d.mul(hit)); n.addAssign(hit); }
-  // where the search meets nothing the point can still lie close behind an edge: a small sharp test decides, or single bright grains stay in the shade
-  const some = n.greaterThan(0), pen = some.select(z.sub(sum.div(n.max(1))).mul(area).mul(1.6).clamp(.10, 5), float(.12)).toVar(), near = some.select(float(.08), float(.20)).toVar(), lit = float(0).toVar();
-  for (let k = 0; k < soft; k++) { const t = disc(soft, k); lit.addAssign(T.step(z.sub(near.add(pen.mul(t[2] * .5))), at(t, pen))); }
-  return lit.div(soft).mul(pow(stage.cloud.through(positionWorld, name), float(1.35)));
+  const area = stage.area[name], R = area.mul(floor ? 40 : 14).clamp(.7, floor ? 6 : 3.2).toVar(), sum = float(0).toVar(), n = float(0).toVar();
+  const shade = float(0).toVar(), work = () => {
+    for (let k = 0; k < look; k++) { const t = disc(look, k), d = at(t, R).toVar(), hit = T.step(d, z.sub(float(.12).add(R.mul(t[2] * .55)))); sum.addAssign(d.mul(hit)); n.addAssign(hit); }
+    // where the search meets nothing the point can still lie close behind an edge: a small sharp test decides, or single bright grains stay in the shade
+    const met = n.greaterThan(0), pen = met.select(z.sub(sum.div(n.max(1))).mul(area).mul(1.6).clamp(floor ? .5 : .10, floor ? 9 : 5), float(floor ? .5 : .12)).toVar(), near = met.select(float(floor ? .3 : .08), float(floor ? .5 : .20)).toVar(), dark = float(0).toVar();
+    for (let k = 0; k < soft; k++) { const t = disc(soft, k); dark.addAssign(T.step(at(t, pen), z.sub(near.add(pen.mul(t[2] * .5))))); } shade.assign(dark.div(soft));
+  }; if (floor) T.If(shadowCoord.xy.sub(.5).abs().lessThan(.5).all(), work); else work();
+  return shade.oneMinus().mul(pow(stage.cloud.through(positionWorld, name), float(1.35)));
 });
 // ---------------------------------------------------------------- stage
 // key and rim: position, strength, colour, size of the light; env: the room it stands in; paper: colour of the page
