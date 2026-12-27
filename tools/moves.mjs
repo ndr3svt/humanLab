@@ -17,7 +17,7 @@ const files = []; for (const [what, times, side, y, far, ahead = 0] of LIST) {
 await b.close();
 execFileSync('python3', ['-I', '-c', `
 import cv2,numpy as np,json,sys
-F=json.loads(sys.argv[1]);n=8;I=[]
+F=json.loads(sys.argv[1]);n=5;I=[]
 for k,f in F:
     a=cv2.imread(f);cv2.putText(a,k,(10,24),cv2.FONT_HERSHEY_SIMPLEX,.6,(20,20,20),1,cv2.LINE_AA);I.append(a)
 while len(I)%n:I.append(np.full_like(I[0],255))

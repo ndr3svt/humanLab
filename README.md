@@ -7,15 +7,40 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
-> **This is the `airy-realism-enhanced` branch.** It goes on from `airy-realism`, which stays as it was, with the nine steps of the roadmap in
-> [issue #6](https://github.com/ndr3svt/humanLab/issues/6). Everything, physics and neural networks included, still runs in the browser from static files.
+> **This is the `air-realism-living-body` branch.** It goes on from `airy-realism-enhanced`, which stays as it was, with the ten steps of the roadmap in
+> [issue #8](https://github.com/ndr3svt/humanLab/issues/8). Everything, physics included, still runs live in one browser tab from static files.
 > Nothing is installed and nothing is sent anywhere.
+
+| ![A woman doing a squat, a push-up and a jump, below each the same moment as working muscles, and beside them a man's bent arm with 1 and with 10 kilos in the hand](docs/media/alive-effort.jpg) |
+| :---: |
+| The same moments as skin and as muscles, brighter the harder they work. On the right one arm with 1 and with 10 kg |
+| ![Base layer and tank before and now: painted on the skin, and as knit with folds at armpit, waist and wrist](docs/media/alive-clothes.jpg) |
+| Tight clothes were painted on the skin. Now they are knit that stretches |
+| ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
+| All test movements, taken by `tools/moves.mjs` |
+
+What is new compared with `airy-realism-enhanced`:
+
+| Step | |
+| --- | --- |
+| **1. Stance** | Shoulders sink with hanging arms and are now at the height measured in people. An upright stance, smooth curves between poses, a round neckline, a soft shadow on the floor |
+| **2. Measuring** | `pipeline/measure.mjs` prints how close movement and body come to people, `tools/moves.mjs` photographs every test movement from fixed cameras |
+| **3. Movement** | Walk and run are solved: poses and the forces under the soles together, so that the floor alone carries the weight. They fit bodies from 145 to 205 cm. Starting, stopping and turning are still blended |
+| **4. Tight clothes** | Sports top, tank, base layer, cycling shorts and leggings are cut smaller than the body and stretch over it. Folds in every fabric run across the squeeze. The swimsuit is still painted |
+| **5. A finer body** | Torso and legs with 16,645 points instead of 4,217. Kneecaps, shins, collarbones and tendons stand out. The default woman's hips are still about 3 cm wider than the average |
+| **6. Muscles and bones** | 84 muscles a side share the load of every pose, live. Actions tab, Show: Muscles or Bones, with bars for the ones that work hardest |
+| **7. Shape under load** | A muscle that works draws together, on any body. The slider "Muscle shapes" sets how much shows |
+| **8. Soft parts** | Belly, thighs, calves and other soft places lag behind and hang the way the body is turned. Calf and thigh stop where they meet. Breath moves belly and ribs |
+| **9. Skin and light** | Paler where it is stretched, creased where it folds, redder at knees, elbows and heels. After effort warmth, sweat and deeper breath. A grey room |
+| **10. Exercises** | Squats, a jump, push-ups, curls with 1, 5 and 10 kg, side bends and arms up, all from the same solver |
+
+It should also be quicker than before, although there is more to do: page and physics now work at the same time, and light on bent limbs is worked out in a small WebAssembly module.
+
+What earlier branches had already added:
 
 | ![Six heads: copper waves, a black bob from the side, long blond hair in the wind, a ponytail, coils, short hair with stubble](docs/media/enh-hair.jpg) |
 | :---: |
 | ![Four people in a wool coat over a hoodie, a denim jacket, a cardigan over a blouse and a zip hoodie](docs/media/enh-clothes.jpg) |
-| ![Six people: running in a coat, waving in a denim jacket, sitting on a stool, picking up a mug, running in a dress, standing in a zip hoodie](docs/media/enh-moves.jpg) |
-| ![The editor three times: a woman at an angle, the same from the right without perspective, and as a portrait at night, each with the axes and the ruler in centimetres](docs/media/enh-view.jpg) |
 | ![Three portraits of invented people as photos, each with the person made from it beside it: the same face, skin and hair colour](docs/media/enh-photo.jpg) |
 | A face from a photo: on the left of each pair the picture (invented people, rendered), on the right what the page made of it. The hairstyle was chosen by hand |
 
@@ -23,23 +48,11 @@
 | :---: | :---: |
 | ![A cape on a long sleeve, a dress grown from a T-shirt, flared jeans and a roll neck](docs/media/enh-patterns.jpg) | ![A woman in a denim jacket over a striped shirt, standing, walking and running, rendered in Blender](docs/media/enh-file.jpg) |
 
-What is new compared with `airy-realism`:
+- `airy-realism-enhanced`: hair drawn at its real thickness and styled with brushes, handles that move face and body the way people differ, 21 garments in 13 fabrics, hands, nails and teeth, patterns
+  one can change freely, a neural cloth solver to try, a 3D file, a face from a photo.
+- `airy-realism`: clothes sewn from patterns and simulated, hair as elastic strands, sculpting, make-up, gaze that follows the pointer, soft shadows.
 
-| Step | |
-| --- | --- |
-| **1 to 3. Hair** | Hangs still when nothing moves it. Every hair is drawn with its real thickness, as the share of a pixel it covers, brows and lashes too, and locks throw a soft shadow on each other, on the skin and on the collar. The picture looks for the sharpest setting the machine holds |
-| **4. Styling** | Comb, Puff, Smooth, Cut, Tint and Restore with a brush. The physics lets the hair fall into place, and it stays there. Dark roots and gloss |
-| **5. Sculpt** | Handles move the whole face or body the way people differ, can be pinned, and are set in millimetres |
-| **6. Clothes** | 21 pieces in 13 fabrics: new are hoodie, cardigan, zip hoodie, denim jacket and wool coat, the last four over a top. Pockets, plackets, topstitching, buttons, zips and cords; sleeves, trim, hood and pockets in a fabric and colour of their own |
-| **7. Hands, nails, teeth** | Finger thickness and joints, tendons and knuckles that move, every finger by itself; nails up to 13 mm in six shapes; teeth with size, gap, crookedness and whiteness |
-| **8. Free patterns** | On the pattern sheet pieces can be added, sewn, cut, copied and taken out. A tap on an edge grows a fitting piece from it: tiers, gores, roll necks, sleeves, capes |
-| **8. NeDO, an experiment** | A small neural network that finds the folds on the graphics card (WebGPU), beside our own solver and only when it is chosen |
-| **9. 3D file** | The dressed person as GLB for Blender, game engines and viewers: rigged, with textures and hair, and with standing, walking and running if wanted |
-| **9. A face from a photo** | From one picture or two, read in the tab and not kept. A person with such a face always stays dressed |
-| **After the first test** | Arms and legs move without leaps and stay in their sleeves and trouser legs, body and clothes are drawn from the same moment, hair keeps its length. Duller skin. Axes to look from every side, with or without perspective, and a ruler in centimetres. A top can be "None" for everybody |
-
-What `airy-realism` had already added to `airy-ui`: clothes sewn from patterns and simulated, hair as elastic strands, sculpting, make-up, gaze that follows the pointer,
-soft shadows and two lights more. Older recipes still load. The branch is independent and not meant to be merged into `main` as it is.
+Older recipes still load. The branch is independent and not meant to be merged into `main` as it is.
 
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
 Built after a concept from Andres Villa Torres for Human Lab, towards parametric character creation for low-weight world
@@ -78,8 +91,8 @@ What you can use it for:
 - **Movement experiments.** Try gaits, actions and moods on different bodies, or register your own action.
 - **Character design.** Build a person in the editor and keep the JSON, or take the person to another program as GLB.
 
-**Status:** a full body for women and men, a wardrobe, movement, nine actions, six moods, motion tracking from a camera or a video, a face from a photo, export as GLB, and a live editor with JSON recipes.
-Not built: push reactions and ragdoll.
+**Status:** a full body for women and men, a wardrobe, movement, sixteen actions, six moods, working muscles, motion tracking from a camera or a video, a face from a photo, export as GLB, and a live editor with JSON recipes.
+Not built: push reactions and ragdoll, solved starts, stops and turns.
 
 ## Run it
 
@@ -127,14 +140,15 @@ person you can design in the browser.
 | Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
 | Hair | Eleven choices from shaved to long, and brushes to style them. Guides are elastic rods in WebAssembly; the drawn hairs follow them, light goes through them |
 | Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
-| Clothes | Sewn from patterns and simulated: tops, dresses, trousers, shorts, skirts, jackets and coats in thirteen fabrics, and whatever is drawn on the pattern sheet. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Clothes | Sewn from patterns and simulated: tops, dresses, trousers, shorts, skirts, jackets and coats in thirteen fabrics, tight ones in stretch knit, and whatever is drawn on the pattern sheet. Drawn on the skin: swimsuit, briefs, trunks, socks |
 | Shaping | Sculpting on one connected skin, handles that know how people differ, hands, nails and teeth, make-up, a face from a photo |
 | Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
-| Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
+| Movement | Walking, running and exercises solved so that the floor can carry them, feet that stay planted, hand reach, gaze, breathing, actions and moods |
+| Under the skin | 84 muscles a side that share the load of every pose, soft parts that swing, folds where limbs meet, exertion that shows on the skin |
 | Character creation | Sliders in real measurements, recipes of 1 to 2 KB per person, the editor and the game API |
 | Other programs | A GLB file with skeleton, textures, hair cards and movements, made in the tab |
 
-**Other outside pieces:** the movements are adapted from CMU motion capture recordings, Google's MediaPipe finds the points
+**Other outside pieces:** walk, run and most actions go back to CMU motion capture recordings, muscles and bones come from BodyParts3D, Google's MediaPipe finds the points
 on a person in a camera, video or photo, NeDO is the neural cloth solver one can switch on, and three.js draws the scene.
 
 Concept and direction: Andres Villa Torres. Code: Claude Opus 5.6. Licences and full credits are below.
@@ -183,6 +197,8 @@ stage.renderer.setAnimationLoop(now => { lab.update(Math.min(.05, (now - last) /
 `create` also takes `webgl: true` (force WebGL 2), `world: false` (hide the studio), `hairQuality` and `clothQuality` (default 1; the editor uses
 0.55 and 0.65 on touch devices), `physics: 'sync'` (no worker: slower, but every run is identical) and `onProgress`.
 
+Under the skin: `lab.human.inside('muscles')`, `'bones'` or `null`. `lab.human.effort.act` holds how hard every muscle works, from 0 to 1, right and left in turn.
+
 Only the eyes: `lab.glance([x, y, z])`, and `lab.glance(null)` to give them back. Wind and gravity act on cloth and hair:
 `lab.human.clothes.set({ wind: [200, 0, 50], gravity: 1 })`, in cm/s.
 
@@ -192,12 +208,14 @@ Only the eyes: `lab.glance([x, y, z])`, and `lab.glance(null)` to give them back
 
 | Id | What happens |
 | --- | --- |
-| `jump` | Jumps, standing or walking; refuses at a run |
+| `jump` | Jumps off both feet; refuses at a run |
 | `sit`, `stand` | Walks to the stool and sits; gets up again |
 | `pickup`, `putdown` | Walks to the mug and takes it; puts it down |
 | `drink` | Drinks; needs the mug in hand |
 | `wave`, `point` | Right arm; needs a free hand |
 | `talk` | Gestures and moves the lips, without sound |
+| `squat`, `pushup`, `sidebend`, `armsup` | Three squats, four push-ups with the way down and up again, two side bends, both arms up |
+| `curl1`, `curl5`, `curl10` | Curls with 1, 5 or 10 kg in each hand |
 
 Walking, running, turning and stopping are not actions: they come from `setMove`.
 
@@ -263,6 +281,7 @@ Every field is optional; what is missing comes from the default person, and numb
 | `makeup` | Amounts from 0 to 1 (`base`, `blush`, `contour`, `light`, `shadow`, `shimmer`, `liner`, `wing`, `kohl`, `mascara`, `lip`, `gloss`, `nails`, `nailGloss`) and colours (`blushColor`, `shadowColor`, `shadowDeep`, `linerColor`, `lipColor`, `nailColor`) |
 | `hair.style` | `bald`, `buzz`, `crop`, `swept`, `curly`, `coils`, `bob`, `long`, `waves`, `pony`, `bun` |
 | `hair` | Also `length`, `volume`, `density`, `curl`, `clump`, `frizz`, `front` (off the face), `stiff`, `hold`, `side`, `tie`, `grey`, `color`, `roots`, `gloss`; `brush` holds what was combed, cut and tinted, per style, as compressed text |
+| `flesh` | `muscle` (0 to 2: how clearly muscles and bones show), `soft` (0 to 2: how far soft parts swing) |
 | `hand`, `nails`, `teeth` | `thick`, `joints`, `tendons`, `knuckles`; `length`, `form`; `size`, `long`, `gap`, `crooked`, `white` |
 | `clothes.top` | `bare`, `sports`, `fitted`, `long`, `swim`, `tee`, `tank`, `crop`, `longsleeve`, `blouse`, `sweater`, `hoodie`, `dress`, `shift` |
 | `clothes.bottom` | `none`, `cycling`, `leggings`, `shorts`, `denim`, `jeans`, `chinos`, `wide`, `skirt`, `circle`, `gathered` |
@@ -277,7 +296,7 @@ Every field is optional; what is missing comes from the default person, and numb
 | `clothes.pattern`, `pattern2`, `pattern3` | Print of the top, the bottom and the outer layer: `plain`, `stripes`, `wide`, `block`, `gingham`, `check`, `dots` |
 | `hands.l`, `hands.r` | `relaxed`, `flat`, `open`, `fist`, `point`, `grip`, `pinch`; `fingers.l`, `fingers.r` bend or stretch every finger on top of that |
 | `expr` | Any of the 72 expression shapes, 0 to 1. A name without `_L` or `_R` drives both sides |
-| `light` | `studio`, `window`, `daylight`, `golden`, `night` |
+| `light` | `studio`, `grey`, `window`, `daylight`, `golden`, `night` |
 
 ### Recording a clip
 
@@ -318,15 +337,39 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 | `site/js/out/` | The person as a GLB file |
 | `site/js/photo/` | A face from a photo |
 | `site/js/ui/` | What the tabs show: Sculpt, Makeup, Hair, Clothes with the pattern sheet, hands, photo and 3D file; the axes and the ruler |
-| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/`; `pipeline/physics/` is the C behind `physics.bin` |
+| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/`; `physics/` is the C behind `physics.bin`, `mesh/` that behind `mesh.bin`, `solve/` finds the movements, `anatomy/` fits muscles and bones into the body |
 | `tools/` | Local server and headless-Chrome screenshot scripts used for checking |
 | `docs/media/` | Pictures and clips in this README |
 | `licenses/` | Licences of the material this builds on |
 
+## Movement, muscles and flesh
+
+**Movements the floor can carry.** Walk, run, squat, jump, push-up, curls, side bend and raised arms come from a solver that runs in Node, beforehand (`pipeline/solve/`). It looks for the poses *and* the
+forces under soles and palms at the same time: nothing but the floor pushes the body, only where it is touched, and what carries does not slide. Walk and run start from the CMU recordings and are drawn towards
+averages of many people. The exercises grow out of a few key poses, without a recording. Distances grow with the length of the legs and times with its square root, so one solution fits people from 145 to 205 cm.
+Together with the recordings this is 109 KB. The page draws a smooth curve through the poses.
+
+**Effort, in every frame.** Pose, speed, the floor and the weights in the hands give the load on 18 joints. 84 muscles a side share it so that the total effort is smallest, each between nothing and all it has.
+What they did in the last half minute adds up to exertion: deeper breath, warmer skin, sweat.
+
+**Shape.** All of this happens on the model's own mesh, before anything is drawn, dressed or touched, so skin, shadows, clothes and hair follow by themselves, on any recipe:
+
+| Step | Where |
+| --- | --- |
+| Where the weight of a body sits | `mass.js` |
+| How hard every muscle works | `effort.js` |
+| Muscles that swell, soft places on damped springs, limbs that stop where they meet, breath | `flesh.js` |
+| The fine mesh of torso and legs (16,645 points), carried by the coarse one | `fine.js` |
+| Expressions, pose shapes, light from the bent shape, how much the skin is stretched | `posed.js`, WebAssembly from `pipeline/mesh/mesh.c` |
+| Muscles and bones to look at, 1.4 MB, fetched the first time | `anatomy.js`, fitted into the body by `pipeline/anatomy/` |
+
+Limits: starting, stopping and turning are blended from walk and stand, not solved, and sitting, picking up, drinking and talking are still recordings. Effort is an estimate from textbook muscles, not a
+measurement, and gives no numbers for a real person. The surface answers to it by a rule of thumb, not by a simulated volume.
+
 ## Clothes and hair
 
-Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 86 KB, so the page keeps drawing while they compute. The page
-sends the posed skin and gets back cloth and hair guides. While one picture is on the screen they are worked out for the next, so body and clothes are always of the same moment. On a computer that
+Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 89 KB, so the page keeps drawing while they compute. The page
+sends the posed skin and gets back cloth and hair guides. While the page builds and draws one picture, the worker is already busy with the next, so body and clothes are always of the same moment. On a computer that
 needs more than 90 milliseconds for them, the graphics card carries them along with the skeleton until the answer arrives.
 
 | Step | Where |
@@ -341,7 +384,7 @@ needs more than 90 milliseconds for them, the graphics card carries them along w
 | Combing: guides grown along a style, left to hang, strands laid between them in locks; the brushes | `hair/groom.js`, `hair/brush.js` |
 | Drawing hair: up to six hairs in every ribbon, each as the share of the pixel it covers, laid over each other in four sheets | `hair/fibre.js` |
 | Light through hair: a part of the strands is poured into a box of 64 × 96 × 64 cells every frame, and light is followed through it to both lamps and to all sides | `hair/volume.js` |
-| How it looks: weave, seams, creases where the cloth is pushed together; three light paths through each hair | `cloth/material.js`, `hair/strands.js`, `gfx.js` |
+| How it looks: weave, seams, folds that run across the direction in which the cloth is squeezed, as high as the cloth that has to go somewhere; three light paths through each hair | `cloth/material.js`, `hair/strands.js`, `gfx.js` |
 
 Why clothes stay on:
 
@@ -353,6 +396,7 @@ Why clothes stay on:
   the wrong side for good. So the solver measures how far each piece of a sleeve has turned round the arm, and every point has to stay on its own side of the arm's middle, seen from there.
 - Cloth at rest is calmed, moving cloth is not: a point that is held still while its neighbours move makes a tooth or a hole.
 - Where cloth has been pushed through itself, its own repulsion pauses there until it has come loose.
+- Tight clothes are cut to the body itself and then made 5 to 14 % smaller, and the knit makes up for it by stretching. They slide a little, and find back to their place within a second.
 - If a limb moves more than a hand's breadth in one frame, the poses in between are worked through. After a bigger leap, as when a recording is
   scrubbed, the person is dressed again.
 
@@ -365,7 +409,7 @@ can take turns, for example ours while the person moves and NeDO when they stand
 
 `pipeline/physics/build.sh` rebuilds the WebAssembly with clang. Nobody needs it to use the page.
 
-Limits: cloth is about 3,500 points per piece, so folds narrower than 4 cm are drawn, not simulated. Hair does not push cloth. Hands press on
+Limits: cloth is about 3,500 points per piece, tight ones 1,250 to 2,300, so folds narrower than 4 cm are drawn, not simulated. In the deepest bends a tight top can still show a small crumple at the hip. Hair does not push cloth. Hands press on
 clothes but cannot grip them. Coats and jackets bunch at the inside of the elbow, with folds coarser than real ones. Wide capes can fold over
 themselves. After a change of shape a collar fits the neck again once the clothes are sewn anew.
 
@@ -425,7 +469,8 @@ PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `ba
 `cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then the rest of the body
 `build_body`, `build_feet`, `ao_bare`, `bake_body` and the newer clothes `cut2`, `drape2`, `export2` (piece names as
 arguments), then for movement `clips`,
-`export_motion` and `test_motion.mjs` (foot drift and floor contact). For reading photos: `ways` turns ICT-FaceKit's scans into
+`export_motion` and `test_motion.mjs` (foot drift and floor contact). Solved movements: `solve/gaits.mjs`, then `solve/moves.mjs` (push-up before the way down), then `solve/build.mjs`, which packs
+`motion.bin`. They need Node only and take about two minutes. Muscles and bones: `anatomy/fit.mjs`, `carry.mjs` and `flesh.mjs`, with the STL files of BodyParts3D and meshoptimizer. For reading photos: `ways` turns ICT-FaceKit's scans into
 more face shapes, `foreign` finds out where our face lies on people from another program, and `marks` learns the tracker's mistakes from the pictures of `tools/marks.mjs` and `tools/foreign.mjs`.
 `squeeze` compresses the `.bin` files last; the page unpacks them. Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
 
@@ -437,37 +482,49 @@ the numbers for photos come from pictures of invented people.
 
 | Check | Result |
 | --- | --- |
-| JavaScript body against Meta's model, 20 random poses | at most 0.011 cm apart |
-| Drift of a planted foot: idle, walk, run, turn, stop, step, and all nine actions, with shoes and barefoot | at most 0.65 cm |
-| Lowest point of the soles, same movements | at most 0.05 cm below the floor; 0.24 cm at a very slow walk |
-| Leaps between two frames at 60 per second, same movements | hands at most 14 cm (before 51 cm, where the reach for the mug changed), feet 16 cm, as fast as they swing at a run |
-| Standing on the edge of the platform, 60 random places | comes to rest everywhere, no joint moves more than 0.02 cm per frame; before, the legs stepped on the spot for ever in 16 of them |
-| Recipe saved and loaded again, 6 random people | identical |
-| Male to female and back, 20 random people | identical |
-| Time to read one 640 px picture, two-core machine without a GPU | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
-| Tracking maths alone, points made from known poses | 0.1 to 3 degrees per bone |
-| Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
-| Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
+| **New in this branch, next to people** (`pipeline/measure.mjs`; the same script on `airy-realism-enhanced` in brackets) | |
+| Force that no floor could give, share of the body weight | walk 0.6 % (7.2 %), run 6.2 % (51.5 %, goal below 5), jump 2.5 %, other exercises below 0.5 % |
+| Soles on the floor in a walk: left, right, both, neither | 58, 61, 19 and 0 % of a stride (47, 43, 0 and 9 %); people: about 60, 60, 20 and 0 % |
+| The same in a run | 34, 33, 0 and 34 % (19, 12, 0 and 69 %); people: 35 to 40 each |
+| Knee when the heel lands | bent by 4 to 7° (24 to 30°); people below 10° |
+| Drift of a planted foot, people from 145 to 205 cm walking straight on | at most 0.23 cm (1.60 cm) |
+| Tip of the shoulder against people of the same size (ANSUR II) | woman 1.1 cm too high (5.5), man 0.7 cm too low (3.3 too high) |
+| Points on torso and legs | 16,645, 1 cm apart (4,217, 1.9 cm) |
+| Calf inside the thigh with the knee bent by 117°, forearm inside the upper arm at 143° | 0.1 cm each (3.8 and 4.0 cm) |
+| Upper arm at a right angle with 1 and with 10 kg | 33.3 and 34.6 cm around, volume 2.8 % larger, biceps at 17 and 62 % |
+| Data before the first picture | 31.3 MB (31.2 MB), muscles and bones 1.4 MB more when they are asked for |
+| **Checks from before.** Those with \* have not been repeated in this branch | |
+| JavaScript body against Meta's model, 20 random poses \* | at most 0.011 cm apart |
+| Drift of a planted foot: idle, walk, run, turn, stop, on flat ground and over a step (`pipeline/test_motion.mjs`) | at most 0.68 cm, 0.88 cm when turning on the spot |
+| Lowest point of a shoe, same movements | at most 0.08 cm below the floor |
+| Leaps between two frames at 60 per second, all movements of the older branch \* | hands at most 14 cm (before 51 cm, where the reach for the mug changed), feet 16 cm, as fast as they swing at a run |
+| Standing on the edge of the platform, 60 random places \* | comes to rest everywhere, no joint moves more than 0.02 cm per frame; before, the legs stepped on the spot for ever in 16 of them |
+| Recipe saved and loaded again, 6 random people \* | identical |
+| Male to female and back, 20 random people \* | identical |
+| Time to read one 640 px picture, two-core machine without a GPU \* | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
+| Tracking maths alone, points made from known poses \* | 0.1 to 3 degrees per bone |
+| Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error \* | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
+| Planted feet while that movement plays, on two body sizes \* | at most 0.49 cm drift, 0.05 cm below the floor |
 | Clothes on ten outfits, three of them with an outer layer: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 2.5 cm; 0.2 to 4.4 % of the points lay more than 0.35 cm under the skin at the worst moment, the deepest 3.6 cm |
-| Is every limb inside its clothes? Ten random people walk, run, sit, wave and pick things up for 20 seconds at uneven frame rates (`tools/inside.mjs`) | with long sleeves and legs 3.4 % of the rays from the middle of a limb find no cloth, 19 % at worst, where a cuff rides up; on the same people and movements it was 29 % before, and 83 % at worst: the arm was outside its sleeve |
-| Clothes and hair on fourteen outfits, body held still | 99 % of the points move less than 0.6 mm per frame, the most restless one 5 mm |
-| Twenty-four random people, dressed and standing (`tools/fit.mjs`) | every neckline, sleeve and hem goes around the right limb; necklines at most 0.6 cm to one side; sleeves end 0.2 to 2.9 cm past the wrist joint; no arm inside the body. Four people had a piece that crossed itself in a few places when it was sewn |
-| Six minutes of random movement, 18 people in random outfits, 15,122 steps | solver never failed |
-| A new piece grown from every one of the 675 edges of 21 garments, sewn on and walked in | 591 are worn without a failure, 84 edges are too short and the page says so. 56 of the new pieces lie in a tangle, and the page warns of it |
-| Hair | with the body held still it trembles by less than 0.01 mm (median); single hairs beside a collar by up to 2.3 mm. When the head leaps it grows no longer than 1.2 times its length |
+| Is every limb inside its clothes? Ten random people walk, run, sit, wave and pick things up for 20 seconds at uneven frame rates (`tools/inside.mjs`) | solver never failed in 8,432 frames; with long sleeves and legs 2.7 % of the rays from the middle of a limb find no cloth, where a cuff rides up |
+| Clothes and hair on fourteen outfits, body held still \* | 99 % of the points move less than 0.6 mm per frame, the most restless one 5 mm |
+| Twenty-four random people, dressed and standing (`tools/fit.mjs`) | every neckline, sleeve and hem goes around the right limb; necklines at most 0.2 cm to one side; sleeves end 0.2 to 2 cm past the wrist joint; no arm more than 0.1 cm inside the body. Six people had a piece that crossed itself in a few places when it was sewn |
+| Six minutes of random movement, 18 people in random outfits, 15,122 steps \* | solver never failed |
+| A new piece grown from every one of the 675 edges of 21 garments, sewn on and walked in \* | 591 are worn without a failure, 84 edges are too short and the page says so. 56 of the new pieces lie in a tangle, and the page warns of it |
+| Hair \* | with the body held still it trembles by less than 0.01 mm (median); single hairs beside a collar by up to 2.3 mm. When the head leaps it grows no longer than 1.2 times its length |
 | Ten hairstyles with three settings each, on a woman and a man (`tools/hair.mjs`) | every strand is drawn at its own length (a bun was invisible, because its strands had none); at most 0.13 % of the hair lies outside the box in which light is followed (before 3.5 %, bright below a hard line). Styles changed faster than they can be combed: no strand gets longer; before, up to 4 times its length |
-| GLB file | no errors in the Khronos validator; opens in three.js and in Blender 5.2 with skeleton, textures and three movements |
-| Face from one photo, 60 random people of ours the solver had not seen (`tools/photo.mjs`; all rows seen from the front) | 0.93 mm off; the average face 1.13 mm. Closer than the average face for 51 of 60 |
-| The same, 26 people of ours with the faces of scans | 1.43 mm, with a second photo 1.37 mm; the average face 2.02 mm. Closer for all 26 |
-| The same, 60 people from another program (ara3d), with its own heads, skin, hair, beards and light | 1.99 mm, with a second photo 1.88 mm; the average face 2.10 mm. Closer for 38 of 60; hardly better than the average where a beard or hair hides the face |
-| Skin read from a photo in four kinds of light, with random exposure and white balance, 64 people | usually off by a factor of 1.24 in melanin; the named tones are 1.4 to 1.9 apart |
-| Hair colour read from pictures of 88 people of ours, on plain and busy backgrounds | none of the 8 bare heads is taken for hair; 13 of 80 heads of hair cannot be told and keep their colour; the others are usually off by a factor of 1.9 in brightness, darkest for coils, lightest for shiny tied hair |
-| NeDO: slope of its energy in the shaders against finite differences (`tools/nedo.mjs`) | at most 2.4 millionths off |
-| Straps and collars at 60, 30 and 20 frames per second | hold in all seven cases tried |
+| GLB file | no errors in the Khronos validator; the one from the branch before opened in three.js and in Blender 5.2 with skeleton, textures and three movements |
+| Face from one photo, 60 random people of ours the solver had not seen (`tools/photo.mjs`; all rows seen from the front) \* | 0.93 mm off; the average face 1.13 mm. Closer than the average face for 51 of 60 |
+| The same, 26 people of ours with the faces of scans \* | 1.43 mm, with a second photo 1.37 mm; the average face 2.02 mm. Closer for all 26 |
+| The same, 60 people from another program (ara3d), with its own heads, skin, hair, beards and light \* | 1.99 mm, with a second photo 1.88 mm; the average face 2.10 mm. Closer for 38 of 60; hardly better than the average where a beard or hair hides the face |
+| Skin read from a photo in four kinds of light, with random exposure and white balance, 64 people \* | usually off by a factor of 1.24 in melanin; the named tones are 1.4 to 1.9 apart |
+| Hair colour read from pictures of 88 people of ours, on plain and busy backgrounds \* | none of the 8 bare heads is taken for hair; 13 of 80 heads of hair cannot be told and keep their colour; the others are usually off by a factor of 1.9 in brightness, darkest for coils, lightest for shiny tied hair |
+| NeDO: slope of its energy in the shaders against finite differences (`tools/nedo.mjs`) \* | at most 2.4 millionths off |
+| Straps and collars at 60, 30 and 20 frames per second \* | hold in all seven cases tried |
 | Worker time per frame for cloth and hair, two-core machine | median 12 to 28 ms, of which hair 2 to 4 ms; three layers are the slowest. Running costs about twice as much as standing |
 | Page time per frame without drawing, same machine | median 8 to 12 ms |
-| Sewing an outfit / combing a style, same machine | 1.2 to 4 s / 0.5 to 1.1 s |
-| Reading a photo, same machine without a GPU | about 4 s, on top of fetching the face tracker once |
+| Sewing an outfit / combing a style, same machine \* | 1.2 to 4 s / 0.5 to 1.1 s |
+| Reading a photo, same machine without a GPU \* | about 4 s, on top of fetching the face tracker once |
 
 ## Contributing
 
@@ -486,6 +543,12 @@ fail by itself, so compare the numbers with the table above:
 cd pipeline && node test_motion.mjs
 ```
 
+**Realism in numbers**, needs only Node as well: forces, feet, shoulders, limbs that touch, the arm with 1 and with 10 kg, each beside what is known of people. Give it another version's `site/` folder to compare:
+
+```sh
+node pipeline/measure.mjs
+```
+
 **Body against Meta's model**, `pipeline/test_js.mjs`. Exits with an error above 0.1 cm. It reads `pipeline/test/body.bin` and `ref.f32`, which are not in
 the repository: `build_bodytest.py` and `test_ref.py` make them from the MHR assets (see Pipeline).
 
@@ -495,6 +558,7 @@ the repository: `build_bodytest.py` and `test_ref.py` make them from the MHR ass
 npm install --no-save --no-package-lock playwright-core three@0.187.0
 node tools/app.mjs page.jpg 1100 760     # loads the page, prints console errors, saves a picture
 node tools/ui.mjs out.jpg 1280 760 "ed.show('Sculpt');await tick(60)"   # any tab, any click, as a picture
+node tools/moves.mjs moves.jpg f         # every test movement from fixed cameras; add muscles or bones to look inside
 node tools/clothes.mjs                   # clothes that go together and what the editor offers
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
 node tools/fit.mjs 40                    # dresses 40 random people and checks the fit
@@ -523,6 +587,13 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
   B. Hahne ([una-dinosauria/cmu-mocap](https://github.com/una-dinosauria/cmu-mocap)). The data was obtained from
   mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217. Free to use, also commercially, but the
   motion data itself may not be resold.
+- Walk and run are solved from those recordings and drawn towards published averages: Schwartz et al. 2008 (walking), Novacheck 1998 and [Fukuchi et al. 2017](https://doi.org/10.7717/peerj.3298) (running). The
+  method follows [Mordatch et al. 2012](https://homes.cs.washington.edu/~zoran/behavior-discovery.pdf) and [Erez and Todorov 2012](https://homes.cs.washington.edu/%7Etodorov/papers/ErezIROS12.pdf), body segments de Leva 1996.
+- Muscles and bones: BodyParts3D 3.0 (2011), © The Database Center for Life Science, licensed under [CC BY-SA 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en), from
+  [this mirror](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D). **Modified:** simplified, fitted into the page's body, hung on its joints. The database itself, now version 4.0, is meanwhile under
+  [CC BY 4.0](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), so going over to it would lift the share-alike condition. Strengths and levers after Holzbaur et al. 2005, Rajagopal et al. 2016, Murray et al. 1995 and Ackland et al. 2008, sharing after
+  Crowninshield and Brand 1981.
+- Shoulder height and body size: [ANSUR II](https://www.openlab.psu.edu/ansur2/). Smooth fine mesh: curved PN triangles (Vlachos et al. 2001). Folds: Gabor noise (Lagae et al. 2009).
 - Tracking and photos: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
 - Thirty-two of the face shapes: the most common differences between the faces of [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), Copyright USC Institute for Creative Technologies, MIT. **Modified.**
 - Test faces for reading photos, not part of this repository: [ara3d](https://www.npmjs.com/package/ara3d) (MIT) with MakeHuman data (CC0), and pictures of people who do not exist from
@@ -539,6 +610,7 @@ Human Lab is under the [Apache License 2.0](LICENSE). What it builds on keeps it
 | --- | --- | --- |
 | MHR body mesh, shapes and rig (Meta), modified | Apache 2.0 | [`licenses/MHR-Apache-2.0.txt`](licenses/MHR-Apache-2.0.txt), also shipped as `site/data/MHR-LICENSE.txt` |
 | CMU motion capture, retargeted in `site/data/motion.bin` | Free to use, also commercially; the motion data itself may not be resold | [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu) |
+| BodyParts3D 3.0, muscles and bones, modified, in `site/data/anatomy.bin` and `site/data/flesh.bin` | CC BY-SA 2.1 Japan: name the source and pass these two files on under the same licence | [Licence](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en), credit in `site/data/CREDITS.txt` and in the editor |
 | MediaPipe Tasks Vision and its models (Google), in `site/data/track/` and `site/js/track/vision_bundle.js` | Apache 2.0 | [`licenses/MediaPipe-Apache-2.0.txt`](licenses/MediaPipe-Apache-2.0.txt), also shipped as `site/data/track/MEDIAPIPE-LICENSE.txt` |
 | NeDO and three-drape, in `site/js/cloth/nedo.js` and `site/data/nedo.bin`, modified | Apache 2.0 | [`licenses/NeDO-Apache-2.0.txt`](licenses/NeDO-Apache-2.0.txt), also shipped as `site/data/NEDO-LICENSE.txt` |
 | ICT-FaceKit (USC ICT), reduced to 32 shapes in `site/data/ways.bin` | MIT | [`licenses/ICT-FaceKit-MIT.txt`](licenses/ICT-FaceKit-MIT.txt), also shipped as `site/data/ICT-LICENSE.txt` |
