@@ -28,6 +28,12 @@ export class World {
     // mug
     const cm = new THREE.MeshPhysicalNodeMaterial({ color: '#b8563d', roughness: .32, clearcoat: .5, clearcoatRoughness: .2, side: THREE.DoubleSide }), mug = this.mug = new THREE.Group(), body = new THREE.Mesh(lathe([[0, .5], [3.2, .5], [3.45, .1], [3.8, .2], [4.0, .8], [4.05, 5], [4.05, 9.2], [3.95, 9.5], [3.75, 9.4], [3.7, 9], [3.68, 1.2], [3.2, .9], [0, .9]], 56), cm), han = new THREE.Mesh(new THREE.TorusGeometry(2.35, .52, 12, 28, Math.PI * 1.08).rotateZ(-Math.PI * .54), cm), tea = new THREE.Mesh(new THREE.CircleGeometry(3.68, 40).rotateX(-Math.PI / 2), new THREE.MeshPhysicalNodeMaterial({ color: '#3a1c0c', roughness: .08 })); han.position.set(4.0, 5, 0); tea.position.y = 7.6; mug.add(body, han, tea); mug.traverse(o => { o.castShadow = o.receiveShadow = true; }); this.root.add(mug); this.placeMug([STEP.x + 30, STEP.h, STEP.z + 25]); s.add(this.root);
   }
+  // dumbbells, cast iron in a rubber coat: head radius and width follow from the weight. They are made when somebody first wants them
+  bell(s, kg, p, q, w = 1) {
+    const B = this.bells ||= { l: {}, r: {} }; for (const k in B[s]) B[s][k].visible = +k === kg; if (!kg) return; let g = B[s][kg]; if (!g) {
+      const [R, W, c] = { 1: [2.9, 3.2, '#8fa39a'], 5: [4.9, 5.2, '#59626b'] }[kg] || [6.2, 6.6, '#2f3135'], L = 6.3, e = .55, at = (pts, m) => { const o = new THREE.Mesh(lathe(pts, 40).rotateZ(-Math.PI / 2), m); o.castShadow = o.receiveShadow = true; return o; }, rubber = new THREE.MeshStandardNodeMaterial({ color: c, roughness: .72 }), steel = new THREE.MeshStandardNodeMaterial({ color: '#b9bcc0', roughness: .34, metalness: .9 });
+      const head = d => at([[0, d], [R * .45, d], [R * .5, d + .12], [R - e, d + .12], [R, d + e], [R, d + W - e], [R - e, d + W], [R * .62, d + W], [R * .56, d + W - .25], [0, d + W - .25]], rubber); g = B[s][kg] = new THREE.Group(); g.add(at([[0, -L], [1.25, -L], [1.32, -4.4], [1.52, 0], [1.32, 4.4], [1.25, L], [0, L]], kg === 1 ? rubber : steel), head(L), head(-L - W)); this.root.add(g); }
+    g.visible = true; g.position.set(...p); g.quaternion.copy(q); g.scale.setScalar(Math.max(.01, w)); }
   placeMug(p, q) { this.mug.position.set(...p); if (q) this.mug.quaternion.copy(q); else this.mug.rotation.set(0, .6, 0); }
   ground(x, z) { return this.k.step > .99 && Math.abs(x - STEP.x) < STEP.w / 2 + .5 && Math.abs(z - STEP.z) < STEP.d / 2 + .5 ? STEP.h : 0; }
   // keep the walker out of the stool and inside the room

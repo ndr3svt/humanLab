@@ -205,7 +205,7 @@ export class Human {
   think(dt) { this.live = true; this.dt = dt; const m = this.motion, f = this.face; m.emo = f.emo; this.actions?.update(dt); this.tracker?.update(dt); m.update(dt, this.p, f); this.expr.set(f.update(dt, m.gaze)); this.gaze.yaw = f.gaze[0]; this.gaze.pitch = f.gaze[1]; this.gaze.verge = .018; this.flush = f.flush; this.swing = [...m.sway]; }
   show(led) {
     const m = this.motion, w = this.swing; this.u.flush.value = this.flush; this.cu.sway.value.set(...w); this.cu.swayS.value.set(w[1] * .5, w[1] * .3, w[2] * .5);
-    this.group.position.set(m.pos.x, m.pos.y, m.pos.z); this.group.rotation.y = m.yaw; this.group.updateMatrixWorld(true); this.led = led; this.refresh(); this.led = false; if (this.actions?.holding) this.actions.hold();
+    this.group.position.set(m.pos.x, m.pos.y, m.pos.z); this.group.rotation.y = m.yaw; this.group.updateMatrixWorld(true); this.led = led; this.refresh(); this.led = false; if (this.actions?.holding) this.actions.hold(); { const A = this.actions, on = !!A?.cur?.def.weights; if (on || this.armed) A.bells(on ? A.cur : null); this.armed = on; }
   }
   // ---- Two moments at once: while the physics thread works out the clothes for the pose after this one, the page builds and draws this one, and neither waits for the other.
   // What is on show and what comes next differ in little: the pose, where the person is, face and eyes. That little is put aside and taken out again
