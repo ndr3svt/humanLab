@@ -1,5 +1,5 @@
 // A deformable mesh: base + identity (baked when a slider moves), then per frame expression and
-// sparse correctives, smooth normals across UV seams. Skinning happens on the GPU (cpuSkin is for tests and IK).
+// sparse correctives, smooth normals across UV seams. Skinning happens on the GPU (cpuSkin is for tests and IK). On the page this runs in WebAssembly (posed.js), and the loops here are what Node and the exports use.
 export class Morph {
   constructor(d) {
     this.d = d; const n = this.n = d.meta.nv, r = this.r = d.meta.nr;
@@ -9,10 +9,10 @@ export class Morph {
   }
   // keep only the listed vertices alive (null: all): triangles, correctives and normals of covered skin cost nothing
   limit(keep) {
-    const d = this.d, all = this.triAll ||= this.tri; this.shown = keep ? 0 : 1; this.face = null; if (!keep) { this.tri = all; this.co = null; this.shown = 1; this.use = new Uint8Array(this.n).fill(1); return; }
+    const d = this.d, all = this.triAll ||= this.tri; this.shown = keep ? 0 : 1; this.face = null; if (!keep) { this.tri = all; this.co = null; this.shown = 1; this.use = new Uint8Array(this.n).fill(1); this.posed?.of.sync(this); return; }
     const t = [], f = []; for (let i = 0; i < all.length; i += 3) if (keep[all[i]] || keep[all[i + 1]] || keep[all[i + 2]]) { t.push(all[i], all[i + 1], all[i + 2]); f.push(d.face[i], d.face[i + 1], d.face[i + 2]); }
     this.tri = Uint32Array.from(t); this.face = f; this.shown = t.length ? 1 : 0; const use = new Uint8Array(this.n); for (const v of t) use[v] = 1; this.use = use;
-    const st = new Uint32Array(3001), I = [], D = []; for (let u = 0; u < 3000; u++) { st[u] = I.length; for (let k = d.co_st[u]; k < d.co_st[u + 1]; k++) if (use[d.co_i[k]] || this.need?.[d.co_i[k]]) { I.push(d.co_i[k]); D.push(d.co_d[k * 3], d.co_d[k * 3 + 1], d.co_d[k * 3 + 2]); } } st[3000] = I.length; this.co = { st, i: Uint16Array.from(I), d: Int16Array.from(D) };
+    const st = new Uint32Array(3001), I = [], D = []; for (let u = 0; u < 3000; u++) { st[u] = I.length; for (let k = d.co_st[u]; k < d.co_st[u + 1]; k++) if (use[d.co_i[k]] || this.need?.[d.co_i[k]]) { I.push(d.co_i[k]); D.push(d.co_d[k * 3], d.co_d[k * 3 + 1], d.co_d[k * 3 + 2]); } } st[3000] = I.length; this.co = { st, i: Uint16Array.from(I), d: Int16Array.from(D) }; this.posed?.of.sync(this);
   }
   identity(c) {                                  // c: 45 coefficients
     const { id, ids } = this.d, pos = this.pos0 || this.d.pos, b = this.base, N = this.n * 3; b.set(pos);
@@ -26,13 +26,13 @@ export class Morph {
   }
   // expr: 72 weights or null; act: 3000 activations or null
   update(expr, act) {
-    const d = this.d; this.cur.set(this.base);
+    if (this.posed) return this.posed.of.morph(this, expr, act); const d = this.d; this.cur.set(this.base);
     if (expr && d.ex_st) for (let e = 0; e < 72; e++) if (expr[e]) this.add(d.ex_st, d.ex_i, d.ex_d, d.ex_s, e, expr[e]);
     const q = this.co, sc = d.co_s; if (act && d.co_st) for (let u = 0; u < 3000; u++) if (act[u] * sc[u] > 5e-8) q ? this.add(q.st, q.i, q.d, sc, u, act[u]) : this.add(d.co_st, d.co_i, d.co_d, sc, u, act[u]);       // 5e-8: nowhere more than 16 thousandths of a millimetre
     return this.cur;
   }
   normals() {
-    const c = this.cur, n = this.nrm, t = this.tri; n.fill(0);
+    if (this.posed) return this.posed.of.light(this); const c = this.cur, n = this.nrm, t = this.tri; n.fill(0);
     for (let i = 0, L = t.length; i < L; i += 3) {
       const a = t[i] * 3, b = t[i + 1] * 3, g = t[i + 2] * 3;
       const ux = c[b] - c[a], uy = c[b + 1] - c[a + 1], uz = c[b + 2] - c[a + 2], vx = c[g] - c[a], vy = c[g + 1] - c[a + 1], vz = c[g + 2] - c[a + 2];
@@ -43,7 +43,7 @@ export class Morph {
     return n;
   }
   split() {
-    const m = this.d.vmap, c = this.cur, n = this.nrm, p = this.outP, q = this.outN, t = this.tuck; // tuck: skin under clothes lies a little deeper than it is
+    if (this.posed) return this.posed.of.split(this); const m = this.d.vmap, c = this.cur, n = this.nrm, p = this.outP, q = this.outN, t = this.tuck; // tuck: skin under clothes lies a little deeper than it is
     if (t) { for (let i = 0, L = this.r; i < L; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a] + t[a]; p[b + 1] = c[a + 1] + t[a + 1]; p[b + 2] = c[a + 2] + t[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; } return; }
     for (let i = 0, L = this.r; i < L; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a]; p[b + 1] = c[a + 1]; p[b + 2] = c[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; }
   }

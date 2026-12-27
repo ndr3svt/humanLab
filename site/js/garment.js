@@ -37,11 +37,11 @@ export class Garment {
   update(act, folds) {
     const d = this.d, c = this.cage, n = this.n, { ui } = d, pos = this.pos, uw = this.uw, o = this.cur; c.set(this.cid);
     if (act) for (let u = 0; u < 3000; u++) { const a = act[u]; if (a > 1e-4) { const w = a * d.co_s[u]; for (let k = d.co_st[u], e = d.co_st[u + 1]; k < e; k++) { const i = d.co_i[k] * 3, j = k * 3; c[i] += w * d.co_d[j]; c[i + 1] += w * d.co_d[j + 1]; c[i + 2] += w * d.co_d[j + 2]; } } }
-    for (let v = 0; v < n; v++) { let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; for (let k = v * 6, e = k + 6; k < e; k++) { const w = uw[k], i = ui[k] * 3; x += w * c[i]; y += w * c[i + 1]; z += w * c[i + 2]; } o[v * 3] = x; o[v * 3 + 1] = y; o[v * 3 + 2] = z; }
+    if (this.posed) this.posed.of.drape(this); else for (let v = 0; v < n; v++) { let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; for (let k = v * 6, e = k + 6; k < e; k++) { const w = uw[k], i = ui[k] * 3; x += w * c[i]; y += w * c[i + 1]; z += w * c[i + 2]; } o[v * 3] = x; o[v * 3 + 1] = y; o[v * 3 + 2] = z; }
     if (folds) this.keys.forEach((key, q) => { const f = folds[key]; if (!f || (f[0] < .004 && f[1] < .004)) return; const s = d.pss[q], P = d.ps, b = q * n * 3, L = f[0] * s, R = f[1] * s, wl = this.wl; for (let v = 0; v < n; v++) { const w = R + (L - R) * wl[v], i = v * 3; o[i] += w * P[b + i]; o[i + 1] += w * P[b + i + 1]; o[i + 2] += w * P[b + i + 2]; } });
   }
-  normals() { return GarmentNormals(this); }
-  split() { const m = this.d.rf && this.d.vmap; if (!m) return; const c = this.cur, n = this.nrm, p = this.outP, q = this.outN; for (let i = 0; i < this.r; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a]; p[b + 1] = c[a + 1]; p[b + 2] = c[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; } }
+  normals() { return this.posed ? this.posed.of.light(this) : GarmentNormals(this); }
+  split() { const m = this.d.rf && this.d.vmap; if (!m) return; if (this.posed) return this.posed.of.split(this); const c = this.cur, n = this.nrm, p = this.outP, q = this.outN; for (let i = 0; i < this.r; i++) { const a = m[i] * 3, b = i * 3; p[b] = c[a]; p[b + 1] = c[a + 1]; p[b + 2] = c[a + 2]; q[b] = n[a]; q[b + 1] = n[a + 1]; q[b + 2] = n[a + 2]; } }
 }
 function GarmentNormals(g) {
   const c = g.cur, n = g.nrm, t = g.tri; n.fill(0);

@@ -19,6 +19,7 @@ import { Effort } from './effort.js';
 import { Clothes } from './cloth/client.js';
 import { LIMB, restNormals } from './cloth/collider.js';
 import { clothUniforms } from './cloth.js';
+import { Posed } from './posed.js';
 import { Eye, EyeWet, eyeUniforms, prof, DOME } from './eyes.js';
 import { Mouth } from './mouth.js';
 import { Motion, ANKLE } from './motion.js';
@@ -43,18 +44,21 @@ export class Human {
     const total = Object.keys(files).length + Object.keys(img).length; let done = 0; const tick = () => progress(++done / total);
     this.buf = async f => { const r = await fetch(this.base + f); if (!r.ok) throw new Error('Could not load ' + f); return inflate(await r.arrayBuffer()); };
     const D = this.D = {}, X = this.X = {};
-    await Promise.all([...Object.entries(files).map(async ([k, f]) => { D[k] = unpack(await this.buf(f)); tick(); }), ...Object.entries(img).map(async ([k, f]) => { X[k] = await loadTex(this.base + f, { repeat: /iris|jersey|denim|noise/.test(k) }); tick(); })]);
-    this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); await this.clothes.set({});
+    await Promise.all([...Object.entries(files).map(async ([k, f]) => { D[k] = unpack(await this.buf(f)); tick(); }), ...Object.entries(img).map(async ([k, f]) => { X[k] = await loadTex(this.base + f, { repeat: /iris|jersey|denim|noise/.test(k) }); tick(); }), this.buf('mesh.bin').then(async b => { this.posing = await Posed.load(b); })]);
+    this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); await this.clothes.set({});
   }
+  // the meshes come first: their numbers move into the memory of the module that works on them, and everything built afterwards finds them there
+  make() { const D = this.D; hairline(D.head); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.skins = []; }
+  async take(...meshes) { this.skins.push(await this.posing(...meshes)); }
   build() {
-    const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128); hairline(D.head);
+    const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
     this.u = skinUniforms(); this.mu = makeupUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
-    this.head = new Morph(D.head); this.ways = new Ways(D.ways); this.reach = this.ways.near(D.head.pos);
+    this.ways = new Ways(D.ways); this.reach = this.ways.near(D.head.pos);
     this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
-    this.arms = new Morph(D.arms); this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
-    const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.body = new Morph(D.body); this.fine = new Fine(this.body); this.bodyPart = new Part(this.fine, skin, { attrs: { rp: [this.fine.pos, 3] } }); this.group.add(this.bodyPart.mesh);
-    { const d = D.feet, rp = Float32Array.from(d.rp, v => v * d.meta.rps); d.face0 = d.face; this.feet = new Garment(d); this.feetPart = new Part(this.feet, skin, { attrs: { rp: [rp, 3] } }); this.group.add(this.feetPart.mesh); }
+    this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
+    const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.bodyPart = new Part(this.fine, skin, { attrs: { rp: [this.fine.pos, 3] } }); this.group.add(this.bodyPart.mesh);
+    { const d = D.feet, rp = Float32Array.from(d.rp, v => v * d.meta.rps); this.feetPart = new Part(this.feet, skin, { attrs: { rp: [rp, 3] } }); this.group.add(this.feetPart.mesh); }
     this.cu = clothUniforms(); this.closet = {}; this.files = {}; this.garments = {}; this.layers = []; this.cur = {};
     this.eyes = [new Eye(stage, X, this.eu, -1), new Eye(stage, X, this.eu, 1)]; for (const e of this.eyes) this.group.add(e.mesh);
     this.mouth = new Mouth(stage, this.head); this.group.add(...this.mouth.group);
@@ -107,7 +111,7 @@ export class Human {
   // ---- wardrobe. Shoes are loaded, everything else is cut, sewn and draped for this body; until it is ready the old outfit stays on
   async wear(c, bareOK) {
     const key = this.want = JSON.stringify([sewn(c), bareOK, c.sex, c.photo, this.shape]), f = outfit(c, c.sex, bareOK), tI = TOP[f.top], bI = BOTTOM[f.bottom], oI = OUTER[f.outer], fI = FEET[f.feet];
-    if (fI.file && !this.files[fI.file]) this.files[fI.file] = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin')));
+    if (fI.file && !this.files[fI.file]) { const d = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin'))); if (!this.files[fI.file]) { d.garment = new Garment(d); await this.take(d.garment); this.files[fI.file] ||= d; } }
     if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = [], add = (slot, I) => { if (!I.cut) return; const parts = {}; for (const k in c[slot + 'Parts'] || {}) if (c[slot + 'Parts'][k].f) parts[k] = c[slot + 'Parts'][k].f; list.push({ slot, id: I.cut, cut: c[slot + 'Cut'], moves: c[slot + 'Moves'], acts: c[slot + 'Acts'], fabric: auto(c[slot + 'Fabric']), parts, covered: slot === 'top' && !!oI.cut || undefined }); };
     add('bottom', bI); add('top', tI); if (bI.full && !c.tuck && list.length > 1) list[1].cut = { ...list[1].cut, length: Math.max(-26, (list[1].cut?.length || 0) - 6) };       // over the gathers of a full skirt a long top would bunch up
     if (c.tuck && list.length > 1) { list.reverse(); list[0].cut = { ...list[0].cut, length: Math.max(-26, (list[0].cut?.length || 0) - 8) }; } // tucked in: worn underneath, and short enough to stay above the legs
@@ -122,7 +126,7 @@ export class Human {
     return d;
   }
   piece(slot, id, item) {
-    let p = this.closet[slot + id]; if (!p) { const d = this.files[item.file], g = new Garment(d); p = this.closet[slot + id] = new Part(g, item.mat(this.stage, this.bones, d, this.X, this.cu, item.opt), { attrs: { rp: [d.rp1, 3], rn: [Float32Array.from(d.rn, v => v / 127), 3], da: [d.da, 4], sz: [Float32Array.from(d.sz, v => v / 127), 1] } }); p.geo.deleteAttribute('uv'); p.slot = slot; p.id = id; p.def = item; p.item = {}; this.group.add(p.mesh); }
+    let p = this.closet[slot + id]; if (!p) { const d = this.files[item.file], g = d.garment; p = this.closet[slot + id] = new Part(g, item.mat(this.stage, this.bones, d, this.X, this.cu, item.opt), { attrs: { rp: [d.rp1, 3], rn: [Float32Array.from(d.rn, v => v / 127), 3], da: [d.da, 4], sz: [Float32Array.from(d.sz, v => v / 127), 1] } }); p.geo.deleteAttribute('uv'); p.slot = slot; p.id = id; p.def = item; p.item = {}; this.group.add(p.mesh); }
     return p;
   }
   dress(c, bareOK) {
@@ -216,7 +220,7 @@ export class Human {
   boneMatrix(j) { const b = this.rig.bones, o = j * 12; return new THREE.Matrix4().set(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7], b[o + 8], b[o + 9], b[o + 10], b[o + 11], 0, 0, 0, 1); }
   refresh() {
     const r = this.rig, H = this.head, E = this.expr;
-    r.fk(this.p); this.bones.set(r.updateBones()); const act = this.useCorrectives ? r.activations() : null; if (act) (this.actShown ||= new Float32Array(3000)).set(act);
+    r.fk(this.p); this.bones.set(r.updateBones()); const act = this.useCorrectives ? r.activations() : null; for (const q of this.skins) q.set(this.bones.data, act); if (act) (this.actShown ||= new Float32Array(3000)).set(act);
     const Ef = this.effort, step = this.live ? this.dt || 0 : 0; if (step) Ef.update(step, this.motion); if (this.live) this.flesh.move(step, this.motion, Ef);
     // far from the camera the face and shoes refresh less often; nobody can see the difference
     this.tick = (this.tick || 0) + 1; const cp = this.stage.camera.position, gp = this.group.position, lens = this.stage.lens || 1, far = this.live && Math.hypot(cp.x - gp.x, cp.y - 90, cp.z - gp.z) / lens > 300, skipHead = far && this.tick % 2 === 1 && this.once, skipShoes = this.live && this.tick % 4 !== 0 && this.once; this.once = true;
