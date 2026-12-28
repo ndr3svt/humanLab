@@ -27,7 +27,7 @@ export class HumanLab {
   // push the recipe into the character; only what changed is rebuilt
   apply(old) {
     const { r, human: h, stage: st } = this, same = k => old && JSON.stringify(old[k]) === JSON.stringify(r[k]), sc = r.scale, P = h.rig.P;
-    if (!same('coef') || !same('scale') || !same('asym')) {
+    h.faceEdges = r.face; if (!same('coef') || !same('scale') || !same('asym')) {
       h.coef.fill(0); for (const k in r.coef) h.coef[k] = r.coef[k]; h.asym = r.asym; h.neck = r.scale.neck;
       const dh = sc.height - 172.6 - 0, legs = sc.legs * 4; const S = { scale_uplegs: (dh * .27 + legs * .52) / 10, scale_lowlegs: (dh * .25 + legs * .48) / 10, scale_spine_length: (dh * .41 - legs * .85) / 10, scale_neck_length: (dh * .07 - legs * .15) / 10, scale_uparms: (dh * .165 + sc.arms * 1.8) / 10, scale_lowarms: (dh * .13 + sc.arms * 1.5) / 10, scale_shoulder_width: sc.shoulders * .17, scale_r_hands: dh * .0025 + sc.hands * .11, scale_l_hands: dh * .0025 + sc.hands * .11 }; for (const q of 'lr') for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) { const t = f === 'thumb' ? .65 : 1; S[`scale_${q}_${f}2_length`] = sc.fingers * .45 * t; S[`scale_${q}_${f}3_length`] = sc.fingers * .35 * t; } for (const k in S) h.p[P[k]] = S[k];
     }
@@ -40,9 +40,10 @@ export class HumanLab {
     // how much of the muscles shows: fat hides them. From weight and height, and what was asked for
     { const kg = this.measures.get('weight', r.coef) * (sc.height / 172.6) ** 2, bmi = kg / (sc.height / 100) ** 2, was = [h.lean, h.bosom]; h.lean = r.flesh.muscle * Math.min(1.15, Math.max(.12, (33 - bmi) / 11)) * (r.sex === 'f' ? .62 : .95); h.bosom = r.sex === 'f' ? 1 : 0; this.leanNew = was[0] !== h.lean || was[1] !== h.bosom || h.kg !== kg; this.kg = h.kg = kg; h.female = r.sex === 'f'; h.flesh.sway = r.flesh.soft * Math.min(1.4, Math.max(.35, .5 + (bmi - 18) / 15)); }
     if (!this.dragging) h.shape = JSON.stringify([r.coef, r.scale, r.asym]);
-    if (!same('sculpt')) h.setSculpt(r.sculpt || {}); else if (!same('coef') || !same('scale') || !same('asym') || handNew || this.leanNew) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
+    if (!same('sculpt')) h.setSculpt(r.sculpt || {}); else if (!same('coef') || !same('scale') || !same('asym') || !same('face') || handNew || this.leanNew) h.setIdentity(this.dragging); else if (hairNew) h.setHair();
     // a bare chest is shown as it is on men with a flat or a muscular one; anybody else without a top gets a plain one
-    const bare = this.bare = r.sex === 'm' && h.flat(this.measures.get('waist', r.coef) < .93 * this.measures.get('chest', r.coef)); h.judge(bare && !r.photo); const wk = JSON.stringify([sewn(c), r.sex, bare, r.photo, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex, photo: r.photo }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; }
+    { const now = this.dragging && (!same('coef') || !same('scale') || !same('sculpt')); if (now && !h.reshaped) { h.reshaped = true; h.cover(); } }
+    const bare = this.bare = r.sex === 'm' && h.flat(this.measures.get('waist', r.coef) < .93 * this.measures.get('chest', r.coef)); h.judge(bare && !r.photo); const wk = JSON.stringify([sewn(c), r.sex, bare, r.photo, h.shape]); if (wk !== this.wk && !this.dragging) { this.wk = wk; const job = this.ready = h.wear({ ...c, sex: r.sex, photo: r.photo }, bare).then(() => { if (this.ready === job) { this.sewing = false; this.onSewn?.(true); } }, e => { console.warn('sewing: ' + e.message); if (this.ready === job) { this.sewing = false; this.onSewn?.(false); } }); this.sewing = true; } else if (!this.dragging && h.reshaped && !this.sewing) { h.reshaped = false; h.cover(); }
     h.face.user.set(expand(r.expr)); h.motion.handPose = { l: fingered(r.hands.l, r.fingers.l), r: fingered(r.hands.r, r.fingers.r) }; h.motion.userHand = { ...h.motion.handPose }; if (h.face.target !== r.mood) h.face.setEmotion(r.mood); if (st.lightName !== r.light) st.light(r.light);
   }
   // real dye is never as pure as a screen colour

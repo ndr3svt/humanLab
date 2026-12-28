@@ -31,6 +31,7 @@ import { Edits } from './hair/edits.js';
 import { V, hairline } from './hair/grow.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
 import { Ways, SHAPES } from './ways.js';
+import { Carve } from './carve.js';
 import { Clock, STEP, blend } from './clock.js';
 import { touch } from './pose.js';
 
@@ -56,7 +57,7 @@ export class Human {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
     this.u = skinUniforms(); this.mu = makeupUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
     this.ways = new Ways(D.ways); this.reach = this.ways.near(D.head.pos);
-    this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
+    const down = restNormals(D.head.pos, this.head.triAll || this.head.tri, this.head.n); this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], nd: [Float32Array.from({ length: this.head.n }, (_, i) => -down[i * 3 + 1]), 1], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
     this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
     const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.bodyPart = new Part(this.fine, skin, { attrs: { rp: [this.fine.pos, 3] } }); this.group.add(this.bodyPart.mesh);
@@ -78,7 +79,7 @@ export class Human {
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
   setIdentity(quick) { this.once = false; this.skins[0].stale = true; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
-    this.measureLegs(); this.effort.fit(this.p, this.kg || 70, this.female ? 1 : 0); this.flesh.sex = this.female ? 'f' : 'm'; this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
+    this.measureLegs(); this.effort.fit(this.p, this.kg || 70, this.female ? 1 : 0); this.flesh.sex = this.female ? 'f' : 'm'; this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); (this.carve ||= new Carve(this.D.head, this.head.triAll || this.head.tri)).apply(this.head.base, this.faceEdges); this.u.hole.value = this.faceEdges?.holes ?? 1; { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
     for (const e of this.eyes) e.R -= .03;
@@ -141,7 +142,7 @@ export class Human {
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
     const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, this.on.T.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(this.paints = c); w.chest.value = f.top === 'bare' && !f.plain ? 1 : 0; this.clay(); this.placeChest(); w.bodyHair.value = fem ? 0 : .42; this.armHair.k = fem ? .28 : .9;
     this.garments = G; this.spread = this.room(f); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
-    this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { if (this.photo) this.strip(false); else { this.bare = false; this.strip(true); } }
+    this.reshaped = false; this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { if (this.photo) this.strip(false); else { this.bare = false; this.strip(true); } }
   }
   // ---- under the skin. what: 'muscles', 'bones' or null. Fetched the first time it is wanted
   async inside(what) {
@@ -176,8 +177,9 @@ export class Human {
       // cords and buttons go with the cloth: light on dark, dark on light
       const l = a.value.r * .3 + a.value.g * .59 + a.value.b * .11; o.cord.value.copy(own.trim?.a ? soft(own.trim.a) : a.value).multiplyScalar(l > .5 ? .86 : 1.25).addScalar(l > .5 ? 0 : .05); o.knob.value.copy(a.value).multiplyScalar(l > .35 ? .42 : .55).addScalar(l > .35 ? .01 : .02); if (p.id === 'blouse') o.knob.value.setRGB(.72, .70, .66); o.metal.value.set(p.id === 'zip' ? METAL.silver : METAL.brass); } }
   // which skin can be seen: everything that does not lie well inside a piece of cloth
+  // reshaped: a slider has changed the body and the clothes are not sewn anew yet. Until then no skin is drawn more than a finger's breadth inside them, or it would come through where the body has grown
   cover() {
-    const G = this.garments, all = this.showAll, keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i]); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); const L = K.every(v => v) ? null : K; if (k === 'arms' && this.armHair) this.armHair.keep = L; if (part.m !== this[k]) this[k].limit(L); part.limit(L); }
+    const G = this.garments, all = this.showAll, keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i] && !(this.reshaped && keep[k + 'Deep'][i])); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); const L = K.every(v => v) ? null : K; if (k === 'arms' && this.armHair) this.armHair.keep = L; if (part.m !== this[k]) this[k].limit(L); part.limit(L); }
     for (const k of ['body', 'arms', 'head']) this[k].tuck = all || !keep ? null : keep[k + 'Tuck'];
     this.fine.tuck = this.body.tuck && spread(this.fine.T, this.body.tuck);
     this.feetPart.mesh.visible = all || !G.feet;

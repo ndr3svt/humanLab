@@ -2,6 +2,7 @@
 import { THREE, T, SkinMaterial, skinNode } from './gfx.js';
 import { wearLift, wearLook } from './wear.js';
 import { paintFace } from './makeup.js';
+import { HOLE } from './carve.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, texture, uv, mix, smoothstep, exp, max, dot, normalize, normalView, positionView, positionViewDirection, cameraViewMatrix, normalViewGeometry } = T;
 export async function loadTex(url, { srgb = false, repeat = false, aniso = 8 } = {}) {
   const b = await (await fetch(url)).blob(), im = await createImageBitmap(b, { imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -10,7 +11,7 @@ export async function loadTex(url, { srgb = false, repeat = false, aniso = 8 } =
 }
 export function skinUniforms() {
   return { tone: uniform(1.02), redness: uniform(1), freckles: uniform(.35), moles: uniform(1), stubble: uniform(.5), hairRoot: uniform(1), relief: uniform(1.5), oil: uniform(1), sun: uniform(.3), veins: uniform(.6), lipTint: uniform(.45),
-    flush: uniform(0), wrinkle: uniform(new THREE.Vector4()), heat: uniform(0), sweat: uniform(0), hairCol: uniform(new THREE.Color(.05, .03, .02)), spec: uniform(1), scalpHair: uniform(1), scalpDark: uniform(.18), browShade: uniform(1), wet: uniform(0) };
+    flush: uniform(0), wrinkle: uniform(new THREE.Vector4()), heat: uniform(0), sweat: uniform(0), hairCol: uniform(new THREE.Color(.05, .03, .02)), spec: uniform(1), scalpHair: uniform(1), scalpDark: uniform(.18), browShade: uniform(1), wet: uniform(0), hole: uniform(1) };
 }
 // melanin (m) and blood (b) concentrations -> linear albedo
 export const skinColour = Fn(([m, b]) => vec3(.985, .855, .765).mul(exp(m.negate().mul(vec3(.345, .495, .755)))).mul(exp(b.div(m.mul(.22).add(.80)).negate().mul(vec3(.055, .78, .62)))));
@@ -46,6 +47,8 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   const at = attribute('rp', 'vec3').toVarying(), px = T.max(T.length(T.dFdx(at)), T.length(T.dFdy(at))), oily = spot(at, [0, 159, 14], [1.9, 2.6, 3]).add(spot(at, [2.7, 158.6, 11.8], [1.6, 1.9, 2.2]).mul(.8)).add(spot(at, [0, 153, 12.5], [1.7, 1.3, 2]).mul(.45)).add(spot(at, [0, 166.5, 12], [3.6, 1.8, 3]).mul(.35)).min(1), hole = q => { const c = q.floor(), f = q.fract(), k = c.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract(), k2 = c.dot(vec2(269.5, 183.3)).sin().mul(43758.5453).fract(), d = f.sub(vec2(k, k2).mul(.5).add(.25)); return vec4(d, smoothstep(.30, .06, T.length(d)).mul(k.mul(.7).add(.3)), 0); }, pq = vec2(at.x.add(at.z.mul(.55)), at.y.add(at.z.mul(.12))), h1 = hole(pq.mul(9.5)).toVar(), h2 = hole(pq.mul(vec2(13.5, 12.7)).add(.37)).toVar(), near = smoothstep(.030, .009, px).mul(oily).mul(u.relief.mul(.5).add(.25)), pit = h1.z.add(h2.z.mul(.7)).min(1).mul(near).toVar();
   const lip = W.b, rp = attribute('rp', 'vec3').toVarying(), fine = texture(tex.noise, st.mul(5.3)).b.mul(.55).add(texture(tex.noise, st.mul(13.1)).b.mul(.45)), evened = skinColour(u.tone.mul(.94), u.redness.mul(.34)), paint = paintFace(mu, { p: rp, mk: attribute('mk', 'vec4').toVarying(), lip, wet: fld.w, even: evened, fine });
   const hd = attribute('hd', 'float').toVarying();      // cm from the hairline, positive under the hair
+  // the inside of the nose: dark, because hardly any light finds its way back out, and what does is red. Drawn for every pixel, so that its rim is clean however coarse the skin is there
+  const into = Fn(() => { const dx = T.abs(at.x).sub(HOLE.x), dz = at.z.sub(HOLE.z), k = u.hole.max(.2).mul(.25).add(.75), a = dx.mul(HOLE.ax).add(dz.mul(HOLE.az)).div(k.mul(HOLE.long)), b = dx.mul(-HOLE.az).add(dz.mul(HOLE.ax)).div(k.mul(HOLE.wide)), e = T.sqrt(a.mul(a).add(b.mul(b))), here = smoothstep(157.1, 157.6, at.y).mul(smoothstep(160.3, 159.8, at.y)).mul(smoothstep(-.12, .14, attribute('nd', 'float').toVarying())); return vec2(smoothstep(1.10, .72, e).mul(here), smoothstep(1.9, .9, e).mul(here)); })().toVar();
   m.colorNode = Fn(() => {
     const mel = A.r.sub(.47).mul(float(1.9).div(u.tone.max(1).pow(.75))).add(.47).max(.05).mul(2).mul(u.tone).add(C.g.mul(u.freckles).mul(.9).mul(u.tone.mul(.5).add(.5))).add(u.sun.mul(wr.x.mul(.10).add(.05)));
     const pale = act.mul(.10), bl = A.g.sub(.42).mul(1.2).add(.42).max(0).mul(u.redness).add(low.mul(u.heat).mul(.14)).add(u.flush.mul(A.g.sub(.25).max(0)).mul(1.1)).sub(pale).add(lip.mul(u.lipTint).mul(1.25)).max(0);
@@ -56,20 +59,20 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
     c.mulAssign(mix(vec3(1), vec3(.12, .22, .24), fld.w.mul(.92)));      // wet lid margin and lash line
-    c.mulAssign(mix(vec3(1), vec3(.66, .52, .47), pit.mul(.75))); c.assign(paint.colour(c)); c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15));
+    c.mulAssign(mix(vec3(1), vec3(.66, .52, .47), pit.mul(.75))); c.assign(paint.colour(c)); c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15)); c.mulAssign(mix(vec3(1), vec3(.62, .50, .47), into.y)); c.assign(mix(c, vec3(.020, .0055, .004), into.x));
     return vec4(mix(c, vec3(.5), stage.clay), 1);
   })();
   const damp = u.sweat.mul(max(smoothstep(160.2, 163.5, rp.y).mul(smoothstep(3, 8, rp.z)), max(smoothstep(153, 149, rp.y).mul(.8), spot(rp, [2, 157.6, 12.2], [2.6, .8, 1.6])))).toVar(), bead = beads(tex, vec2(rp.x.add(rp.z.mul(.7)), rp.y).mul(1.25)).mul(damp);
   m.roughnessNode = steady(mix(paint.rough(A.b.mul(1.02).sub(damp.mul(.15)).sub(bead.mul(.35)).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28))), float(.6), stage.clay).clamp(.14, 1));
   m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w).add(h1.xy.mul(h1.z).add(h2.xy.mul(h2.z).mul(.7)).mul(near).mul(3.6)); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
-  const ao = mix(float(1), N.b, .95); // the fold from the inner corner of the eye to the cheek is thin, dry skin: shining like the cheek it would look like a tear
-  const mk = attribute('mk', 'vec4').toVarying(), trough = smoothstep(.34, .05, mk.y).mul(smoothstep(.06, .3, mk.x)).mul(smoothstep(2.1, 1.3, mk.x)).mul(smoothstep(.05, -.12, mk.w)); m.hl.spec = u.spec.mul(bead.mul(2.4).add(damp.mul(.5)).add(1)).mul(low.mul(.65).oneMinus()).mul(trough.mul(.8).oneMinus()).mul(paint.spark.add(paint.wetness.mul(.6)).mul(stage.clay.oneMinus()).add(1));
+  const ao = mix(float(1), N.b, .95).mul(into.x.mul(.95).oneMinus()); // the fold from the inner corner of the eye to the cheek is thin, dry skin: shining like the cheek it would look like a tear
+  const mk = attribute('mk', 'vec4').toVarying(), trough = smoothstep(.34, .05, mk.y).mul(smoothstep(.06, .3, mk.x)).mul(smoothstep(2.1, 1.3, mk.x)).mul(smoothstep(.05, -.12, mk.w)); m.hl.spec = u.spec.mul(into.y.mul(.95).oneMinus()).mul(bead.mul(2.4).add(damp.mul(.5)).add(1)).mul(low.mul(.65).oneMinus()).mul(trough.mul(.8).oneMinus()).mul(paint.spark.add(paint.wetness.mul(.6)).mul(stage.clay.oneMinus()).add(1));
   m.aoNode = ao;
   m.hl.cavity = ao.mul(ao);
   // ears and the wings of the nose let light through
   m.emissiveNode = null;
   const th = fld.x.mul(5).toVarying();
-  m.hl.extra = through(stage, th, smoothstep(.15, .55, N.b)).add(velvet(stage, float(.055).mul(lip.oneMinus()).mul(fld.w.oneMinus()).mul(smoothstep(1.5, 0, hd)).mul(smoothstep(.2, .6, N.b))));
+  m.hl.extra = through(stage, th, smoothstep(.15, .55, N.b)).mul(into.x.oneMinus()).add(velvet(stage, float(.055).mul(lip.oneMinus()).mul(fld.w.oneMinus()).mul(smoothstep(1.5, 0, hd)).mul(smoothstep(.2, .6, N.b)).mul(into.y.oneMinus())));
   return dress(m, stage, bones, tex, w);
 }
 
