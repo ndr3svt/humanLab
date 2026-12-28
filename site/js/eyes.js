@@ -1,7 +1,7 @@
 // Eyeballs: sclera + domed cornea in one mesh, refracted iris with depth, limbal ring, lid shadow that
 // follows the real lid rims, tear line. Fitted to the lid rims of the current face.
 import { THREE, T, pSkin, pAlb } from './gfx.js';
-const { Fn, vec2, vec3, vec4, float, uniform, uniformArray, texture, mix, smoothstep, dot, normalize, positionLocal, normalLocal, positionViewDirection, cameraPosition, cross, atan, abs, max, min, sin, cos, exp, pow, mrt } = T;
+const { Fn, vec2, vec3, vec4, float, uniform, uniformArray, texture, mix, smoothstep, dot, normalize, positionLocal, normalLocal, positionViewDirection, cameraPosition, cross, atan, acos, abs, max, min, sin, cos, exp, pow, mrt } = T;
 const LIMB = .40;                                  // limbus angle (rad)
 // the eyeball's radius (1) at an angle from the line of sight: the cornea stands out like a watch glass
 export const DOME = LIMB * 1.12, prof = a => { const t = Math.max(0, 1 - a / DOME); return 1 + .075 * t * t * (3 - 2 * t) * (1 - .25 * t); };
@@ -24,10 +24,12 @@ export class Eye {
       const k = float(1).sub(float(eta * eta).mul(float(1).sub(c.mul(c)))).max(0).sqrt(), R = V.negate().mul(eta).add(n.mul(c.mul(eta).sub(k))).toVar();
       const z0 = float(Math.cos(LIMB) - .035), t = z0.sub(P.z).div(R.z.min(-.05)), h = P.add(R.mul(t)).toVar(), r = h.xy.length().div(u.irisR).toVar(), a = atan(h.y, h.x).mul(1 / (2 * Math.PI)).add(.5);
       const s = tex.iris.isTexture ? texture(tex.iris, vec2(a.add(side * .21), r.clamp(0, .995))) : vec3(.5);
+      // the strands are a relief: light from above picks out one side of each, and the openings lie deep
+      const e1 = tex.iris.isTexture ? texture(tex.iris, vec2(a.add(side * .21).add(cos(a.sub(.5).mul(2 * Math.PI)).mul(.0042)), r.sub(sin(a.sub(.5).mul(2 * Math.PI)).mul(.016)).clamp(0, .995))).r : s.r, relief = s.r.sub(e1).mul(1.5).clamp(-.55, .7);
       const base = mix(u.iris, u.iris2, smoothstep(.62, .30, r.add(s.b.sub(.5).mul(.30))).mul(.75));
-      const col = base.mul(s.r.mul(1.35).add(.10)).mul(float(1).sub(s.g.mul(.55))).toVar();
+      const col = base.mul(s.r.mul(s.r).mul(.75).add(s.r.mul(.75)).add(.13)).mul(relief.add(1)).mul(float(1).sub(s.g.mul(.62))).toVar(); col.assign(mix(col, col.mul(vec3(1.35, 1.12, .82)), smoothstep(u.pupil.add(.16), u.pupil.add(.02), r).mul(.55)));
       col.mulAssign(mix(float(1), float(.16), smoothstep(.80, 1.0, r).mul(u.ring)));
-      const pup = smoothstep(u.pupil, u.pupil.add(.055), r.add(s.r.sub(.5).mul(.03))); col.mulAssign(pup.mul(.985).add(.015));
+      const pup = smoothstep(u.pupil, u.pupil.add(.045), r.add(s.r.sub(.5).mul(.05))); col.mulAssign(pup.mul(.985).add(.015));
       return vec4(col, smoothstep(1.07, .95, r));
     })().toVar();
     // lid shadow and pink corners in the head frame
@@ -42,7 +44,9 @@ export class Eye {
     const vein = tex.sclera?.isTexture ? texture(tex.sclera, vec2(atan(P.x, P.z).mul(.45).add(.5), P.y.mul(.45).add(.5))).r : float(0);
     m.colorNode = Fn(() => {
       const edge = smoothstep(.45, 1.05, abs(lid.y)), pink = smoothstep(.62, 1.0, lid.y);
-      let s = u.scl.mul(mix(vec3(1), vec3(.96, .72, .66), edge.mul(.55).add(u.red.mul(.25)))).mul(mix(vec3(1), vec3(.86, .30, .26), vein.mul(edge.mul(.9).add(.35)).mul(u.red.add(.6)).min(.9)));
+      let s = u.scl.mul(mix(vec3(1), vec3(.96, .72, .66), edge.mul(.55).add(u.red.mul(.25)))).mul(mix(vec3(1), vec3(.86, .30, .26), vein.mul(edge.mul(.8).add(1.15)).mul(u.red.mul(1.8).add(1.0)).min(.92)))
+        // the white is not white: bluish where it is thinnest, around the iris, and a little yellow towards the corners
+        .mul(mix(vec3(1.0, .975, .93), vec3(.93, .975, 1.03), smoothstep(.60, .40, acos(cl.z.clamp(-1, 1)))));
       s = mix(s, vec3(.70, .30, .25), pink.mul(.9));
       const c = mix(s, iris.rgb, iris.a);
       const oc = lid.x.mul(.80).add(.20).add(pink.mul(.25));

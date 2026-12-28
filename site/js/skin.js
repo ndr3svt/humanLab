@@ -32,6 +32,7 @@ const unp = t => t.xy.mul(2).sub(1);
 const lie = () => { const s = attribute('normal', 'vec3').length().clamp(.45, 1.9).toVarying(), fold = s.oneMinus().max(0), pull = s.sub(1).max(0); return { mel: s.pow(-.45), blood: s.pow(-.8).clamp(.62, 1.35), crease: fold.mul(1.8).add(1).mul(pull.mul(.75).oneMinus().max(.35)), fold }; };
 // light from behind, coming out of a part th centimetres thick: Beer-Lambert, red survives
 const through = (stage, th, open) => { const trans = (d, c) => { const L = cameraViewMatrix.mul(vec4(d, 0)).xyz, b = dot(normalViewGeometry, L).negate().add(.25).div(1.25).clamp(); return c.mul(b.mul(b)).mul(exp(th.negate().mul(vec3(1.5, 5.2, 8.5)))); }; return Fn(() => trans(stage.uKeyD, stage.uKeyC).add(trans(stage.uRimD, stage.uRimC)).mul(vec3(1.0, .42, .30)).mul(.42).mul(open).mul(stage.clay.oneMinus()))(); };
+const velvet = (stage, k) => Fn(() => { const e = dot(normalViewGeometry, positionViewDirection).clamp().oneMinus(), l = (d, c, w) => c.mul(dot(normalViewGeometry, cameraViewMatrix.mul(vec4(d, 0)).xyz).add(w).div(1 + w).max(0)); return l(stage.uKeyD, stage.uKeyC, .6).add(l(stage.uRimD, stage.uRimC, .4)).mul(vec3(1, .86, .74)).mul(e.mul(e).mul(e).mul(e.mul(.6).add(.4))).mul(k).mul(stage.clay.oneMinus()); })();
 const spot = (p, c, r) => { const q = vec3(T.abs(p.x), p.y, p.z).sub(vec3(...c)).div(vec3(...r)); return T.exp(dot(q, q).negate()); };
 // sweat: a film, and beads a millimetre or two across. c: a place on the skin in centimetres
 const beads = (tex, c) => smoothstep(.60, .73, texture(tex.noise, c.mul(.029)).r).mul(smoothstep(.40, .56, texture(tex.noise, c.mul(.011).add(.37)).g));
@@ -41,6 +42,8 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   const low = smoothstep(.980, .998, st.y), sb = vec2(uv().x, uv().y.sub(.46).mul(1400 / 2048 / .48));     // below the neck the body's maps take over
   const A = mix(texture(tex.a, st), texture(tex.ba, sb), low), N = mix(texture(tex.n, st), texture(tex.bn, sb), low), C = mix(texture(tex.c, st), vec4(0, texture(tex.bc, sb).g, 0, 1), low), W = mix(texture(tex.w, st), vec4(.5, .5, 0, 1), low), wr = attribute('wr', 'vec4'), fld = attribute('fld', 'vec4');  // fld: thickness, ear, lip, -
   const act = dot(wr, u.wrinkle).clamp(0, 1.4).toVarying();
+  // pores: openings a fifth of a millimetre wide, largest on the nose, the cheeks beside it and the chin. They fade before they get smaller than a pixel
+  const at = attribute('rp', 'vec3').toVarying(), px = T.max(T.length(T.dFdx(at)), T.length(T.dFdy(at))), oily = spot(at, [0, 159, 14], [1.9, 2.6, 3]).add(spot(at, [2.7, 158.6, 11.8], [1.6, 1.9, 2.2]).mul(.8)).add(spot(at, [0, 153, 12.5], [1.7, 1.3, 2]).mul(.45)).add(spot(at, [0, 166.5, 12], [3.6, 1.8, 3]).mul(.35)).min(1), hole = q => { const c = q.floor(), f = q.fract(), k = c.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract(), k2 = c.dot(vec2(269.5, 183.3)).sin().mul(43758.5453).fract(), d = f.sub(vec2(k, k2).mul(.5).add(.25)); return vec4(d, smoothstep(.30, .06, T.length(d)).mul(k.mul(.7).add(.3)), 0); }, pq = vec2(at.x.add(at.z.mul(.55)), at.y.add(at.z.mul(.12))), h1 = hole(pq.mul(9.5)).toVar(), h2 = hole(pq.mul(vec2(13.5, 12.7)).add(.37)).toVar(), near = smoothstep(.030, .009, px).mul(oily).mul(u.relief.mul(.5).add(.25)), pit = h1.z.add(h2.z.mul(.7)).min(1).mul(near).toVar();
   const lip = W.b, rp = attribute('rp', 'vec3').toVarying(), fine = texture(tex.noise, st.mul(5.3)).b.mul(.55).add(texture(tex.noise, st.mul(13.1)).b.mul(.45)), evened = skinColour(u.tone.mul(.94), u.redness.mul(.34)), paint = paintFace(mu, { p: rp, mk: attribute('mk', 'vec4').toVarying(), lip, wet: fld.w, even: evened, fine });
   const hd = attribute('hd', 'float').toVarying();      // cm from the hairline, positive under the hair
   m.colorNode = Fn(() => {
@@ -53,12 +56,12 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
     c.mulAssign(mix(vec3(1), vec3(.12, .22, .24), fld.w.mul(.92)));      // wet lid margin and lash line
-    c.assign(paint.colour(c)); c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15));
+    c.mulAssign(mix(vec3(1), vec3(.66, .52, .47), pit.mul(.75))); c.assign(paint.colour(c)); c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15));
     return vec4(mix(c, vec3(.5), stage.clay), 1);
   })();
   const damp = u.sweat.mul(max(smoothstep(160.2, 163.5, rp.y).mul(smoothstep(3, 8, rp.z)), max(smoothstep(153, 149, rp.y).mul(.8), spot(rp, [2, 157.6, 12.2], [2.6, .8, 1.6])))).toVar(), bead = beads(tex, vec2(rp.x.add(rp.z.mul(.7)), rp.y).mul(1.25)).mul(damp);
   m.roughnessNode = steady(mix(paint.rough(A.b.mul(1.02).sub(damp.mul(.15)).sub(bead.mul(.35)).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28))), float(.6), stage.clay).clamp(.14, 1));
-  m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
+  m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w).add(h1.xy.mul(h1.z).add(h2.xy.mul(h2.z).mul(.7)).mul(near).mul(3.6)); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
   const ao = mix(float(1), N.b, .95); // the fold from the inner corner of the eye to the cheek is thin, dry skin: shining like the cheek it would look like a tear
   const mk = attribute('mk', 'vec4').toVarying(), trough = smoothstep(.34, .05, mk.y).mul(smoothstep(.06, .3, mk.x)).mul(smoothstep(2.1, 1.3, mk.x)).mul(smoothstep(.05, -.12, mk.w)); m.hl.spec = u.spec.mul(bead.mul(2.4).add(damp.mul(.5)).add(1)).mul(low.mul(.65).oneMinus()).mul(trough.mul(.8).oneMinus()).mul(paint.spark.add(paint.wetness.mul(.6)).mul(stage.clay.oneMinus()).add(1));
   m.aoNode = ao;
@@ -66,7 +69,7 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   // ears and the wings of the nose let light through
   m.emissiveNode = null;
   const th = fld.x.mul(5).toVarying();
-  m.hl.extra = through(stage, th, smoothstep(.15, .55, N.b));
+  m.hl.extra = through(stage, th, smoothstep(.15, .55, N.b)).add(velvet(stage, float(.055).mul(lip.oneMinus()).mul(fld.w.oneMinus()).mul(smoothstep(1.5, 0, hd)).mul(smoothstep(.2, .6, N.b))));
   return dress(m, stage, bones, tex, w);
 }
 
@@ -77,12 +80,12 @@ export function armMaterial(stage, bones, tex, u, w, mu, hand) {
   const how = lie(), elbow = spot(at, [34.4, 123.4, -7.6], [4.2, 4.2, 3.6]), damp = u.sweat.mul(smoothstep(54, 40, T.abs(at.x))), bead = beads(tex, vec2(T.abs(at.x).add(at.z.mul(.8)), at.y)).mul(damp), A = texture(tex.aa, st), N = texture(tex.an, st), C = texture(tex.ac, st), nail = C.b, rise = hand.relief(at), bent = hand.bent, tight = bent.max(0), creased = bent.negate().max(0);       // skin that is stretched over a joint is smooth, pale and shiny; on the other side it folds
   m.colorNode = Fn(() => {
     const mel = A.r.sub(.47).mul(mix(float(1.5).div(u.tone.max(1).pow(.5)), float(1.9).div(u.tone.max(1).pow(.75)), near)).add(.47).max(.02).mul(2).mul(u.tone), vein = C.g.mul(u.veins).mul(tight.mul(.5).oneMinus()).mul(near.oneMinus()), bl = A.g.sub(mix(.40, .42, near)).mul(1.25).add(.42).max(0).mul(u.redness).mul(tight.mul(.30).oneMinus()).mul(how.blood).add(creased.mul(.10)).add(elbow.mul(.16)).add(u.heat.mul(.07));
-    const c = skinColour(mel.mul(how.mel), bl).toVar(); c.mulAssign(mix(vec3(1), vec3(.80, .93, .96), vein.mul(.55))); c.assign(mix(c, u.hairCol.mul(1.4).add(.02), C.r.mul(u.stubble.mul(.5).add(.25)).mul(near.oneMinus()).mul(.55)));
+    const c = skinColour(mel.mul(how.mel), bl).toVar(); c.mulAssign(mix(vec3(1), vec3(.70, .88, .94), vein.mul(vein.mul(.35).add(.65)).mul(1.15).min(1))); c.assign(mix(c, u.hairCol.mul(1.4).add(.02), C.r.mul(u.stubble.mul(.5).add(.25)).mul(near.oneMinus()).mul(.55)));
     c.assign(mix(c, c.mul(vec3(1.05, 1.02, 1.0)).add(vec3(.03, .02, .02)), nail)); c.assign(mix(c, mu.nailColor, polish(nail, mu))); c.mulAssign(mix(N.b.mul(.55).add(.45), smoothstep(.02, .42, N.b).mul(.85).add(.15), near).sub(creased.mul(N.b.oneMinus()).mul(.5))); c.mulAssign(rise.w.mul(.7).add(1)); return vec4(mix(c, vec3(.5), stage.clay), 1); })();
   m.roughnessNode = steady(mix(varnish(A.b.add(mix(.09, .17, near)).sub(damp.mul(.14)).sub(bead.mul(.35)).sub(tight.mul(.09)).sub(u.oil.sub(1).mul(.12)).sub(nail.mul(.12)), nail, mu), float(.6), stage.clay).clamp(.1, 1)); m.hl.spec = m.hl.spec.mul(polish(nail, mu).mul(mu.nailGloss).mul(1.2).add(bead.mul(2.6)).add(damp.mul(.5)).add(1));
   m.normalNode = Fn(() => { const xy = unp(N).mul(how.crease).mul(mix(u.relief.mul(.75), u.relief.mul(.3).add(.5), near)).mul(tight.mul(.8).oneMinus()).mul(creased.mul(.9).add(1)), n = T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))).toVar(); return n.sub(rise.xyz.sub(n.mul(dot(n, rise.xyz)))).normalize(); })();
   // fingers are thin enough for the light, their tips most of all
-  m.hl.extra = through(stage, mix(float(1.35), float(.85), smoothstep(62, 70, T.abs(at.x))).toVarying(), smoothstep(60.5, 63.5, T.abs(at.x)).toVarying());
+  m.hl.extra = through(stage, mix(float(1.35), float(.85), smoothstep(62, 70, T.abs(at.x))).toVarying(), smoothstep(60.5, 63.5, T.abs(at.x)).toVarying()).add(velvet(stage, float(.045).mul(nail.oneMinus())));
   const ao = mix(float(1), N.b, .85); m.aoNode = ao; m.hl.cavity = ao; return dress(m, stage, bones, tex, w);
 }
 

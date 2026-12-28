@@ -37,3 +37,22 @@ export class FaceHair {
   }
   frame(headM) { this.br.head.value.copy(headM); this.la.head.value.copy(headM); }
 }
+
+// The down on the forearms: short, fine hairs that lie along the arm. They hang on the skeleton like the skin does and are laid anew only while the camera is near
+export class ArmHair {
+  constructor(stage, u, arms, rig) {
+    this.arms = arms; this.rig = rig; const d = arms.d, tri = arms.triAll || arms.tri, P = d.pos, n = arms.n, hr = new Uint8Array(n * 4), R = rng(17), S01 = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    // from the elbow to the back of the hand, thick on the outer side, sparse on the inner one
+    const N = new Float32Array(n * 3); for (let t = 0; t < tri.length; t += 3) { const [a, b, c] = [tri[t] * 3, tri[t + 1] * 3, tri[t + 2] * 3], e = [0, 1, 2].map(k => P[b + k] - P[a + k]), f = [0, 1, 2].map(k => P[c + k] - P[a + k]), q = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; for (const v of [a, b, c]) for (let k = 0; k < 3; k++) N[v + k] += q[k]; }
+    for (let i = 0; i < n; i++) { const x = Math.abs(P[i * 3]), l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1, out = (N[i * 3 + 1] * .75 - N[i * 3 + 2] * .45) / l; hr[i * 4] = 255 * S01(36, 40, x) * (1 - S01(56, 60, x)) * (.14 + .86 * S01(-.35, .5, out)); }
+    const roots = new Roots({ face: tri, vmap: Uint32Array.from({ length: n }, (_, i) => i), pos: P, hr }, 0); this.count = 2600; this.list = Array.from({ length: this.count }, () => { const r = roots.pick(R), s = Math.sign(P[r.v[0] * 3]); return { r, d: V.norm([s * (.80 + .2 * R()), -.62 + (R() - .5) * .5, .10 + (R() - .5) * .5]), L: .45 + .75 * R() ** 1.4, h: .10 + .16 * R(), w: .0019 + .0015 * R(), z: R(), v: r.v[r.b.indexOf(Math.max(...r.b))] }; });
+    this.hair = new Arcs(stage, u, this.count, 4, { open: .5, alpha: .8, rough: [.36, .4], shift: .05, shine: .5, color: hairColor(u, 1.25), tip: t => float(1).sub(t).mul(1.25).clamp().pow(.8) }); this.mesh = this.hair.mesh; this.k = 1; this.mesh.visible = false;
+  }
+  // k: 1 for a man's, about .5 for a woman's: fewer, shorter, thinner
+  update(near) {
+    const on = near < 190 && this.k > .02; this.mesh.visible = on && this.shown !== false; if (!this.mesh.visible) return; const { cur: C, nrm: N, d } = this.arms, B = this.rig.bones, M = this.M ||= new Float32Array(12), n = Math.round(this.count * Math.min(1, .35 + .65 * this.k)), put = v => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[4] * v[0] + M[5] * v[1] + M[6] * v[2], M[8] * v[0] + M[9] * v[1] + M[10] * v[2]]; this.hair.geo.instanceCount = n;
+    for (let i = 0; i < n; i++) { const b = this.list[i], a = b.v * 4, [v0, v1, v2] = b.r.v, [f0, f1, f2] = b.r.b; if (this.keep && !this.keep[b.v]) { this.hair.put(i, [0, 0, 0], 0, [0, 1, 0], 0, [0, 1, 0], 0); continue; } M.fill(0); for (let q = 0; q < 4; q++) { const w = d.sw[a + q] / 65535; if (w) { const o = d.si[a + q] * 12; for (let e = 0; e < 12; e++) M[e] += w * B[o + e]; } }
+      const p = put([0, 1, 2].map(c => f0 * C[v0 * 3 + c] + f1 * C[v1 * 3 + c] + f2 * C[v2 * 3 + c])), nn = V.norm(put([N[b.v * 3], N[b.v * 3 + 1], N[b.v * 3 + 2]])), dir = put(b.d), t = V.norm(V.add(dir, nn, -V.dot(dir, nn))); this.hair.put(i, [p[0] + M[3], p[1] + M[7], p[2] + M[11]], b.L * (.45 + .55 * this.k), V.add(t, nn, b.h * 2.2), b.w * (.6 + .4 * this.k), V.add(t, nn, -b.h * 1.1), b.z); }
+    this.hair.done();
+  }
+}
