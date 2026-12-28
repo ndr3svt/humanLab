@@ -1,0 +1,14 @@
+// room.mjs out.jpg w h query step...  each step is js run in the page with G (room.game), run(seconds), shot is taken after each
+import {chromium} from 'playwright-core';import fs from 'fs';import {execSync} from 'child_process';
+const [,,out,w,h,qs,...steps]=process.argv;const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell',args:['--no-sandbox']});
+const p=await b.newPage({viewport:{width:+w,height:+h},...(process.env.TOUCH?{hasTouch:true,isMobile:true}:{})});const L=new Set();p.on('console',m=>{if(/error|warn/.test(m.type())&&!/GPU stall|GL Driver/.test(m.text()))L.add(m.type()+': '+m.text().slice(0,400))});p.on('pageerror',e=>L.add('PAGEERROR '+(e.stack||'').slice(0,700)));
+await p.route('https://cdn.jsdelivr.net/npm/three@0.187.0/**',r=>r.fulfill({path:'/home/claude/tools/node_modules/three/'+r.request().url().split('three@0.187.0/')[1],contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}}));
+await p.goto('http://localhost:8123/game.html?b=gl&still=1&'+qs);try{await p.waitForFunction(()=>window.room,null,{timeout:180000})}catch(e){console.log('NOT READY',await p.textContent('#msg'))}
+await p.evaluate(()=>{window.G=room.game;window.P=G.people;window.run=(s,f)=>{for(let i=0;i<Math.round(s*60);i++){f&&f(i/60);room.step(1/60)}};window.wait=(p,id,max=40)=>{let t=0;while(t<max&&!(p.a.cur&&p.a.cur.name===id&&(p.a.cur.on||p.a.cur.def.rounds))){room.step(1/60);t+=1/60}return +t.toFixed(1)};window.look=(p,yaw=.6,d=420,pit=.2,mode='full')=>{G.selected=p;room.cam.h=p.h;room.cam.mode=mode;Object.assign(room.cam,{go:null,cur:null,d,yaw:yaw+p.m.yaw,pitch:pit,fov:24});room.step(1/60)};window.H=o=>{document.querySelector('#shots').style.display='none';document.querySelector('#hint').style.display='none';document.querySelector('#panel').style.cssText=o?'':'width:0;overflow:hidden';window.dispatchEvent(new Event('resize'))}});
+let i=0;const files=[];for(const s of steps){try{const r=await p.evaluate(async c=>{const f=new Function('return (async()=>{'+c+'})()');const r=await f();room.step(1/60);G.render();await new Promise(r=>requestAnimationFrame(r));G.render();return r===undefined?null:JSON.stringify(r)},s);if(r)console.log(r.slice(0,3000))}catch(e){console.log('ERR',e.message.slice(0,700))}const f=`/tmp/r_${process.pid}_${i++}.jpg`;fs.writeFileSync(f,await p.screenshot({type:'jpeg',quality:90,timeout:120000}));files.push(f)}
+console.log([...L].join('\n')||'console clean');await b.close();
+execSync(`python3 -c "
+import cv2,numpy as np
+a=[cv2.imread(f) for f in '${files.join(' ')}'.split()];c=int('${process.env.COLS||0}') or len(a)
+while len(a)%c:a.append(np.zeros_like(a[0]))
+cv2.imwrite('${out}',np.vstack([np.hstack(a[i:i+c]) for i in range(0,len(a),c)]),[1,88])"`);
