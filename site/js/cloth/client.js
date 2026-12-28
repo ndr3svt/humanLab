@@ -34,7 +34,7 @@ export class Clothes {
   groom(cfg) { this.fresh(); const m = this.h.motion; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list, fit) {
-    const turn = this.turn = (this.turn || 0) + 1, specs = this.specs = list.map(({ slot, id, cut, moves, acts, fabric, parts, covered }) => ({ slot, id, cut, moves, acts, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms;
+    const turn = this.turn = (this.turn || 0) + 1, specs = this.specs = list.map(({ slot, id, cut, moves, acts, fabric, parts, covered }) => ({ slot, id, cut, moves, acts, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms; this.bad = r.pieces.filter(g => g.bad).map(g => g.slot); if (this.bad.some(s => list.find(q => q.slot === s)?.snug)) return this.bad;       // never put on: see human.js wear()
     r.pieces.forEach((g, i) => { const o = old[g.slot]; now[g.slot] = o?.key === g.key ? o : this.part(g); now[g.slot].look = list[i].look; now[g.slot].info = g; now[g.slot].veil = g.gone; });
     // The old clothes stay on until the new ones hang on the body as it stands now. In between nobody is asked for a new frame, and one that is still
     // on its way would show the new clothes before they are put on properly: the skeleton alone carries the old ones for that moment

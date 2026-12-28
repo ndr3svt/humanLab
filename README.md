@@ -321,8 +321,8 @@ The recipe describes the person completely. It needs this code and `data/` to be
 store dragged poses, position, the running action or the camera.
 
 Clothes are entries in `site/js/wardrobe.js`; their patterns are in `site/js/cloth/tailor.js`. Underwear always
-stays on. Without a top (`bare`) a male figure with a flat chest is shown as it is; anybody else is shown as a plain model, the whole figure in matt clay and without marks, on the page and in the
-3D file. What counts as flat is measured on the body itself, sculpted or not (`flat()` in `human.js`).
+stays on. Without a top (`bare`) a male figure with a flat or a muscular chest is shown as it is; anybody else gets a plain top drawn on the skin,
+and the page says so. What counts as flat is measured on the body itself, sculpted or not (`flat()` in `human.js`).
 The recipe keeps every choice, and `outfit()` in the same file works out what is really worn: a dress hides the trousers, and
 they come back when it comes off. Older recipes with `bottom: 'briefs'` or `'trunks'` still load.
 

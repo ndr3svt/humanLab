@@ -12,15 +12,17 @@ export const OUTER = { none: { label: 'None' }, cardigan: { label: 'Cardigan', c
 export const FEET = { bare: { label: 'Barefoot' }, socks: { label: 'Socks', sock: 17 }, trainers: { label: 'Trainers', file: 'shoes', mat: shoeMaterial, sole: 2.12 } };
 export const UNDER = { briefs: 'Briefs', trunks: 'Trunks' };
 // What a person really wears once the pieces are put together. The recipe keeps every choice, so trousers come back when the
-// dress comes off. bare: a flat chest may be uncovered and is shown as it is. Everybody else without a top is shown as a plain model: the whole figure in matt clay, without marks.
+// dress comes off. bare: a flat chest may be uncovered and is shown as it is. Everybody else without a top gets a plain one, drawn on the skin like the painted sports wear, and keeps skin and light as they are.
 // The editor and the human both go by this.
 // A face that comes from a photo may be that of a real person: such a person always stays dressed.
 const COVER = { bare: 'tee', sports: 'tee', swim: 'tee' };
 export const covers = (slot, k) => slot === 'top' ? !COVER[k] : k !== 'none';
 const drawn = I => I.snug ? { ...I, cut: undefined, fit: I.snug } : I;
-export function outfit(c, sex, bare) {
-  const top = c.photo && COVER[c.top] ? COVER[c.top] : c.top, plain = top === 'bare' && !bare, tI = TOP[top], dress = !!(tI.one && tI.cut), bottom = dress && BOTTOM[c.bottom].cut && !BOTTOM[c.bottom].snug ? 'none' : c.photo && c.bottom === 'none' && !dress ? 'jeans' : c.bottom, bI = dress ? drawn(BOTTOM[bottom]) : BOTTOM[bottom], under = UNDER[c.under] ? c.under : sex === 'f' ? 'briefs' : 'trunks', swim = top === 'swim', over = !!bI.fit;
-  return { T: tI, B: bI, top, plain, bottom, outer: OUTER[c.outer] && c.outerOn !== false ? c.outer : 'none', feet: c.feet, under, dress, swim, over, cut: over ? bI.fit : swim ? 'swim' : under, pattern: !!tI.cut, underSeen: !swim && !over && (!!bI.open || bottom === 'none') };
+export const plainTop = sex => sex === 'f' ? 'sports' : 'fitted';
+// paint: tight pieces that could not be sewn well for this body ('top', 'bottom'): these are drawn on the skin instead
+export function outfit(c, sex, bare, paint) {
+  const top = c.photo && COVER[c.top] ? COVER[c.top] : c.top, plain = top === 'bare' && !bare, tI = paint?.includes('top') ? drawn(TOP[top]) : TOP[top], dress = !!(tI.one && tI.cut), bottom = dress && BOTTOM[c.bottom].cut && !BOTTOM[c.bottom].snug ? 'none' : c.photo && c.bottom === 'none' && !dress ? 'jeans' : c.bottom, bI = dress || paint?.includes('bottom') ? drawn(BOTTOM[bottom]) : BOTTOM[bottom], under = UNDER[c.under] ? c.under : sex === 'f' ? 'briefs' : 'trunks', swim = top === 'swim', over = !!bI.fit;
+  return { T: plain ? { ...tI, fit: plainTop(sex) } : tI, B: bI, top, plain, bottom, outer: OUTER[c.outer] && c.outerOn !== false ? c.outer : 'none', feet: c.feet, under, dress, swim, over, cut: over ? bI.fit : swim ? 'swim' : under, pattern: !!tI.cut, underSeen: !swim && !over && (!!bI.open || bottom === 'none') };
 }
 // everything that decides how the clothes are cut and sewn; colours and prints are not among it
 export const sewn = c => JSON.stringify([c.feet, c.under, c.tuck, c.outerOn !== false, ...['top', 'bottom', 'outer'].map(s => [c[s], c[s + 'Cut'], c[s + 'Moves'], c[s + 'Acts'], c[s + 'Fabric'], Object.entries(c[s + 'Parts'] || {}).filter(([, v]) => v.f).map(([k, v]) => k + v.f)])]);

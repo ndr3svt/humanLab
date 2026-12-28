@@ -9,7 +9,7 @@ import { makeupUniforms, eyeField } from './makeup.js';
 import { wearUniforms, TOPS, BOTTOMS } from './wear.js';
 import { HandForm, HAND } from './hand.js';
 import { Nails } from './nails.js';
-import { TOP, BOTTOM, OUTER, FEET, outfit, sewn } from './wardrobe.js';
+import { TOP, BOTTOM, OUTER, FEET, outfit, sewn, plainTop } from './wardrobe.js';
 import { PARTS as CLOTH_PARTS } from './cloth/tailor.js';
 import { METAL } from './cloth/solid.js';
 import { Garment } from './garment.js';
@@ -112,15 +112,16 @@ export class Human {
   fitGarment(p) { const m = p.m; m.src = p.item.tuck ? m.d.posT : m.d.pos; m.identity(this.coef); m.pos.set(m.src); }
   // ---- wardrobe. Shoes are loaded, everything else is cut, sewn and draped for this body; until it is ready the old outfit stays on
   async wear(c, bareOK) {
-    const key = this.want = JSON.stringify([sewn(c), bareOK, c.sex, c.photo, this.shape]), f = outfit(c, c.sex, bareOK), tI = f.T, bI = f.B, oI = OUTER[f.outer], fI = FEET[f.feet];
+    const key = this.want = JSON.stringify([sewn(c), bareOK, c.sex, c.photo, this.shape]), paint = this.paint?.key === key ? this.paint.slots : null, f = outfit(c, c.sex, bareOK, paint), tI = f.T, bI = f.B, oI = OUTER[f.outer], fI = FEET[f.feet];
     if (fI.file && !this.files[fI.file]) { const d = this.prepare(fI.file, unpack(await this.buf(fI.file + '.bin'))); if (!this.files[fI.file]) { d.garment = new Garment(d); await this.take(d.garment); this.files[fI.file] ||= d; } }
-    if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = [], add = (slot, I) => { if (!I.cut) return; const parts = {}; for (const k in c[slot + 'Parts'] || {}) if (c[slot + 'Parts'][k].f) parts[k] = c[slot + 'Parts'][k].f; list.push({ slot, id: I.cut, cut: c[slot + 'Cut'], moves: c[slot + 'Moves'], acts: c[slot + 'Acts'], fabric: auto(c[slot + 'Fabric']), parts, covered: slot === 'top' && !!oI.cut || undefined }); };
+    if (this.want !== key) return; const auto = v => v && v !== 'auto' ? v : undefined, list = [], add = (slot, I) => { if (!I.cut) return; const parts = {}; for (const k in c[slot + 'Parts'] || {}) if (c[slot + 'Parts'][k].f) parts[k] = c[slot + 'Parts'][k].f; list.push({ slot, snug: !!I.snug, id: I.cut, cut: c[slot + 'Cut'], moves: c[slot + 'Moves'], acts: c[slot + 'Acts'], fabric: auto(c[slot + 'Fabric']), parts, covered: slot === 'top' && !!oI.cut || undefined }); };
     add('bottom', bI); add('top', tI); if (bI.full && !c.tuck && list.length > 1) list[1].cut = { ...list[1].cut, length: Math.max(-26, (list[1].cut?.length || 0) - 6) };       // over the gathers of a full skirt a long top would bunch up
     if (c.tuck && list.length > 1) { list.reverse(); list[0].cut = { ...list[0].cut, length: Math.max(-26, (list[0].cut?.length || 0) - 8) }; } // tucked in: worn underneath, and short enough to stay above the legs
     add('outer', oI);
    
     // the arms make room for the new clothes just before these are put on: moved apart afterwards, the hands would take a coat along
-    await this.person(); if (this.want !== key) return; if (await this.clothes.wear(list, () => { this.spread = this.room(f); this.restArms(); }) === false || this.want !== key) return; this.dress(c, bareOK); this.tint();
+    await this.person(); if (this.want !== key) return; const worn = await this.clothes.wear(list, () => { this.spread = this.room(f); this.restArms(); }); if (worn === false || this.want !== key) return;
+    if (Array.isArray(worn)) { console.warn('sewing: ' + worn.join(', ') + ' does not sit well on this body and is drawn on the skin'); this.paint = { key, slots: [...new Set([...(paint || []), ...worn])] }; return this.wear(c, bareOK); } this.dress(c, bareOK, paint); this.tint();
   }
   prepare(file, d) {
     const S = d.meta.rps, n = d.meta.nv, P = d.pos; d.rp1 = Float32Array.from(d.rp, v => v * S); d.vmap ||= Uint16Array.from({ length: n }, (_, i) => i); d.uv ||= new Uint16Array(n * 2); { const seen = new Map(), I = d.inner = new Uint8Array(n), F = []; for (let i = 0; i < n; i++) { const k = d.rp[i * 3] + '|' + d.rp[i * 3 + 1] + '|' + d.rp[i * 3 + 2]; if (seen.has(k)) { I[i] = 1; F.push(i * 3, seen.get(k) * 3); } else seen.set(k, i); } d.fold = Int32Array.from(F); } // the folded-in side of each hem
@@ -131,14 +132,14 @@ export class Human {
     let p = this.closet[slot + id]; if (!p) { const d = this.files[item.file], g = d.garment; p = this.closet[slot + id] = new Part(g, item.mat(this.stage, this.bones, d, this.X, this.cu, item.opt), { attrs: { rp: [d.rp1, 3], rn: [Float32Array.from(d.rn, v => v / 127), 3], da: [d.da, 4], sz: [Float32Array.from(d.sz, v => v / 127), 1] } }); p.geo.deleteAttribute('uv'); p.slot = slot; p.id = id; p.def = item; p.item = {}; this.group.add(p.mesh); }
     return p;
   }
-  dress(c, bareOK) {
-    const f = outfit(c, c.sex, bareOK), tI = f.T, bI = f.B, oI = OUTER[f.outer], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f'; this.on = f; this.bareOK = bareOK; this.photo = !!c.photo;
+  dress(c, bareOK, paint) {
+    const f = outfit(c, c.sex, bareOK, paint), tI = f.T, bI = f.B, oI = OUTER[f.outer], fI = FEET[f.feet], w = this.w, G = {}, fem = c.sex === 'f'; this.on = f; this.bareOK = bareOK; this.photo = !!c.photo;
     if (fI.file) G.feet = this.piece('feet', c.feet, fI); for (const k in this.closet) this.closet[k].mesh.visible = Object.values(G).includes(this.closet[k]); if (G.feet) G.feet.item = { tuck: !(bI.cut && bI.long) };
     // fitted wear; underwear is always there
     const fitT = tI.fit || (tI.cut || f.top !== 'bare' ? 'sports' : null), under = tI.cut;
     if (fitT && !under) { w.top.value.set(...TOPS[fitT][0]); w.top2.value.set(...TOPS[fitT][1]); } else w.top.value.set(0, 0, 0, 0); w.bot.value.set(...BOTTOMS[f.cut]); w.sock.value = fI.sock || -9;
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
-    const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, tI.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(c); w.chest.value = f.top === 'bare' && !f.plain ? 1 : 0; this.clay(); this.placeChest(); w.bodyHair.value = fem ? 0 : .42;
+    const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, this.on.T.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(this.paints = c); w.chest.value = f.top === 'bare' && !f.plain ? 1 : 0; this.clay(); this.placeChest(); w.bodyHair.value = fem ? 0 : .42;
     this.garments = G; this.spread = this.room(f); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
     this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { if (this.photo) this.strip(false); else { this.bare = false; this.strip(true); } }
   }
@@ -148,17 +149,18 @@ export class Human {
   }
   // skin, hair and clothes step aside while bones or muscles are looked at; eyes and teeth stay
   peel() { const off = !!this.inner && typeof this.anatomy === 'object', all = [this.headPart.mesh, this.armPart.mesh, this.bodyPart.mesh, this.feetPart.mesh, this.nails.mesh, ...this.wet.flatMap(w => [w.mesh, w.car]), ...this.faceHair.group, ...Object.values(this.garments).map(g => g.mesh), ...this.mouth.group, ...Object.values(this.clothes?.parts || {}).flatMap(p => [p.mesh, p.hard?.mesh]), this.hair?.mesh, ...(this.jewels ? [this.jewels] : [])].filter(Boolean); for (const m of all) if (off) { if (m.layers.mask !== 32) { m.userData.seen = m.layers.mask; m.layers.set(5); } } else if (m.userData.seen !== undefined) { m.layers.mask = m.userData.seen; delete m.userData.seen; } this.stage.camera.layers.disable(5); this.eu.bare.value = off ? 1 : 0; if (off !== !!this.peeled) { this.peeled = off; this.hideHair = off; if (this.hair) this.hair.mesh.visible = !off; } }
-  // everything in matt clay: because it was chosen as the view, or because a figure without a top is shown as a plain model
-  clay(on) { if (on !== undefined) this.inClay = on; this.stage.clay.value = this.inClay || this.on?.plain ? 1 : 0; }
+  // everything in matt clay, when it was chosen as the view
+  clay(on) { if (on !== undefined) this.inClay = on; this.stage.clay.value = this.inClay ? 1 : 0; }
   // Is this a flat chest? Measured on the body itself, so that a sculpted one counts as well: how far it stands out against the breastbone and over the fold below it, in centimetres.
   // Of 1200 random people, men lie at -1.1 in the middle and women at +.35; nearly all the women and the men with a soft, full chest are above the limit
-  flat() {
+  // lean: a slim waist under a broad chest. There a man's chest stands out because of muscle, which casts a fold below it but does not reach past the breastbone as a soft, full one does
+  flat(lean) {
     const B = this.body, P = B.base, D = B.d.pos, S = this.sculpt.body, sides = this.chestMap ||= [1, -1].map(s => [[10.2, 125.2, 1.6], [1.2, 125.2, 1.4], [10, 119, 1.3]].map(([x, y, r]) => { const L = []; for (let i = 0; i < B.n; i++) if (D[i * 3 + 2] > 3 && Math.hypot(D[i * 3] - s * x, D[i * 3 + 1] - y) < r) L.push(i); return L; }));
     if (S) for (let i = 0; i < B.n; i++) if (S[i * 3 + 2] > 1.2 && D[i * 3 + 2] > 3 && Math.abs(D[i * 3]) < 16 && D[i * 3 + 1] > 118 && D[i * 3 + 1] < 133) return false;
-    const z = L => L.reduce((q, i) => q + P[i * 3 + 2], 0) / L.length; return sides.every(([top, bone, fold]) => { const q = z(top); return q - z(bone) + .25 * (q - z(fold)) < -.55; });
+    const z = L => L.reduce((q, i) => q + P[i * 3 + 2], 0) / L.length; return sides.every(([top, bone, fold]) => { const q = z(top), out = q - z(bone); return out + .25 * (q - z(fold)) < -.55 || (lean && out < -.7); });
   }
   // may this body show a bare chest? Asked at every change, so that it also holds while a slider is moving and while new clothes are being sewn
-  judge(ok) { const f = this.on; this.bareOK = ok; if (!f || f.top !== 'bare' || f.plain === !ok) return; f.plain = !ok; this.w.chest.value = ok ? 1 : 0; this.clay(); this.placeChest(); }
+  judge(ok) { const f = this.on; this.bareOK = ok; if (!f || f.top !== 'bare' || f.plain === !ok) return; f.plain = !ok; const w = this.w, t = plainTop(this.female ? 'f' : 'm'); f.T = { ...TOP.bare, ...(ok ? {} : { fit: t }) }; if (ok) w.top.value.set(0, 0, 0, 0); else { w.top.value.set(...TOPS[t][0]); w.top2.value.set(...TOPS[t][1]); } w.chest.value = ok ? 1 : 0; this.paintFit?.(this.paints); this.placeChest(); }
   // Nipples belong where the chest stands out most to the front and a little to the side, not at one spot of the skin: on a slim man that is higher and farther out than on a heavy one.
   // at: moved by hand, cm outwards and up
   placeChest(at) {
