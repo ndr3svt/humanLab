@@ -36,7 +36,7 @@ export class Poser {
   fit(base) {
     const r = this.rig; this.p.set(base); r.fk(this.p); this.off = {}; for (const k in HANDLES) { const h = HANDLES[k]; if (h.j) { const j = r.J[h.j], o = h.o || [0, 0, 0], a = this.at(j); this.off[k] = this.to(j, a.map((v, i) => v + o[i] * this.m.scale)); } } this.base = this.par.map(i => base[i]); this.size = this.m.scale;
     this.mark = {}; for (const s of 'lr') { const f = r.J[s + '_transversetarsal']; this.mark[s + 'sole'] = [f, this.unaim(f, [0, 1, 0])]; const w = r.J[s + '_wrist'], a = this.at(w), i = this.at(r.J[s + '_index1']), q = this.at(r.J[s + '_pinky1']), n = unit(cross(sub(i, a), sub(q, a))).map(v => s === 'l' ? -v : v); this.mark[s + 'palm'] = [w, this.unaim(w, n)]; }
-    const j = r.J.root, c = r.J.c_spine3, h = r.J.c_head; this.mark.front = [j, this.unaim(j, [0, 0, 1])]; this.mark.up = [j, this.unaim(j, [0, 1, 0])]; this.mark.chest = [c, this.unaim(c, [0, 1, 0])]; this.mark.face = [h, this.unaim(h, [0, 0, 1])]; this.mark.crown = this.unaim(h, [0, 1, 0]);
+    const j = r.J.root, c = r.J.c_spine3, h = r.J.c_head; this.mark.front = [j, this.unaim(j, [0, 0, 1])]; this.mark.up = [j, this.unaim(j, [0, 1, 0])]; this.mark.chest = [c, this.unaim(c, [0, 1, 0])]; this.mark.side = [j, this.unaim(j, [1, 0, 0])]; this.mark.ribs = [c, this.unaim(c, [1, 0, 0])]; this.mark.face = [h, this.unaim(h, [0, 0, 1])]; this.mark.crown = this.unaim(h, [0, 1, 0]);
     this.reach = {}; for (const s of 'lr') { const [a, b, w] = ['_uparm', '_lowarm', '_wrist'].map(n => this.at(r.J[s + n])); this.reach[s] = len(sub(a, b)) + len(sub(b, w)); } this.home = { hips: this.at(j), footL: this.at(r.J.l_foot), footR: this.at(r.J.r_foot) };
   }
   // back to standing at ease, by the way of the search
@@ -77,6 +77,8 @@ export class Poser {
     for (const n in P) { if (n === 'turn') continue; const p = P[n], h = HANDLES[n], a = this.at(J[h.j], this.off[n]); let w = PULL[n] * (p.held ? 1.3 : 1), far = p.floor && !p.held ? 1e6 : p.held ? 14 : 30, b = p.x, jb = -1; if (p.rel && !p.held) { jb = p.rel[0]; b = this.at(jb, p.rel[1]); if (p.rel[2]) b = b.map((v, i) => v + p.rel[2][i]); } const d = sub(a, b); add.point(J[h.j], a, jb, p.rel?.[2] && !p.held ? this.at(jb) : b, w, far, d); }
     if (!P.chest && this.leans) { const a = this.at(J.c_spine3, this.off.chest), b = this.at(J.root); add.point(J.c_spine3, a, J.root, b, .5, 10, sub(sub(a, b), this.leans)); }
     if (P.turn) { add.aim(...this.mark.front, P.turn.f, 26); add.aim(...this.mark.up, P.turn.u, 26); }
+    // who sits down, leans back or bends does not roll over: hips and chest stay level from left to right, unless they are turned on purpose
+    else { add.level(...this.mark.side, 34); add.level(...this.mark.ribs, 16); }
     // feet lie flat on the floor under a leg that stands on them; hands that were put on the floor lie flat too
     for (const s of 'lr') { const f = this.flat[s]; if (f > .01) { add.aim(...this.mark[s + 'sole'], [0, 1, 0], 14 * f); if (this.way[s]) { const a = this.at(J[s + '_ball']), w = this.way[s], c = this.at(J[s + '_foot']), l = this.foot[s]; for (const i of [0, 2]) add.gap(J[s + '_ball'], a, J[s + '_foot'], c, i, w[i] * l, 1.6 * f); } }
       const H = P[s === 'l' ? 'handL' : 'handR'], g = this.palm[s]; if (H && g > .01) add.aim(...this.mark[s + 'palm'], [0, -1, 0], 12 * g);
@@ -105,6 +107,7 @@ export class Poser {
       one: (j, x, y, w) => { cost += w * w * y * y; if (grad) { for (let i = 0; i < n; i++) R[i] = this.move(i, j, x, a)[1]; take(y, w * w); } },
       line: (ja, xa, jb, xb, u, e, w) => { cost += w * w * e * e; if (grad) { for (let i = 0; i < n; i++) { this.move(i, ja, xa, a); this.move(i, jb, xb, b); R[i] = dot(a, u) - dot(b, u); } take(e, w * w); } },
       aim: (j, v, want, w) => { const d = this.aim(j, v), e = sub(d, want); cost += w * w * dot(e, e); if (grad) for (let c = 0; c < 3; c++) { for (let i = 0; i < n; i++) R[i] = this.spin(i, j, d, a)[c]; take(e[c], w * w); } },
+      level: (j, v, w) => { const d = this.aim(j, v), e = d[1]; cost += w * w * e * e; if (grad) { for (let i = 0; i < n; i++) R[i] = this.spin(i, j, d, a)[1]; take(e, w * w); } },
     }; this.rows(add);
     for (let i = 0; i < n; i++) { const d = q[i] - this.base[i], w = this.k[i] ** 2; cost += w * d * d; if (grad) { g[i] += w * d; H[i * n + i] += w; } } return cost;
   }

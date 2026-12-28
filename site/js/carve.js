@@ -26,7 +26,7 @@ export class Carve {
   }
   // changes the places B (x y z each, a face in its resting shape)
   apply(B, { edges = 1, nose = 1, tip = 0, holes = 1 } = {}) {
-    const n = this.n; let N = restNormals(B, this.tri, n); const M = new Float32Array(n);
+    const n = this.n, broad = () => { let m = 0; for (const { i, x, y, z } of this.parts) if (z > 13.1 && abs(x) < 2.05 && y > 157.4 && y < 159.6 && abs(this.N0[i * 3]) > .75) m = max(m, abs(B[i * 3])); return m; }, was = broad(); let N = restNormals(B, this.tri, n); const M = new Float32Array(n);
     for (const { at, st, j, w, gn, ge, R } of this.scales) { const cap = .19 * R; at.forEach((i, o) => { const k = gn[i] * nose * 1.25 + ge[i] * edges * (R > 2 ? 1.45 : .8); if (!k) return; let x = 0, y = 0, z = 0; for (let q = st[o], e = st[o + 1]; q < e; q++) { const v = j[q] * 3, a = w[q]; x += a * B[v]; y += a * B[v + 1]; z += a * B[v + 2]; } const d = ((B[i * 3] - x) * N[i * 3] + (B[i * 3 + 1] - y) * N[i * 3 + 1] + (B[i * 3 + 2] - z) * N[i * 3 + 2]) * k; M[i] += cap * Math.tanh(d / cap); }); }
     for (let i = 0; i < n; i++) if (M[i]) for (let c = 0; c < 3; c++) B[i * 3 + c] += N[i * 3 + c] * M[i];
     // the nose itself. Its middle line may lie to one side
@@ -39,6 +39,8 @@ export class Carve {
       B[o + 1] += .16 * holes * wing * S(158.7, 158.0, y) + .17 * holes * under * S(1.75, 1.15, e) * S(.55, 1.0, ax);
       // the openings: pushed in along a way that leads up and back
       if (under > .01) { const k = max(.2, holes), q = oval(x, this.P[o + 2], .75 + .25 * k)[0], deep = under * S(1.06, .55, q); B[o + 1] += deep * .80; B[o + 2] -= deep * .22; B[o] -= s * deep * .10; const rim = under * exp(-(((q - 1.22) / .16) ** 2)); B[o + 1] -= rim * .035; } }
+    // sharper wings stand out further; the nose keeps the width that was measured
+    const wide = was - broad(); for (const { i, x, y } of this.parts) { const ax = abs(x); B[i * 3] += (x < 0 ? -1 : 1) * wide * S(.7, 1.7, ax) * (1 - S(2.1, 2.8, ax)) * S(156.6, 157.6, y) * (1 - S(159.6, 161.2, y)); }
     return B;
   }
 }

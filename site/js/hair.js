@@ -18,7 +18,7 @@ export class Arcs {
 export class FaceHair {
   constructor(stage, u, head, eyes) {
     this.head = head; this.eyes = eyes; const R = rng(5), roots = this.roots = new Roots(head.d, 1), n = 1900, ink = hairColor(u); this.list = [];
-    this.br = new Arcs(stage, u, n, 5, { open: .85, alpha: .92, rough: [.34, .38], shift: .05, shine: .7, color: hairColor(u, .95), tip: t => float(1).sub(t).mul(1.35).clamp().pow(.7) });
+    this.br = new Arcs(stage, u, n, 5, { open: .85, alpha: .92, rough: [.34, .38], shift: .05, shine: .7, color: hairColor({ ...u, grey: u.grey.mul(1.2).sub(.45).max(0) } /* brows turn grey years after the head */, .95), tip: t => float(1).sub(t).mul(1.35).clamp().pow(.7) });
     for (let i = 0; i < n; i++) { const r = roots.pick(R), p = roots.at(r, head.d.pos), s = Math.sign(p[0]), x = (Math.abs(p[0]) - 1.35) / 4.2, up = Math.max(0, 1 - x * 2.4) * .95 + .12, below = (p[1] - (164.05 + .85 * Math.sin(Math.min(1, Math.max(0, x)) * 2.25) - .55 * x ** 3)) * 1.3;
       this.list.push({ r, d: V.norm([s * (.35 + .75 * Math.min(1, x * 2.6)), up - below * .9 - .25 * Math.max(0, x - .55) + (R() - .5) * .22, -.12 - .45 * x]), L: (.42 + .42 * R()) * (1 - .38 * Math.max(0, x - .4)), w: .0043 + .0026 * R(), h: .02 + .05 * R(), z: R(),
         // the skin's own map draws a high arch, as if somebody was surprised: the hairs lie a third flatter, and the brow is a little fuller at its lower edge

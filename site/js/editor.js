@@ -15,7 +15,8 @@ import { hairPane } from './ui/hair.js';
 import { handRows, nailRows, teethRows, fingerRows } from './ui/hands.js';
 import { fileRows, fileName, save } from './ui/file.js';
 import { photoRows } from './ui/photo.js';
-const TABS = ['Body', 'Face', 'Sculpt', 'Skin', 'Makeup', 'Eyes', 'Hair', 'Clothes', 'Expression', 'Pose', 'Actions', 'Animate', 'Light'];
+import { peoplePane } from './ui/people.js';
+const TABS = ['Body', 'Face', 'Sculpt', 'Skin', 'Makeup', 'Eyes', 'Hair', 'Clothes', 'Expression', 'Pose', 'Actions', 'Animate', 'People', 'Light'];
 const EXP = [['Brows', { 'Inner brows up': 'innerBrowRaiser', 'Outer brows up': 'outerBrowRaiser', 'Brows together': 'browLowerer' }], ['Eyes and nose', { 'Eyes closed': 'eyesClosed', 'Eyes wide': 'upperLidRaiser', 'Squint': 'lidTightener', 'Cheeks up': 'cheekRaiser', 'Nose wrinkle': 'noseWrinkler', 'Nostrils flared': 'nostrilDilator' }], ['Mouth', { 'Smile': 'lipCornerPuller', 'Corners down': 'lipCornerDepressor', 'Dimples': 'dimpler', 'Upper lip up': 'upperLipRaiser', 'Lower lip down': 'lowerLipDepressor', 'Lips stretched': 'lipStretcher', 'Pucker': 'lipPucker', 'Funnel': 'lipFunneler', 'Lips pressed': 'lipPressor', 'Lips rolled in': 'lipSuck', 'Smile lines': 'nasolabialFurrow' }], ['Jaw and cheeks', { 'Jaw open': 'jawDrop', 'Jaw forward': 'jawThrust', 'Jaw left': 'jawSidewaysLeft', 'Jaw right': 'jawSidewaysRight', 'Chin up': 'chinRaiser', 'Cheeks puffed': 'cheekPuff', 'Cheeks sucked in': 'cheekSuck' }]];
 export class Editor {
   constructor(lab, rig, input, root) {
@@ -38,7 +39,7 @@ export class Editor {
   shot(k) { this.rig.shot(k); this.root.querySelectorAll('[data-shot]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shot === (k === 'room' ? 'full' : k))); }
   show(t) {
     const was = this.tab; this.tab = t; for (const x of TABS) { const on = x === t, id = x.toLowerCase(), b = this.$('#tab-' + id); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; this.$('#pane-' + id).hidden = !on; } this.mark(true); this.$('#panes').scrollTop = 0; this.root.dataset.tab = t;
-    if (this.root.classList.contains('folded')) this.$('#fold').click(); const want = { Body: 'full', Clothes: 'full', Pose: 'full', Actions: 'full', Face: 'portrait', Skin: 'portrait', Makeup: 'portrait', Hair: 'portrait', Expression: 'portrait', Eyes: 'eyes' }[t]; if (want) this.shot(t === 'Actions' && innerWidth > 760 ? 'room' : want); this.poseMode(t === 'Pose' && this.posing); for (const f of this.tabHooks) f(t, was);
+    if (this.root.classList.contains('folded')) this.$('#fold').click(); const want = { Body: 'full', Clothes: 'full', Pose: 'full', Actions: 'full', Face: 'portrait', Skin: 'portrait', Makeup: 'portrait', Hair: 'portrait', Expression: 'portrait', People: 'portrait', Eyes: 'eyes' }[t]; if (want) this.shot(t === 'Actions' && innerWidth > 760 ? 'room' : want); this.poseMode(t === 'Pose' && this.posing); for (const f of this.tabHooks) f(t, was);
   }
   // the menu is a slider too: its dot rests under the open section
   mark(move) { const b = this.$('#tab-' + this.tab.toLowerCase()), n = this.$('#nav'), x = b.offsetLeft + b.offsetWidth / 2; this.$('#tabs').style.setProperty('--x', x + 'px'); if (move) n.scrollLeft = x - n.clientWidth / 2; }
@@ -47,9 +48,9 @@ export class Editor {
   // a slider is held, or was let go a moment ago
   get using() { return this.held || performance.now() - (this.touched || -1e9) < 1400; }
   edit(fn, live) { this.touched = performance.now(); const o = structuredClone(this.lab.r); fn(this.lab.r); if (live) this.lab.dragging = true; this.lab.apply(o); if (!live) this.commit(); else this.live(); }
-  commit() { if (this.lab.dragging) this.lab.finishDrag(); const n = JSON.stringify(this.lab.recipe()); if (n !== this.last) { this.undo.push(this.last); if (this.undo.length > 100) this.undo.shift(); this.redo.length = 0; this.last = n; } this.refresh(); this.onChange?.(this.lab.recipe()); }
-  set(r, msg) { this.lab.load(r); this.commit(); if (msg) this.say(msg); }
-  step(a, b) { if (!a.length) return; b.push(this.last); this.last = a.pop(); this.lab.load(this.last); this.refresh(); this.onChange?.(this.lab.recipe()); }
+  commit() { if (this.lab.dragging) this.lab.finishDrag(); const n = JSON.stringify(this.lab.recipe()); if (n !== this.last) { this.undo.push(this.last); if (this.undo.length > 100) this.undo.shift(); this.redo.length = 0; this.last = n; } this.refresh(); this.onChange?.(this.lab.recipe()); this.changed?.(this.lab.recipe()); }
+  set(r, msg) { this.member = false; this.lab.load(r); this.commit(); if (msg) this.say(msg); }
+  step(a, b) { if (!a.length) return; b.push(this.last); this.last = a.pop(); this.lab.load(this.last); this.refresh(); this.onChange?.(this.lab.recipe()); this.changed?.(this.lab.recipe()); }
   live() { for (const f of this.sync) f(); }
   refresh() { this.live(); this.$('#undo').disabled = !this.undo.length; this.$('#redo').disabled = !this.redo.length; const t = this.$('#json'); if (t && document.activeElement !== t) t.value = JSON.stringify(this.lab.recipe(), null, 1); }
   // --- controls
@@ -83,6 +84,7 @@ export class Editor {
     return [words(A.filter(a => !a.sport)), this.h('Exercise'), words(A.filter(a => a.sport && !curls.includes(a))), el('div', { class: 'opt' }, el('span', { class: 'lab' }, 'Curls'), el('div', { class: 'pick', role: 'group', 'aria-label': 'Curls' }, ...curls.map(a => el('button', { onclick: () => go(a.id) }, a.label.replace('Curls ', ''))))), this.choice('Show', [['final', 'Skin'], ['muscles', 'Muscles'], ['bones', 'Bones']], () => this.view, v => this.setView(v)), el('p', { class: 'note' }, 'Muscles glow as they work. How hard follows from the pose, the speed, the floor and what is in the hands.'),
       el('h2', { class: 'keys' }, 'Move'), el('p', { class: 'note keys' }, 'WASD or arrow keys walk, Shift runs, Space jumps. On touch, use the thumb stick: push it to the edge to run.'), this.h('Look at'), this.look('Look at', [['mug', 'Mug']])]; }
   pAnimate() { return animatePane(this); }
+  pPeople() { return peoplePane(this); }
   pLight() {
     const h = this.lab.human, views = [['final', 'Final'], ['muscles', 'Muscles'], ['bones', 'Bones'], ['clay', 'Clay'], ['wire', 'Wireframe'], ['joints', 'Joints']];
     const cp = el('div', { class: 'pick' }, el('button', { onclick: async () => { try { await navigator.clipboard.writeText(this.$('#json').value); this.say('Recipe copied'); } catch { this.$('#json').select(); this.say('Select all and copy the text above'); } } }, 'Copy'), el('button', { onclick: () => { try { this.set(normalise(this.$('#json').value), 'Recipe loaded'); } catch (e) { this.say(e instanceof SyntaxError ? 'That text is not valid JSON.' : e.message); } } }, 'Load'), el('button', { onclick: async () => { try { await save(fileName(this.lab.r) + '.json', JSON.stringify(this.lab.recipe(), null, 1), 'application/json'); } catch { this.say('Download was not allowed. Copy the recipe instead.'); } } }, 'Save'));

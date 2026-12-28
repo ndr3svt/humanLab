@@ -19,7 +19,35 @@
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
-What is new compared with `airy-realism-enhanced`:
+### What people said, and what changed
+
+The first feedback on this branch, from the page itself, from Reddit and from [issue #9](https://github.com/ndr3svt/humanLab/issues/9). Every problem was reproduced and measured first. "Before" is
+commit `26d2b35`, measured with the same scripts.
+
+| ![Ten people before, below them the same ten now](docs/media/living-faces.jpg) |
+| :---: |
+| The default man and woman and eight random people, before (top) and now (bottom), from the same camera |
+| ![Noses from below, from the front and from the side, before and now](docs/media/living-noses.jpg) |
+| Noses had no openings and only round shapes. Now they have nostrils, a back with edges and a tip that differs from person to person |
+| ![Nine poses set with the handles](docs/media/living-poses.jpg) |
+| Poses set with the handles of the Pose tab alone |
+
+| Said | Now | Before → now |
+| --- | --- | --- |
+| Body and clothes shake | One clock with fixed steps of 1/60 s for body, clothes and hair; walk and run solved again so that the upper body only takes slow waves; the head is held level (`clock.js`, `motion.js`) | Head in a walk nods 5.3 → 1.5°, tilts 11.3 → 3.3°. At uneven frame times it was drawn 15.1 → 2.6 mm from where it belongs, in a run 38.5 → 3.6 mm |
+| Poses twitch when pulled too far | One solver for the whole body, which comes to rest (`pose.js`) | 0 mm of movement in 10 s in nine poses on three bodies |
+| Feet do not hold on to the floor | Feet stay where they landed in starts, stops and slow steps | One foot slid 45 → 2.4 cm in a slow walk, 21 → 2.6 cm in a walk, 30 → 16 cm when turning round, where it swivels on the ball |
+| More to hold on to in poses | Fourteen handles: head, gaze, chest, back, hips, turn, hands, elbows, knees, feet. Hands, hips, back and head rest on the floor | Fold, downward dog, roll down, sitting, lying and leaning work at 152, 172 and 196 cm |
+| Torn shorts, skin like clay (issue #9) | The levels of a pattern were put in the wrong order. After sewing every piece is checked. Instead of clay, whoever may not be bare gets a plain top | 12 → 0 torn of 36 fittings |
+| Faces like a cartoon | Proportions follow measured people, noses and jaws have edges, and faces differ more. Face tab, Edges | See `tools/faces.mjs` below |
+| Skin and eyes | Iris with depth, vessels in the white, pores, fine hair on the forearms | 238 KB less to load |
+| The editor gets in the way | Eyes and fidgeting rest while a slider is used. An action chosen while sitting stands up first | |
+| Skin shows through clothes | Covered skin is left out while the body is being changed | In 42 slider ends 0 after letting go; while the slider is still held, 5 of them show up to 1.9 % of the covered skin |
+| Sets of people for a game | People tab: make up to 32, look through them, keep the good ones, change any of them, save all in one JSON file | |
+
+Not done: one foot tucked behind the other knee in the standing fold. The run still needs 6.2 % of the body weight in forces no floor could give (goal: below 5). None of this has been timed on a graphics card.
+
+What was new compared with `airy-realism-enhanced`:
 
 | Step | |
 | --- | --- |
@@ -278,6 +306,7 @@ Every field is optional; what is missing comes from the default person, and numb
 | `scale` | `height` in cm (145 to 205); `legs`, `arms`, `shoulders`, `hands`, `fingers`, `neck` from -1 to 1 |
 | `photo` | `true` if the face came from a photo: the person then always wears at least a T-shirt and trousers or a dress |
 | `skin` | `tone` (0.15 to 10), `redness`, `freckles`, `moles`, `stubble`, `oil`, `relief`, `veins`, `lips`, `sun`; `nippleOut`, `nippleUp` in cm move the nipples of a bare chest away from where this body has them |
+| `face` | How hard the edges of a face are: `edges` and `nose` from 0 (soft) to 2.2 (carved), `tip` of the nose from -1 (narrow) to 1 (broad), `holes` (nostrils) from 0 to 1.8 |
 | `sculpt` | What was shaped by hand, per part (`head`, `body`, `arms`, `feet`): moved points as compressed text. The editor writes it |
 | `makeup` | Amounts from 0 to 1 (`base`, `blush`, `contour`, `light`, `shadow`, `shimmer`, `liner`, `wing`, `kohl`, `mascara`, `lip`, `gloss`, `nails`, `nailGloss`) and colours (`blushColor`, `shadowColor`, `shadowDeep`, `linerColor`, `lipColor`, `nailColor`) |
 | `hair.style` | `bald`, `buzz`, `crop`, `swept`, `curly`, `coils`, `bob`, `long`, `waves`, `pony`, `bun` |
@@ -298,6 +327,8 @@ Every field is optional; what is missing comes from the default person, and numb
 | `hands.l`, `hands.r` | `relaxed`, `flat`, `open`, `fist`, `point`, `grip`, `pinch`; `fingers.l`, `fingers.r` bend or stretch every finger on top of that |
 | `expr` | Any of the 72 expression shapes, 0 to 1. A name without `_L` or `_R` drives both sides |
 | `light` | `studio`, `grey`, `window`, `daylight`, `golden`, `night` |
+
+A set of people from the People tab is `{ "version": 1, "people": [recipe, …] }`. In a game: `lab.load(set.people[i])`.
 
 ### Recording a clip
 
@@ -337,7 +368,7 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 | `site/js/hair/` | Combing, the hair engine, brushes, drawing hairs and the light between them |
 | `site/js/out/` | The person as a GLB file |
 | `site/js/photo/` | A face from a photo |
-| `site/js/ui/` | What the tabs show: Sculpt, Makeup, Hair, Clothes with the pattern sheet, hands, photo and 3D file; the axes and the ruler |
+| `site/js/ui/` | What the tabs show: Sculpt, Makeup, Hair, Clothes with the pattern sheet, hands, photo, sets of people and 3D file; the axes and the ruler |
 | `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/`; `physics/` is the C behind `physics.bin`, `mesh/` that behind `mesh.bin`, `solve/` finds the movements, `anatomy/` fits muscles and bones into the body |
 | `tools/` | Local server and headless-Chrome screenshot scripts used for checking |
 | `docs/media/` | Pictures and clips in this README |
@@ -484,7 +515,7 @@ the numbers for photos come from pictures of invented people.
 | Check | Result |
 | --- | --- |
 | **New in this branch, next to people** (`pipeline/measure.mjs`; the same script on `airy-realism-enhanced` in brackets) | |
-| Force that no floor could give, share of the body weight | walk 0.6 % (7.2 %), run 6.2 % (51.5 %, goal below 5), jump 2.5 %, other exercises below 0.5 % |
+| Force that no floor could give, share of the body weight | walk 3.1 % (7.2 %), run 6.2 % (51.5 %, goal below 5), jump 2.5 %, other exercises below 0.5 % |
 | Soles on the floor in a walk: left, right, both, neither | 58, 61, 19 and 0 % of a stride (47, 43, 0 and 9 %); people: about 60, 60, 20 and 0 % |
 | The same in a run | 34, 33, 0 and 34 % (19, 12, 0 and 69 %); people: 35 to 40 each |
 | Knee when the heel lands | bent by 4 to 7° (24 to 30°); people below 10° |
@@ -493,7 +524,13 @@ the numbers for photos come from pictures of invented people.
 | Points on torso and legs | 16,645, 1 cm apart (4,217, 1.9 cm) |
 | Calf inside the thigh with the knee bent by 117°, forearm inside the upper arm at 143° | 0.1 cm each (3.8 and 4.0 cm) |
 | Upper arm at a right angle with 1 and with 10 kg | 33.3 and 34.6 cm around, volume 2.8 % larger, biceps at 17 and 62 % |
-| Data before the first picture | 31.3 MB (31.2 MB), muscles and bones 1.4 MB more when they are asked for |
+| Data before the first picture | 31.1 MB (31.2 MB), muscles and bones 1.4 MB more when they are asked for |
+| Head and clothes at 144, 60, 30, 20 and uneven frames per second (`tools/steady.mjs`) | walking off by at most 2.6 mm on average, running 3.6 mm |
+| Feet in eight kinds of steps (`tools/ground.mjs`) | lowest 0.05 cm under the floor; the lower foot at most 2.3 cm above it, when turning from standing |
+| Nine poses and handles held at their limits, on three bodies (`tools/poses.mjs`) | at rest after at most 2.5 s, at the limits after 3.5 s; skin pressed at most 1.2 cm into the floor (once 2.4 cm), 2.6 cm at the limits. Sitting, lying and leaning tried from seven moments of idling: the right way up in 63 of 63 |
+| Shorts at the ends of height and leg length, 36 fittings (`tools/fit.mjs ends`) | none torn; waistband front and back at most 1.8 cm apart |
+| Faces of 240 random people against published measurements (`tools/faces.mjs`), men and women in mm | nose width 37.1 and 32.9 (published 36.6 and 31.2), lower face 67.4 and 64.4 (66.8 and 66.0), mouth 53.4 and 49.1 (51.1 and 47.3), lips 15.0 and 14.6 high (13.1 and 11.8) |
+| Skin through clothes while a body slider is dragged (`tools/through.mjs`) | 42 slider ends in three outfits: none after letting go; while still held 5 show between 0.7 and 1.9 % of the covered skin, at most 0.63 cm outside |
 | **Checks from before.** Those with \* have not been repeated in this branch | |
 | JavaScript body against Meta's model, 20 random poses \* | at most 0.011 cm apart |
 | Drift of a planted foot: idle, walk, run, turn, stop, on flat ground and over a step (`pipeline/test_motion.mjs`) | at most 0.68 cm, 0.88 cm when turning on the spot |
@@ -527,6 +564,8 @@ the numbers for photos come from pictures of invented people.
 | One whole frame: page, physics and 4 ms set aside for drawing; standing, walking, running | T-shirt, jeans, trainers: 22 to 25, 35 to 40, 47 ms (36, 47, 56 ms). Sports top and leggings: 18, 24, 27 ms (painted: 16, 16, 18 ms) |
 | Sewing an outfit / combing a style, same machine \* | 1.2 to 4 s / 0.5 to 1.1 s |
 | Reading a photo, same machine without a GPU \* | about 4 s, on top of fetching the face tracker once |
+
+Published face measurements: [Menéndez López-Mateos et al. 2019](https://bmcoralhealth.biomedcentral.com/articles/10.1186/s12903-019-0898-y) for faces, [PMC3482776](https://pmc.ncbi.nlm.nih.gov/articles/PMC3482776/) for eyes.
 
 ## Contributing
 

@@ -9,6 +9,7 @@
    lab.setEmotion('happy')     neutral, happy, sad, angry, afraid, tired: face, posture and gait together
    const t = await lab.animate()   movement from a camera, a video or a recording: t.camera(), t.video(file), t.play(json)
    lab.update(dt)              advance the character and draw; lab.recipe() returns the current JSON
+   a set of people from the People tab is { version, people: [recipe, ...] }: lab.load(set.people[i])
    Register your own action: ACTIONS.salute = { mask: 'arm', dur: 2, label: 'Salute', tick(a, c) { c.reach('r', {...}) } } */
 import { Stage, THREE, T } from './gfx.js';
 import { Human } from './human.js';
