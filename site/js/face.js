@@ -17,7 +17,8 @@ export class Face {
   setEmotion(n, strength = 1) { if (EMOTIONS[n]) { this.target = n; this.strength = strength; } }
   // want: [yaw, pitch] of the gaze target relative to the head, radians
   update(dt, want = [0, 0]) {
-    this.t += dt; const o = this.out, t = this.t, k = 1 - Math.exp(-dt * 3.2);
+    // rest: 1 while somebody works on this face: then eyes and features keep still
+    const rest = this.rest || 0; this.t += dt * (1 - rest); if (rest > .3) { this.sac = [0, 0]; this.nextSac = Math.max(this.nextSac, .4); this.nextBlink = Math.max(this.nextBlink, .5); } const o = this.out, t = this.t, k = 1 - Math.exp(-dt * 3.2);
     for (const n in EMOTIONS) { const g = n === this.target ? 1 : 0; this.emo[n] = (this.emo[n] || 0) + (g - (this.emo[n] || 0)) * k; }
     o.fill(0); for (const n in this.emo) { const w = this.emo[n] * (n === 'neutral' ? 1 : this.strength); if (w > .002) { const e = this.emoE[n]; for (let i = 0; i < 72; i++) o[i] += e[i] * w; } }
     if (this.auto) {

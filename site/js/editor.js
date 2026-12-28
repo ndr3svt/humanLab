@@ -31,7 +31,7 @@ export class Editor {
     const shots = this.$('#shots'); for (const [k, n] of [['full', 'Full body'], ['portrait', 'Portrait'], ['hands', 'Hands'], ['eyes', 'Eyes']]) shots.append(el('button', { 'data-shot': k, 'aria-pressed': k === 'full', onclick: () => this.shot(k) }, n));
     this.$('#undo').onclick = () => this.step(this.undo, this.redo); this.$('#redo').onclick = () => this.step(this.redo, this.undo); this.$('#random').onclick = () => this.set(randomPerson(), 'New person'); this.$('#reset').onclick = () => this.set(DEFAULT, 'Back to the default person');
     addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/TEXTAREA/.test(e.target.tagName) && !(e.target.tagName === 'INPUT' && e.target.type !== 'range')) { e.preventDefault(); e.shiftKey ? this.step(this.redo, this.undo) : this.step(this.undo, this.redo); } });
-    this.$('#fold').onclick = () => { const c = this.root.classList.toggle('folded'); this.$('#fold').setAttribute('aria-expanded', !c); this.$('#fold').textContent = c ? 'Edit' : 'Hide'; this.onResize?.(); this.mark(true); }; this.handles(); this.refresh();
+    this.$('#fold').onclick = () => { const c = this.root.classList.toggle('folded'); this.$('#fold').setAttribute('aria-expanded', !c); this.$('#fold').textContent = c ? 'Edit' : 'Hide'; this.onResize?.(); this.mark(true); }; { const P = this.$('#panes'), end = () => { if (this.held) { this.held = false; this.touched = performance.now(); } }; P.addEventListener('pointerdown', e => { if (e.target.type === 'range') this.held = true; }); addEventListener('pointerup', end); addEventListener('pointercancel', end); } this.handles(); this.refresh();
   }
   // so that one sees what a slider does: only while the camera still stands where the tab has put it
   see(k) { const r = this.rig; if (r.mode !== k && r.mode !== 'full' && r.off.length() < 15 && r.d < 130) this.shot(k); }
@@ -44,7 +44,9 @@ export class Editor {
   mark(move) { const b = this.$('#tab-' + this.tab.toLowerCase()), n = this.$('#nav'), x = b.offsetLeft + b.offsetWidth / 2; this.$('#tabs').style.setProperty('--x', x + 'px'); if (move) n.scrollLeft = x - n.clientWidth / 2; }
   say(t) { const s = this.$('#say'); s.textContent = t; clearTimeout(this.st); this.st = setTimeout(() => s.textContent = '', 4500); }
   // --- state
-  edit(fn, live) { const o = structuredClone(this.lab.r); fn(this.lab.r); if (live) this.lab.dragging = true; this.lab.apply(o); if (!live) this.commit(); else this.live(); }
+  // a slider is held, or was let go a moment ago
+  get using() { return this.held || performance.now() - (this.touched || -1e9) < 1400; }
+  edit(fn, live) { this.touched = performance.now(); const o = structuredClone(this.lab.r); fn(this.lab.r); if (live) this.lab.dragging = true; this.lab.apply(o); if (!live) this.commit(); else this.live(); }
   commit() { if (this.lab.dragging) this.lab.finishDrag(); const n = JSON.stringify(this.lab.recipe()); if (n !== this.last) { this.undo.push(this.last); if (this.undo.length > 100) this.undo.shift(); this.redo.length = 0; this.last = n; } this.refresh(); this.onChange?.(this.lab.recipe()); }
   set(r, msg) { this.lab.load(r); this.commit(); if (msg) this.say(msg); }
   step(a, b) { if (!a.length) return; b.push(this.last); this.last = a.pop(); this.lab.load(this.last); this.refresh(); this.onChange?.(this.lab.recipe()); }
