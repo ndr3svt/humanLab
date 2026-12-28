@@ -5,6 +5,7 @@ import { HANDS, blendHand, applyHand } from './hands.js';
 import { EMOTIONS } from './face.js';
 import { girdleAt, lifted, shrug } from './posture.js';
 const S = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (dt, r) => 1 - Math.exp(-dt * r), lerp = (a, b, t) => a + (b - a) * t;
+const STILL = .75;      // how much of the trunk's rocking the neck takes out
 export const ANKLE = 7.39, BALL = 2.08, HIP = 87.9;
 const UP = n => /^(spine|neck|head|[lr]_(clav|uparm|elbow|lowarm|wrist|thumb|index|middle|ring|pinky))/.test(n);
 export class Motion {
@@ -93,13 +94,16 @@ export class Motion {
     const r = this.rig, P = r.P; let yaw = 0, pit = 0; const A = this.act; r.fk(p); const c = r.J.c_head, eye = this.J('c_head'); eye[1] += 8.8; eye[2] += 7;
     const j = c * 4, [x, y, z, w] = r.q.subarray(j, j + 4), h0 = this.h0 ||= (() => { const q = new Float32Array(204), a = r.q.slice(j, j + 4); return null; })();
     // facing of the animated head in the body frame
-    const e = this.restHead, m = [w * -e[0] + x * e[3] + y * -e[2] - z * -e[1], w * -e[1] - x * -e[2] + y * e[3] + z * -e[0], w * -e[2] + x * -e[1] - y * -e[0] + z * e[3], w * e[3] - x * -e[0] - y * -e[1] - z * -e[2]], f = [2 * (m[0] * m[2] + m[3] * m[1]), 2 * (m[1] * m[2] - m[3] * m[0]), 1 - 2 * (m[0] * m[0] + m[1] * m[1])], hy = Math.atan2(f[0], f[2]), hp = Math.asin(clamp(f[1], -1, 1));
+    const e = this.restHead, m = [w * -e[0] + x * e[3] + y * -e[2] - z * -e[1], w * -e[1] - x * -e[2] + y * e[3] + z * -e[0], w * -e[2] + x * -e[1] - y * -e[0] + z * e[3], w * e[3] - x * -e[0] - y * -e[1] - z * -e[2]], f = [2 * (m[0] * m[2] + m[3] * m[1]), 2 * (m[1] * m[2] - m[3] * m[0]), 1 - 2 * (m[0] * m[0] + m[1] * m[1])], facing = [Math.atan2(f[0], f[2]), Math.asin(clamp(f[1], -1, 1))]; let [hy, hp] = facing;
     const L = this.user?.head || this.look; let seen = 0; if (L) { const t = this.toLocal(L), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); seen = Math.abs(yaw) < 1.75 ? 1 : 0; }
     const wLook = seen * (A?.def.look ?? 1) * (1 - (this.track?.headW || 0)); if (!wLook) { yaw = hy; pit = hp * .7; }
     // the eyes jump first, the head follows on a critically damped spring and stops a little short
     const tx = clamp((yaw - hy) * .78 * (wLook || .0), -1.15, 1.15), ty = clamp((pit - hp) * .55 * (wLook || .0), -.45, .45); for (const [i, t] of [[0, tx], [1, ty]]) { const kf = 34, g = this.headAim[i] - t; this.headV[i] += (-kf * g - 2 * Math.sqrt(kf) * this.headV[i]) * dt; this.headAim[i] += this.headV[i] * dt; }
     const hs = this.hs, sg = (n, a) => hs[n][a] || 1; const ay = this.headAim[0], ap = -this.headAim[1]; const add = (n, v) => { const i = P[n]; p[i] = clamp(p[i] + v, r.lim[i * 2], r.lim[i * 2 + 1]); };
     add('spine_twist1', ay * .16 / sg('spine_twist1', 1)); add('neck_twist', ay * .42 / sg('neck_twist', 1)); add('head_twist', ay * .42 / sg('head_twist', 1)); add('neck_bend', ap * .45 / sg('neck_bend', 0)); add('head_bend', ap * .55 / sg('head_bend', 0));
+    // Whoever walks carries the head still on a trunk that rocks: the neck takes out most of what is quick, slow turns and bends stay (as in Pozzo et al. 1990)
+    { const rl = Math.asin(clamp(2 * (m[0] * m[1] + m[3] * m[2]), -1, 1)), now = [hy, hp, rl], K = this.calm ||= now.slice(), busy = A ? A.w * (1 - (A.def.look ?? 1)) : 0, g = STILL * (1 - (this.track?.headW || 0)) * (1 - busy), o = now.map((v, i) => { K[i] += wrap(v - K[i]) * damp(dt, 1.4); return clamp(-wrap(v - K[i]) * g, -.35, .35); });
+      for (const [n, c, i, w] of [['neck_twist', 1, 0, .5], ['head_twist', 1, 0, .5], ['neck_bend', 0, 1, -.5], ['head_bend', 0, 1, -.5], ['neck_lean', 2, 2, .55], ['head_lean', 2, 2, .45]]) add(n, o[i] * w / sg(n, c)); hy += o[0]; hp += o[1]; if (!wLook) { yaw = hy; pit = hp * .7; } }
     // a glance: the eyes alone go somewhere else
     if (this.glance) { const t = this.toLocal(this.glance), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); }
     this.gaze = [clamp(yaw - hy - ay, -.70, .70), clamp(pit - hp + ap, -.50, .42)];

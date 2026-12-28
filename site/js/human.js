@@ -31,6 +31,7 @@ import { Edits } from './hair/edits.js';
 import { V, hairline } from './hair/grow.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
 import { Ways, SHAPES } from './ways.js';
+import { Clock, STEP, blend } from './clock.js';
 
 // the band that holds a tail or a bun
 function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
@@ -105,7 +106,7 @@ export class Human {
   // after a stroke on the face: eyes, teeth and lashes find their place again
   refit() { const D = this.D.head; this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]); for (const e of this.eyes) e.R -= .03; this.mouth.fit(); }
   // stand still for the sculptor. arms: also hold them away from the body
-  hold(dt, arms) { this.settle(); this.held ||= Float32Array.from(this.p.subarray(0, 136)); const k = this.heldK = Math.min(1, Math.max(0, (this.heldK || 0) + (arms ? 1 : -1) * dt * 2.5)), e = k * k * (3 - 2 * k); for (let i = 0; i < 136; i++) this.p[i] = this.held[i] * (1 - e); this.live = true; this.dt = dt; this.refresh(); return k > 0 && k < 1; }
+  hold(dt, arms) { this.settle(); this.held ||= Float32Array.from(this.p.subarray(0, 136)); const k = this.heldK = Math.min(1, Math.max(0, (this.heldK || 0) + (arms ? 1 : -1) * dt * 2.5)), e = k * k * (3 - 2 * k); for (let i = 0; i < 136; i++) this.p[i] = this.held[i] * (1 - e); this.live = true; this.passed = this.dt = dt; this.refresh(); return k > 0 && k < 1; }
   release() { this.held = null; this.heldK = 0; this.motion.resume(this.p); }
   fitGarment(p) { const m = p.m; m.src = p.item.tuck ? m.d.posT : m.d.pos; m.identity(this.coef); m.pos.set(m.src); }
   // ---- wardrobe. Shoes are loaded, everything else is cut, sewn and draped for this body; until it is ready the old outfit stays on
@@ -200,7 +201,7 @@ export class Human {
   async person() { const k = this.shape + '|' + this.sculptAt; if (this.sized !== k) { this.sized = k; await this.clothes.person(); } }
   // leg length and hip height of the current body, so that the clips fit any stature
   measureLegs() { const r = this.rig, p = new Float32Array(NP); for (let i = 136; i < NP; i++) p[i] = this.p[i]; r.fk(p); const t = r.t, J = r.J, d = (a, b) => Math.hypot(t[J[a] * 3] - t[J[b] * 3], t[J[a] * 3 + 1] - t[J[b] * 3 + 1], t[J[a] * 3 + 2] - t[J[b] * 3 + 2]), m = this.motion; m.legLen = d('l_upleg', 'l_lowleg') + d('l_lowleg', 'l_foot'); m.scale = m.legLen / 84.03; { const a = J.l_foot * 3, b = J.l_ball * 3; m.footLen = Math.hypot(t[a] - t[b], t[a + 2] - t[b + 2]); } m.hipFix = (1 - m.scale) * ANKLE; this.shoulderX = t[J.l_uparm * 3]; const j = J.c_head * 4; m.restHead = Array.from(r.q.subarray(j, j + 4)); }
-  update(dt) { this.settle(); this.think(dt); this.show(); }
+  update(dt) { this.settle(); this.think(dt); this.passed = dt; this.show(); }
   // the next moment: actions, movement, face. Nothing is drawn yet
   think(dt) { this.live = true; this.dt = dt; const m = this.motion, f = this.face; m.emo = f.emo; this.actions?.update(dt); this.tracker?.update(dt); m.update(dt, this.p, f); this.expr.set(f.update(dt, m.gaze)); this.gaze.yaw = f.gaze[0]; this.gaze.pitch = f.gaze[1]; this.gaze.verge = .018; this.flush = f.flush; this.swing = [...m.sway]; }
   show(led) {
@@ -208,14 +209,20 @@ export class Human {
     this.group.position.set(m.pos.x, m.pos.y, m.pos.z); this.group.rotation.y = m.yaw; this.group.updateMatrixWorld(true); this.led = led; this.refresh(); this.led = false; if (this.actions?.holding) this.actions.hold(); { const A = this.actions, on = !!A?.cur?.def.weights; if (on || this.armed) A.bells(on ? A.cur : null); this.armed = on; }
   }
   // ---- Two moments at once: while the physics thread works out the clothes for the pose after this one, the page builds and draws this one, and neither waits for the other.
-  // What is on show and what comes next differ in little: the pose, where the person is, face and eyes. That little is put aside and taken out again
+  // Body and clothes advance in equal steps (clock.js), and what is on show lies between two of them. What is on show and what was thought of last differ in little: the pose, where
+  // the person is, face and eyes. That little is put aside and taken out again
   lead(dt) {
-    const C = this.clothes; if (!C?.w || C.claims || !(C.any || C.strands)) return this.update(dt); if (this.later) this.put(this.later); const now = this.aside(this.nowAt ||= {}); this.think(dt);
-    const r = this.rig; r.fk(this.p); r.updateBones(); C.send(dt, this.useCorrectives ? r.activations() : null); this.later = this.aside(this.laterAt ||= {}); this.put(now); this.show(true);
+    const C = this.clothes, m = this.motion, led = !!(C?.w && !C.claims && (C.any || C.strands)), K = this.clock ||= new Clock(), same = o => o.jumps === m.jumps; if (this.later) { this.put(this.later); K.drop(same); } else { K.reset(); if (C) C.got = -1; }
+    const n = K.run(dt, h => this.think(h), o => this.aside(o)); K.drop(same); if (n && led) { const r = this.rig; r.fk(this.p); r.updateBones(); C.send(n * STEP, this.useCorrectives ? r.activations() : null, K.done); }
+    this.later = this.aside(this.laterAt ||= {}); this.put(this.amid(...K.pair)); this.live = true; this.passed = this.dt = K.dt; this.show(led);
   }
+  // the picture that is due now can be drawn although the physics thread is still busy: its clothes are here already
+  covered(dt) { const K = this.clock; return !!this.later && (this.clothes?.got ?? -1) >= K.now + dt - K.lag - 1e-3; }
+  // what is on show between two steps
+  amid(a, b, k) { const o = blend(a, b, k, this.mid ||= { p: new Float32Array(136), e: new Float32Array(this.expr.length) }); if (o !== this.mid) return o; const q = k < .5 ? a : b, w = (x, y) => x + (y - x) * k; o.gaze = { ...q.gaze, yaw: w(a.gaze.yaw, b.gaze.yaw), pitch: w(a.gaze.pitch, b.gaze.pitch) }; o.flush = q.flush; o.swing = a.swing.map((v, i) => w(v, b.swing[i])); o.jumps = q.jumps; return o; }
   aside(o) { const m = this.motion; o.p ||= new Float32Array(136); o.e ||= new Float32Array(this.expr.length); o.p.set(this.p.subarray(0, 136)); o.e.set(this.expr); o.x = m.pos.x; o.y = m.pos.y; o.z = m.pos.z; o.yaw = m.yaw; o.gaze = { ...this.gaze }; o.flush = this.flush; o.swing = this.swing; o.jumps = m.jumps; return o; }
   put(o) { const m = this.motion; if (o.jumps !== m.jumps) return; this.p.set(o.p); this.expr.set(o.e); m.pos.x = o.x; m.pos.y = o.y; m.pos.z = o.z; m.yaw = o.yaw; Object.assign(this.gaze, o.gaze); this.flush = o.flush; this.swing = o.swing; }
-  // back to one moment, the later one
+  // back to one moment, the latest one
   settle() { if (this.later) { this.put(this.later); this.later = null; } }
   boneMatrix(j) { const b = this.rig.bones, o = j * 12; return new THREE.Matrix4().set(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7], b[o + 8], b[o + 9], b[o + 10], b[o + 11], 0, 0, 0, 1); }
   // how large the skin is around every point while nobody moves: against that it is stretched or folded later

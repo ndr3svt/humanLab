@@ -5,6 +5,7 @@ import { THREE, BoneTexture } from '../gfx.js';
 import { Collider, bodySets } from './collider.js';
 import { PIECES } from './tailor.js';
 import { back } from './engine.js';
+import { STEP } from '../clock.js';
 import { fabricMaterial, fabricUniforms, detailTexture, LOOKS } from './material.js';
 import { Solids } from './solid.js';
 export class Clothes {
@@ -55,16 +56,16 @@ export class Clothes {
   limit(p) { const v = p.veil, t = p.info.tri, was = p.hid || null, geo = p.mesh.geometry; if (!v && !was) return; const k = []; geo.clearGroups(); p.info.groups.forEach((q, j) => { const from = k.length; for (let i = q.start; i < q.start + q.count; i += 3) if (!v || !(v[t[i]] && v[t[i + 1]] && v[t[i + 2]])) k.push(t[i], t[i + 1], t[i + 2]); if (p.mats.length > 1 && k.length > from) geo.addGroup(from, k.length - from, j); }); p.hid = v; geo.setIndex(new THREE.BufferAttribute(new t.constructor(k), 1)); }
   get any() { for (const _ in this.parts) return true; return false; }
   // everything the physics needs to know about the body right now
-  pose(dt, act) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, 1 / 20), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4), act && h.actShown && act.map((v, u) => v - h.actShown[u])), ramp: null, path: null, x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; const d = this.settled && this.sent ? this.leap(this.sent.t) : 1e9; if (d > 36) o.ramp = this.ramp(); else if (d > 11) o.path = this.ramp(this.sent.p); this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
+  pose(dt, act) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, .1), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4), act && h.actShown && act.map((v, u) => v - h.actShown[u])), ramp: null, path: null, x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; const d = this.settled && this.sent ? this.leap(this.sent.t) : 1e9; if (d > 36) o.ramp = this.ramp(); else if (d > 11) o.path = this.ramp(this.sent.p); this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
   // how far the joint that moved most has come since it was at t
   leap(t) { const T = this.h.rig.t; let d = 0; for (let i = 0; i < 381; i += 3) d = Math.max(d, (t[i] - T[i]) ** 2 + (t[i + 1] - T[i + 1]) ** 2 + (t[i + 2] - T[i + 2]) ** 2); return Math.sqrt(d); }
   // called every frame with the pose that is about to be drawn
   step(dt) { this.send(dt); this.follow(); }
   // off to the physics with the pose the rig is in. act: how much every corrective shape will count in it, when it is a pose the body has not been built for yet
-  send(dt, act) {
+  send(dt, act, when = -1) {
     const m = this.h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
     if (this.busy || this.claims || !(this.dt > 0)) return; const o = this.pose(this.dt, act), bones = o.bones; this.dt = 0;
-    if (this.w) { this.busy = true; this.flying = performance.now(); this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.flying = 0; this.take(r, bones); this.follow(); }, e => { this.busy = false; this.flying = 0; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones);
+    if (this.w) { this.busy = true; this.flying = performance.now(); this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.flying = 0; this.got = when; this.take(r, bones); this.follow(); }, e => { this.busy = false; this.flying = 0; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones);
   }
   // The poses between two moments, about three centimetres apart, so that arms and legs move the cloth aside instead of appearing inside it: from the pose
   // the clothes were fitted in, after dressing and whenever a limb has leapt too far to be followed (a recording is scrubbed); or from the
@@ -75,7 +76,7 @@ export class Clothes {
   take(r, bones, on) {
     if (r.second) { this.neural = r.second; if (r.second.why && !this.told) { this.told = true; this.second = null; this.cfg.solver = 'own'; console.warn('NeDO: ' + r.second.why); this.onSolver?.(r.second.why); } }
     // While a slider is moved, the hairdresser is often one style ahead of the picture. Guides of another style would pull these strands all over the place
-    if (r.hair && this.strands?.g.made === r.made) this.strands.take(r.hair); if (!r.long && !r.second) { this.ms += (r.ms - this.ms) * .1; if (this.w && (this.eased ? this.ms < 12 : this.ms > 26)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
+    if (r.hair && this.strands?.g.made === r.made) this.strands.take(r.hair); if (!r.long && !r.second) { this.ms += (r.ms / Math.max(1, (r.dt || STEP) / STEP) - this.ms) * .1; if (this.w && (this.eased ? this.ms < 8 : this.ms > 15)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
     if (!on && (this.leaving.length || (this.any && !r.out.some(g => this.parts[g.slot]?.key === g.key)))) return; this.then = bones; for (const g of r.out) { const p = this.parts[g.slot]; if (!p || p.key !== g.key || (!p.worn && !on)) continue; p.worn = true; p.ib.array.set(g.v); p.ib.needsUpdate = true; p.mesh.visible = this.live; if (p.hard) { p.hard.update(g.v, 8, p.veil); p.hard.mesh.visible = this.live; } }
   }
   // joint motion since the frame the cloth was computed for
