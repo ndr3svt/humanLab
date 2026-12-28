@@ -6,6 +6,7 @@
    track.record(); const json = track.finish('Name')      keep what is happening live
    track.play(json, { loop: true });  track.stop() */
 import { Retarget, clamp, anatomy } from './retarget.js';
+import { bytes } from '../data.js';
 import { Driver } from './driver.js';
 import { Movement, pack, frame, FPS, WG, NQ } from './movement.js';
 import { Euro, smoothRows } from './filter.js';
@@ -20,7 +21,7 @@ export class Track {
   // Trackers are fetched the first time they are needed: 7.6 MB for the face, 13.7 MB more for body and hands
   async load(onProgress, kinds = this.parts === 'face' ? ['face'] : ['face', 'body']) {
     const need = kinds.filter(k => !this.eyes[k]), size = { engine: 3818204, face: 3758596, body: 13683609 }, name = { engine: 'engine.bin', face: 'face.bin', body: 'model.bin' }, base = new URL(this.base + 'track/', location.href).href; if (!need.length) return; const got = {}, want = [...(this.data.engine ? [] : ['engine']), ...need.filter(k => !this.data[k])], all = want.reduce((s, k) => s + size[k], 0), tick = () => onProgress?.(all ? Math.min(1, Object.values(got).reduce((a, b) => a + b, 0) / all) : 1, all);
-    await Promise.all(want.map(async k => { const r = await fetch(base + name[k]); if (!r.ok) throw Error('A tracker file did not arrive. Check the connection.'); const rd = r.body.getReader(), P = []; got[k] = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; P.push(value); got[k] += value.length; tick(); } this.data[k] = await inflate(await new Blob(P).arrayBuffer()); }));
+    await Promise.all(want.map(async k => { got[k] = 0; this.data[k] = await inflate(await bytes(base + name[k], n => { got[k] = n; tick(); })); }));
     onProgress?.(1, all); await Promise.all(need.map(k => this.open(k, base)));
   }
   open(kind, base) {

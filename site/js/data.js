@@ -9,3 +9,14 @@ export function unpack(buf) {
   for (const [k, [t, off, size, shape]] of Object.entries(h.arrays)) { o[k] = new T[t](buf, 4 + n + off, size); o.shape[k] = shape; }
   return o;
 }
+
+// Fetches a binary file. Some places (Claude artifacts) hand a page only file types from a short list, and .bin is not on it: there the same bytes lie beside the page as text, in base64
+// (tools/artifact.mjs writes it). Whatever is expected here is tried first, then the other. hear(n): so many bytes have come
+export async function bytes(url, hear) {
+  let why = ''; for (const text of globalThis.window?.claude ? [true, false] : [false, true]) {
+    try {
+      const r = await fetch(text ? url + '.txt' : url); if (!r.ok) { why ||= r.status; continue; } const P = []; let n = 0; if (hear && r.body) for (const rd = r.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; P.push(value); n += value.length; hear(text ? n * .75 : n); }
+      const b = hear && r.body ? await new Blob(P).arrayBuffer() : await r.arrayBuffer(); if (!text) return b; const t = new TextDecoder().decode(b); if (/^\s*</.test(t)) { why ||= 'a page came instead'; continue; } if (Uint8Array.fromBase64) return Uint8Array.fromBase64(t).buffer; const s = atob(t), o = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s.charCodeAt(i); return o.buffer;
+    } catch (e) { why ||= e.message; }
+  } throw new Error(`Could not load ${url.split('/').pop()} (${why})`);
+}

@@ -6,12 +6,13 @@ import { Collider, bodySets } from './collider.js';
 import { PIECES } from './tailor.js';
 import { back } from './engine.js';
 import { STEP } from '../clock.js';
+import { bytes } from '../data.js';
 import { fabricMaterial, fabricUniforms, detailTexture, LOOKS } from './material.js';
 import { Solids } from './solid.js';
 export class Clothes {
   constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.bones = new BoneTexture(128); this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, steps: 10, quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
   async init() {
-    const h = this.h; this.col = new Collider(bodySets(h, h.rig.joints)); this.col.gather('base'); const wasm = await (await fetch(this.base + 'physics.bin')).arrayBuffer(), topo = { n: this.col.n, tri: this.col.tri, label: this.col.label, si: this.col.si, sw: this.col.sw, legs: Uint8Array.from(h.rig.joints, n => /_(upleg|lowleg|foot|talocrural|subtalar|transversetarsal|ball)/.test(n) ? 1 : 0), root: h.rig.J.root };
+    const h = this.h; this.col = new Collider(bodySets(h, h.rig.joints)); this.col.gather('base'); const wasm = await bytes(this.base + 'physics.bin'), topo = { n: this.col.n, tri: this.col.tri, label: this.col.label, si: this.col.si, sw: this.col.sw, legs: Uint8Array.from(h.rig.joints, n => /_(upleg|lowleg|foot|talocrural|subtalar|transversetarsal|ball)/.test(n) ? 1 : 0), root: h.rig.J.root };
     if (this.mode !== 'sync') try { this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no answer')), 8000); this.w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; this.w.onmessage = e => { const d = e.data, f = this.wait.get(d.id); this.wait.delete(d.id); f?.(d); }; this.ask('init', { wasm: wasm.slice(0), topo }).then(() => { clearTimeout(t); ok(); }, no); });  } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w?.terminate(); this.w = null; this.wait.clear(); }
     if (!this.w) { const { ClothEngine } = await import('./engine.js'), { instance } = await WebAssembly.instantiate(wasm, {}); this.E = new ClothEngine(instance.exports); this.E.body(topo); }
   }
@@ -21,7 +22,7 @@ export class Clothes {
   set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
   // which solver moves the cloth: 'own', 'rest' (the neural one while the person stands still) or 'nedo' (always). Resolves to null, or to the reason why it cannot be
   async solver(kind) {
-    if (kind !== 'own' && !this.second?.ok) { this.line ||= this.w ? null : Promise.resolve(); let r; try { const f = await fetch(this.base + 'nedo.bin'); if (!f.ok) throw Error('the network could not be loaded'); const file = await f.arrayBuffer(); r = await this.ask('nedo', { file }, this.w ? [file] : []); } catch (e) { r = { why: e.message }; } this.second = r; if (!r.ok) return r.why; }
+    if (kind !== 'own' && !this.second?.ok) { this.line ||= this.w ? null : Promise.resolve(); let r; try { const file = await bytes(this.base + 'nedo.bin'); r = await this.ask('nedo', { file }, this.w ? [file] : []); } catch (e) { r = { why: e.message }; } this.second = r; if (!r.ok) return r.why; }
     this.cfg.solver = kind; await this.set({}); return null;
   }
   // the body in the neutral pose at its full size: what the tailor measures

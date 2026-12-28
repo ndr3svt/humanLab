@@ -6,13 +6,14 @@ import { angles, average, marks, FACE, MID } from './fit.js';
 import { Places } from './head.js';
 import { tone, irises, hair } from './tint.js';
 import { EXPR } from '../face.js';
+import { bytes } from '../data.js';
 const { min, max, abs, round } = Math, clamp = (x, a, b) => min(b, max(a, x));
 export class Photo {
   constructor(lab) { this.lab = lab; this.views = []; this.found = null; }
   // the face tracker (7.6 MB, once) and the list that says where its points sit on our head
   async open(say = () => {}) {
     const t = this.track = await this.lab.animate(); if (t.mode) t.stop(); await t.load((f, all) => say(all ? `Fetching the face finder, ${round(f * 100)} % of ${(all / 1e6).toFixed(1)} MB` : 'Starting the face finder'), ['face']);
-    if (!this.marks) { const f = await fetch(this.lab.base + 'marks.bin'); if (!f.ok) throw Error('A file for reading photos did not arrive. Check the connection.'); this.marks = marks(await f.arrayBuffer()); }
+    if (!this.marks) { this.marks = marks(await bytes(this.lab.base + 'marks.bin')); }
   }
   // file: a picture as chosen by the person. Returns how the face stands in it, or throws a sentence that can be shown
   async add(file, second) {

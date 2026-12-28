@@ -1,6 +1,6 @@
 // The character: loads data, owns the recipe state, and turns parameters into meshes every frame.
 import { THREE, T, BoneTexture, skinNode } from './gfx.js';
-import { unpack, inflate } from './data.js';
+import { unpack, inflate, bytes } from './data.js';
 import { Rig, NP } from './rig.js';
 import { Morph } from './morph.js';
 import { Part } from './part.js';
@@ -45,7 +45,7 @@ export class Human {
   async loadAssets(progress = () => {}) {
     const files = { rig: 'rig.bin', head: 'head.bin', arms: 'arms.bin', body: 'body.bin', feet: 'feet.bin', motion: 'motion.bin', ways: 'ways.bin', flesh: 'flesh.bin' }, img = { a: 'head_a.jpg', n: 'head_n.jpg', c: 'head_c.jpg', w: 'head_w.jpg', iris: 'iris.png', sclera: 'sclera.jpg', ba: 'body_a.jpg', bn: 'body_n.jpg', bc: 'body_c.jpg', aa: 'arm_a.jpg', an: 'arm_n.jpg', ac: 'arm_c.jpg', jersey: 'jersey.jpg', noise: 'noise.jpg' };
     const total = Object.keys(files).length + Object.keys(img).length; let done = 0; const tick = () => progress(++done / total);
-    this.buf = async f => { const r = await fetch(this.base + f); if (!r.ok) throw new Error('Could not load ' + f); return inflate(await r.arrayBuffer()); };
+    this.buf = async f => inflate(await bytes(this.base + f));
     const D = this.D = {}, X = this.X = {};
     await Promise.all([...Object.entries(files).map(async ([k, f]) => { D[k] = unpack(await this.buf(f)); tick(); }), ...Object.entries(img).map(async ([k, f]) => { X[k] = await loadTex(this.base + f, { repeat: /iris|jersey|denim|noise/.test(k) }); tick(); }), this.buf('mesh.bin').then(async b => { this.posing = await Posed.load(b); })]);
     this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); this.motion.touch = () => touch(this.rig, this.clothes.col, LIMB); await this.clothes.set({});
