@@ -4,6 +4,7 @@ import { Chain, LEG, ARM } from './ik.js';
 import { HANDS, blendHand, applyHand } from './hands.js';
 import { EMOTIONS } from './face.js';
 import { girdleAt, lifted, shrug } from './posture.js';
+import { Poser } from './pose.js';
 const S = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (dt, r) => 1 - Math.exp(-dt * r), lerp = (a, b, t) => a + (b - a) * t;
 const STILL = .75;      // how much of the trunk's rocking the neck takes out
 export const ANKLE = 7.39, BALL = 2.08, HIP = 87.9;
@@ -69,15 +70,16 @@ export class Motion {
     const no = (f, o) => Math.sin(T * f + o) * .6 + Math.sin(T * f * 1.618 + o * 2.1) * .4, id = kn * this.fidget; const sh = id * (S(.5 + 1.1 * no(.21, 1)) * 2 - 1); p[0] += sh * .24; p[2] += id * no(.33, 4) * .05; p[1] -= Math.abs(sh) * .03;
     p[P.spine_lean0] += -sh * .030 * Math.sign(this.hs.spine_lean0[2] || 1) * -1; p[P.spine_twist1] += id * no(.17, 2) * .030; p[P.l_uparm_ry] += id * no(.41, 3) * .012; p[P.r_uparm_ry] += id * no(.37, 6) * .012; p[P.l_elbow_bend] += id * no(.29, 5) * .02; p[P.r_elbow_bend] += id * no(.31, 7) * .02;
     const mv = 1 - full; p[P.spine_bend0] += this.lean[0] * .12 * mv; p[4 - 1] += 0; const rl = this.lean[1] * .14 * mv; p[P.spine_lean0] += rl * Math.sign(this.hs.spine_lean0[2] || 1) * -1; p[P.spine_twist1] += clamp(dy / Math.max(dt, .001) * .045, -.22, .22) * Math.sign(this.hs.spine_twist1[1] || 1) * mv;
-    const U = this.user; if (U) { p[0] += U.hips[0] / 10; p[1] += U.hips[1] / 10; p[2] += U.hips[2] / 10; }
     if (A && A.def.pose) A.def.pose(A, p, this, dt);
     // One movement runs into the next: what the pose would leap by at the change is added to the new one and fades out
     { const L = this.was ||= p.slice(0, 136), E = this.ease ||= new Float32Array(136); if (this.ran !== A) { this.ran = A; this.easeT = 0; for (let i = 0; i < 136; i++) E[i] = L[i] - p[i]; } const e = 1 - S((this.easeT = (this.easeT ?? 9) + dt) / .42); if (e > 0) for (let i = 0; i < 136; i++) p[i] += E[i] * e; L.set(p.subarray(0, 136)); }
     this.pre?.(p, dt); if (this.track) con = this.track.apply(p, this) || con;
     this.girdle(dt, p); this.lookAt(dt, p, face); this.temper(dt, p, 0);
     this.rig.fk(p); this.solveFeet(dt, p, con); this.solveHands(dt, p, A); this.lift = { l: lifted(this.rig, 'l'), r: lifted(this.rig, 'r') };
+    // somebody poses this body by hand (pose.js): that pose takes over within a moment, and gives way as softly when it is over
+    { const U = this.user; if (U && !U.p) U.p = new Poser(this, this.touch?.()).begin(p, this.atEase(p)); if (U) { this.posed = U.p; U.p.step(dt, this.shown); } this.held = clamp((this.held || 0) + (U ? dt / .25 : -dt / .8), 0, 1); if (this.held > 0 && this.posed) { const e = S(this.held), q = this.posed.sol; for (const i of this.posed.par) p[i] += (q[i] - p[i]) * e; this.rig.fk(p); if (U) { const g = U.p.gaze || (this.look && this.toLocal(this.look)); this.gaze = g ? U.p.glance(g, !!U.p.gaze) : [0, 0]; } } else this.posed = null; }
     // fingers: relaxed drift plus the requested pose
-    for (const s of 'lr') { const tg = this.reach[s]?.hand ? HANDS[this.reach[s].hand] : this.handPose[s]; let h = tg; const fist = Object.keys(this.emo).reduce((x, e) => x + this.emo[e] * (EMOTIONS[e].posture.fist || 0), 0); if (fist > .01 && tg === HANDS.relaxed) h = blendHand(tg, HANDS.fist, fist * .8); this.hands[s] = blendHand(this.hands[s], h, damp(dt, 9)); applyHand(p, P, s, this.hands[s], .03 * no(.5, s === 'l' ? 0 : 3) + .10 * wr); } this.track?.fingers(p);
+    for (const s of 'lr') { const tg = this.user?.p?.palm[s] > .5 ? HANDS.flat : this.reach[s]?.hand ? HANDS[this.reach[s].hand] : this.handPose[s]; let h = tg; const fist = Object.keys(this.emo).reduce((x, e) => x + this.emo[e] * (EMOTIONS[e].posture.fist || 0), 0); if (fist > .01 && tg === HANDS.relaxed) h = blendHand(tg, HANDS.fist, fist * .8); this.hands[s] = blendHand(this.hands[s], h, damp(dt, 9)); applyHand(p, P, s, this.hands[s], .03 * no(.5, s === 'l' ? 0 : 3) + .10 * wr); } this.track?.fingers(p);
     this.temper(dt, p, 1); this.spring(dt); return p;
   }
   // The collarbones follow the arms: low while an arm hangs, up when it reaches over the head. Where a hand is led to a place, the arm of the frame before tells
@@ -88,6 +90,10 @@ export class Motion {
   temper(dt, p, part) {
     const v = this.haste ||= Float32Array.from({ length: 136 }, (_, i) => { const n = this.rig.params[i] || ''; return i < 3 ? 32 : /upleg|knee|lowleg|foot|ball|talo|sub|transv/.test(n) ? 15 : /thumb|index|middle|ring|pinky/.test(n) ? 26 : /clav|uparm|elbow|lowarm|wrist/.test(n) ? 11 : 8; }), k = this.track ? 2.2 : 1, L = this.shown ||= p.slice(0, 136), arm = this.arms ||= Uint8Array.from({ length: 136 }, (_, i) => +/thumb|index|middle|ring|pinky|clav|uparm|elbow|lowarm|wrist/.test(this.rig.params[i] || '')); for (let i = 0; i < 136; i++) { if (arm[i] !== part) continue; const d = p[i] - L[i], m = v[i] * k * dt; if (d > m) p[i] = L[i] + m; else if (d < -m) p[i] = L[i] - m; L[i] = p[i]; }
   }
+  // the body has another shape now
+  refit(p) { const U = this.user?.p; if (U) U.renew(this.atEase(p), this.touch?.()); }
+  // somebody of this build who stands at ease: what a posed body tends to
+  atEase(p) { const q = this.sample('stance', 0, new Float32Array(this.np)), o = new Float32Array(204); o.set(p.subarray(136), 136); for (let i = 0; i < this.np; i++) o[this.map[i]] = q[i]; o[1] = (o[1] * 10 + HIP) * this.scale / 10 - HIP / 10 + this.hipFix / 10; for (const s of 'lr') { const P = this.rig.P; for (const n of ['_clavicle_ry', '_clavicle_rz', '_uparm_twist', '_uparm_ry', '_uparm_rz', '_elbow_bend', '_lowarm_twist']) o[P[s + n]] = this.shown?.[P[s + n]] ?? o[P[s + n]]; } return o; }
   // goes on from this pose, whatever put the body into it
   resume(p) { this.was = p.slice(0, 136); this.shown = p.slice(0, 136); this.ran = this; }
   lookAt(dt, p, face) {
@@ -95,7 +101,7 @@ export class Motion {
     const j = c * 4, [x, y, z, w] = r.q.subarray(j, j + 4), h0 = this.h0 ||= (() => { const q = new Float32Array(204), a = r.q.slice(j, j + 4); return null; })();
     // facing of the animated head in the body frame
     const e = this.restHead, m = [w * -e[0] + x * e[3] + y * -e[2] - z * -e[1], w * -e[1] - x * -e[2] + y * e[3] + z * -e[0], w * -e[2] + x * -e[1] - y * -e[0] + z * e[3], w * e[3] - x * -e[0] - y * -e[1] - z * -e[2]], f = [2 * (m[0] * m[2] + m[3] * m[1]), 2 * (m[1] * m[2] - m[3] * m[0]), 1 - 2 * (m[0] * m[0] + m[1] * m[1])], facing = [Math.atan2(f[0], f[2]), Math.asin(clamp(f[1], -1, 1))]; let [hy, hp] = facing;
-    const L = this.user?.head || this.look; let seen = 0; if (L) { const t = this.toLocal(L), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); seen = Math.abs(yaw) < 1.75 ? 1 : 0; }
+    const L = this.look; let seen = 0; if (L) { const t = this.toLocal(L), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); seen = Math.abs(yaw) < 1.75 ? 1 : 0; }
     const wLook = seen * (A?.def.look ?? 1) * (1 - (this.track?.headW || 0)); if (!wLook) { yaw = hy; pit = hp * .7; }
     // the eyes jump first, the head follows on a critically damped spring and stops a little short
     const tx = clamp((yaw - hy) * .78 * (wLook || .0), -1.15, 1.15), ty = clamp((pit - hp) * .55 * (wLook || .0), -.45, .45); for (const [i, t] of [[0, tx], [1, ty]]) { const kf = 34, g = this.headAim[i] - t; this.headV[i] += (-kf * g - 2 * Math.sqrt(kf) * this.headV[i]) * dt; this.headAim[i] += this.headV[i] * dt; }
@@ -140,9 +146,8 @@ export class Motion {
       }
       const X = [an, ba].map((P, i) => [P[0] + F.off[i][0], P[1], P[2] + F.off[i][1]]), ux = X[1][0] - X[0][0], uz = X[1][2] - X[0][2], ul = Math.hypot(ux, uz) || 1, along = (P, d) => this.ground(P[0] + ux / ul * d, P[2] + uz / ul * d), g = Math.max(along(X[0], 0), along(X[1], 0), along(X[1], 6.5), along(X[0], -6.5), cur[0] || cur[1] ? 0 : Math.max(...[12, 24, 38].map(d => { const q = d * clamp(this.speed / 110, .3, 1.6), dx = F.step ? 0 : Math.sin(this.yaw) * q, dz = F.step ? 0 : Math.cos(this.yaw) * q; return this.ground(X[1][0] + dx, X[1][2] + dz); }))); F.h += (g - F.h) * (cur[0] || cur[1] ? 1 : damp(dt, g > F.h ? 26 : F.fall ? 22 : 12)); if (cur[0] && cur[1] && Math.abs(F.h - g) < .05) F.h = g; F.g = g;
       // a planted foot stands on the lowest point of its sole, tilted as the movement has it; once heel and ball have both arrived it lies flat
-      F.flat = clamp((F.flat ?? 1) + (cur[0] && cur[1] ? 9 : -14) * dt, 0, 1); const lowest = Math.min(...so.map(v => v[1])) - this.pos.y + this.thick; G[s] = { low: own > 0 ? lowest : 0, flat: 1 - own, X, cur, u: this.user?.feet[s], up: F.step?.up || (cur[0] || cur[1] ? 0 : Math.min(4.5, Math.max(0, Math.hypot(...F.off[1]) - 3 * own) * .4)) }; }
+      F.flat = clamp((F.flat ?? 1) + (cur[0] && cur[1] ? 9 : -14) * dt, 0, 1); const lowest = Math.min(...so.map(v => v[1])) - this.pos.y + this.thick; G[s] = { low: own > 0 ? lowest : 0, flat: 1 - own, X, cur, up: F.step?.up || (cur[0] || cur[1] ? 0 : Math.min(4.5, Math.max(0, Math.hypot(...F.off[1]) - 3 * own) * .4)) }; }
     // the body rides between the two foot heights, low enough for both legs to reach
-    if (this.user) for (const s of 'lr') { const u = this.user.feet[s], w = [Math.cos(this.yaw) * u[0] + Math.sin(this.yaw) * u[2], 0, -Math.sin(this.yaw) * u[0] + Math.cos(this.yaw) * u[2]]; for (const q of G[s].X) { q[0] += w[0]; q[2] += w[2]; } G[s].up += Math.max(0, u[1]); if (Math.hypot(...u) > .2) { this.feet[s].on = [false, false]; G[s].cur = [G[s].cur[0], G[s].cur[1]]; } }
     const hl = this.feet.l.h, hr = this.feet.r.h, tgtY = lerp(Math.min(hl, hr), Math.max(hl, hr), .45); this.groundY += (tgtY - this.groundY) * damp(dt, 9); this.pos.y = this.thick + this.groundY; 
     // heights: planted points sit on the ground, moving points keep their animated clearance
     const drop = {}; for (const s of 'lr') { const F = this.feet[s], { X, cur, up, low, flat } = G[s], any = cur[0] || cur[1], y = i => { const h0 = i ? BALL : ANKLE, was = X[i][1] - this.pos.y, roll = was - low; return this.thick + F.h + (any ? (cur[i] ? lerp(roll, h0, flat) : lerp(Math.max(h0, was), roll, 1 - flat)) : Math.max(h0, was)) + up; }; drop[s] = [this.toLocal([X[0][0], y(0), X[0][2]]), this.toLocal([X[1][0], y(1), X[1][2]])]; }
