@@ -1,0 +1,56 @@
+# Puts only /living/ online anew, from the newest commit of the air-realism-living-body branch.
+# GitHub Pages always replaces the whole site, so the other three parts go along, but from the very commits that are online now
+# (versions.json, written by this workflow and by pages.yml). Without that file the newest commit of each branch is taken.
+# After a change on the branch, start it by hand: Actions > Living body > Run workflow (branch: main).
+name: Living body
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/living.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: What is online now?
+        id: online
+        env:
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          curl -fsS --retry 3 "$SITE/versions.json?$RANDOM" -o online.json || echo '{}' > online.json
+          for part in main:main airy:airy-ui realism:airy-realism-enhanced; do
+            commit=$(jq -r --arg k "${part%%:*}" '.[$k] // "" | select(test("^[0-9a-f]{40}$"))' online.json)
+            echo "${part%%:*}=${commit:-${part#*:}}" | tee -a "$GITHUB_OUTPUT"
+          done
+      - uses: actions/checkout@v6
+        with: { ref: "${{ steps.online.outputs.main }}", path: main }
+      - uses: actions/checkout@v6
+        with: { ref: "${{ steps.online.outputs.airy }}", path: airy }
+      - uses: actions/checkout@v6
+        with: { ref: "${{ steps.online.outputs.realism }}", path: realism }
+      - uses: actions/checkout@v6
+        with: { ref: air-realism-living-body, path: living }
+      - name: Put the four versions side by side
+        run: |
+          cp -r main/site public
+          cp -r airy/site public/airy
+          cp -r realism/site public/realism
+          cp -r living/site public/living
+          rm public/dev.html public/airy/dev.html public/realism/dev.html public/living/dev.html
+          jq -n --arg main "$(git -C main rev-parse HEAD)" --arg airy "$(git -C airy rev-parse HEAD)" --arg realism "$(git -C realism rev-parse HEAD)" --arg living "$(git -C living rev-parse HEAD)" '$ARGS.named' | tee public/versions.json
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: public }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}living/" }
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: pages
+        uses: actions/deploy-pages@v5
