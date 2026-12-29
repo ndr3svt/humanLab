@@ -4,11 +4,13 @@
 #   /realism/   site/ from the airy-realism-enhanced branch
 #   /living/    site/ from the air-realism-living-body branch
 # These branches stay independent: they are only read here, never merged.
-# Runs on every push to main. After a change on one of them, start it by hand: Actions > Live demo > Run workflow (branch: main).
+# Runs when site/ changes on main. After a change on one of the branches, start it by hand: Actions > Live demo > Run workflow (branch: main).
+# To put only /living/ online anew, use living.yml instead. versions.json says which commit each part was built from.
 name: Live demo
 on:
   push:
     branches: [main]
+    paths: ['site/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +36,7 @@ jobs:
           cp -r realism/site public/realism
           cp -r living/site public/living
           rm public/dev.html public/airy/dev.html public/realism/dev.html public/living/dev.html
+          jq -n --arg main "$(git -C main rev-parse HEAD)" --arg airy "$(git -C airy rev-parse HEAD)" --arg realism "$(git -C realism rev-parse HEAD)" --arg living "$(git -C living rev-parse HEAD)" '$ARGS.named' | tee public/versions.json
       - uses: actions/upload-pages-artifact@v5
         with: { path: public }
   deploy:
