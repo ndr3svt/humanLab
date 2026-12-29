@@ -21,7 +21,7 @@ export class Motion {
     this.arm = { l: new Chain(rig, ...ARM('l')), r: new Chain(rig, ...ARM('r')) };
     this.pos = { x: 0, y: 0, z: 0 }; this.yaw = 0; this.speed = 0; this.phase = .95; this.dir = null; this.want = 0; this.q = new Float32Array(this.np); this.tmp = new Float32Array(this.np); this.t2 = new Float32Array(this.np);
     this.ground = () => 0; this.groundY = 0; this.time = 0; this.scale = 1; this.emo = { neutral: 1 }; this.act = null; this.layers = []; this.handPose = { l: HANDS.relaxed, r: HANDS.relaxed }; this.hands = { l: HANDS.relaxed, r: HANDS.relaxed }; this.reach = { l: null, r: null }; this.reachW = { l: 0, r: 0 }; this.aim = { l: null, r: null }; this.look = null; this.gaze = [0, 0]; this.headAim = [0, 0]; this.headV = [0, 0]; this.lean = [0, 0]; this.vel = [0, 0]; this.sway = [0, 0, 0]; this.swayV = [0, 0, 0]; this.lastHip = null; this.fidget = 1; this.poseUser = null; this.airborne = 0; this.armOut = .07; this.palmIn = -.5;
-    this.amp = { x: 0, v: 0 }; this.turnV = 0; this.runs = 0; this.fast = false; this.step = 0; this.feet = new Feet(this); this.holds = {}; for (const n of Object.keys(this.clips)) if (this.clips[n].sides) this.clips[n + OTHER] ||= this.mirror(this.clips[n]); for (const n in this.clips) { const c = this.clips[n]; this.holds[n] = Feet.curves(c.own?.con || d.con, c.start, c.n, c.loop, c.fps); }
+    this.amp = { x: 0, v: 0 }; this.turnV = 0; this.runs = 0; this.fast = false; this.step = 0; this.haste = Float32Array.from({ length: 136 }, (_, i) => { const n = rig.params[i] || ''; return i < 3 ? 32 : /upleg|knee|lowleg|foot|ball|talo|sub|transv/.test(n) ? 15 : /thumb|index|middle|ring|pinky/.test(n) ? 26 : /clav|uparm|elbow|lowarm|wrist/.test(n) ? 11 : 8; }); this.feet = new Feet(this); this.holds = {}; for (const n of Object.keys(this.clips)) if (this.clips[n].sides) this.clips[n + OTHER] ||= this.mirror(this.clips[n]); for (const n in this.clips) { const c = this.clips[n]; this.holds[n] = Feet.curves(c.own?.con || d.con, c.start, c.n, c.loop, c.fps); }
     this.headSigns();
   }
   // somebody who just stands there, arms held out by w. body: the parameters that carry the proportions
@@ -44,10 +44,10 @@ export class Motion {
   // One movement runs into the next as a body with weight does: at the change the pose goes on with the speed it had. What it is ahead or behind of the new movement, in place and in speed, dies away
   // within half a second without swinging over
   runOn(dt, p, A) {
-    const n = 136, o = this.flow ||= { on: p.slice(0, n), v: new Float32Array(n), raw: new Float32Array(n), e: new Float32Array(n), ev: new Float32Array(n), t: 9 }, h = Math.max(dt, 1e-4);
+    const n = 136, V = this.haste, o = this.flow ||= { on: p.slice(0, n), v: new Float32Array(n), raw: p.slice(0, n), e: new Float32Array(n), ev: new Float32Array(n), t: 9 };
     if (this.ran !== A) { this.ran = A; o.t = 0; for (let i = 0; i < n; i++) { o.e[i] = o.on[i] + o.v[i] * dt - p[i]; o.raw[i] = p[i]; p[i] += o.e[i]; } }
-    else if (o.t < .9) { const w = 11, x = Math.exp(-w * dt); for (let i = 0; i < n; i++) { if (!o.t) o.ev[i] = o.v[i] - (p[i] - o.raw[i]) / h; const q = (o.ev[i] + w * o.e[i]) * dt; o.ev[i] = (o.ev[i] - w * q) * x; o.e[i] = (o.e[i] + q) * x; p[i] += o.e[i]; } o.t += dt; }
-    for (let i = 0; i < n; i++) { o.v[i] = (p[i] - o.on[i]) / h; o.on[i] = p[i]; }
+    else if (o.t < .9) { const w = 11, x = Math.exp(-w * dt); for (let i = 0; i < n; i++) { if (!o.t && dt) o.ev[i] = o.v[i] - (p[i] - o.raw[i]) / dt; const q = (o.ev[i] + w * o.e[i]) * dt; o.ev[i] = (o.ev[i] - w * q) * x; o.e[i] = (o.e[i] + q) * x; p[i] += o.e[i]; } o.t += dt; }
+    for (let i = 0; i < n; i++) { if (dt) o.v[i] = clamp((p[i] - o.on[i]) / dt, -V[i], V[i]); o.on[i] = p[i]; }         // dt is 0 when only the body has been rebuilt: whatever is different then is no movement
   }
   headSigns() { // how each neck parameter turns the face, measured once on the rig
     const r = this.rig, p = new Float32Array(204), dir = () => { r.fk(p); const j = r.J.c_head * 4, [x, y, z, w] = r.q.subarray(j, j + 4); return [x, y, z, w]; }, a = dir(), inv = [-a[0], -a[1], -a[2], a[3]], mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -78,10 +78,10 @@ export class Motion {
     this.time += dt; const k = this.scale, rk = Math.sqrt(k), Vw = this.clips.walk.speed * rk, Vr = this.clips.run.speed * rk, A = this.act, B = A?.under || (A?.full ? A : null), full = B ? B.w : 0; let gait = 0;
     for (const n in this.emo) gait += this.emo[n] * EMOTIONS[n].gait.speed;
     // --- speed and heading
-    const moving = this.dir !== null && !(B && B.def.root !== 'free'), tgt = moving ? this.want * gait : 0, acc = tgt > this.speed ? lerp(200, 270, S(this.speed / Vw - .8)) : lerp(250, 340, S(this.speed / Vw - .8)); const v0 = this.speed; let turnErr = 0; if (moving) turnErr = wrap(this.dir - this.yaw); const gate = moving ? Math.max(0, Math.cos(clamp(turnErr, -1.5, 1.5))) : 1, W = this.clips.walk, Rn = this.clips.run, long = W.speed * W.n / W.fps * k;
+    const root = B?.def.root, go = B ? root?.call ? root(B) : +!!root : 1, moving = this.dir !== null && go > 0, tgt = moving ? this.want * gait * go : 0, acc = tgt > this.speed ? lerp(200, 270, S(this.speed / Vw - .8)) : lerp(250, 340, S(this.speed / Vw - .8)); const v0 = this.speed; let turnErr = 0; if (moving) turnErr = wrap(this.dir - this.yaw); const gate = moving ? Math.max(0, Math.cos(clamp(turnErr, -1.5, 1.5))) : 1, W = this.clips.walk, Rn = this.clips.run, long = W.speed * W.n / W.fps * k;
     // Whoever stops from a walk brakes so that the last step ends with the feet beside each other, not somewhere in a stride. How hard that is follows from how much of the stride is left
     if (!moving && v0 > 0 && v0 < Vw * 1.38 && this.runs < .02 && !this.align) { const brake = left => v0 * v0 / (2 * long * Math.max(.2, this.amp.x) * Math.max(.01, left)); if (this.halt === null) { let left = ((PASS - this.phase) % .5 + .5) % .5; if (brake(left) > 480 * rk) left += .5; this.halt = left; } this.speed = v0 < 4 ? 0 : Math.max(0, v0 - clamp(brake(this.halt), 90, 620) * dt); }
-    else { this.halt = null; const top = this.runs > .5 ? 1e9 : Vw * 1.43; this.speed += clamp(Math.min(top, tgt * (.25 + .75 * gate)) - this.speed, -acc * dt, acc * dt); if (this.speed < .5 && !tgt) this.speed = 0; }
+    else { this.halt = null; const top = this.runs > .5 ? 1e9 : Vw * 1.43; if (!this.airborne) this.speed += clamp(Math.min(top, tgt * (.25 + .75 * gate)) - this.speed, -acc * dt, acc * dt); if (this.speed < .5 && !tgt) this.speed = 0; }
     // the turn begins and ends softly: a body has weight. Nobody turns faster than the feet can follow
     const back = f => f.grip[1] > .5 ? Math.max(0, -f.turn.x * Math.sign(this.turnV)) : 0, rate = lerp(this.speed < 30 ? 3.4 : lerp(4.2, 2.6, S((this.speed - Vw) / (Vr - Vw))), 1.1, S((Math.max(back(this.feet.l), back(this.feet.r)) - .4) / .5)), to = moving ? turnErr : this.align ? wrap(this.align.yaw - this.yaw) : 0; this.turnV += clamp(clamp(to * 7, -rate, rate) - this.turnV, -22 * dt, 22 * dt); const dy = this.turnV * dt; this.yaw = wrap(this.yaw + dy);
     if (this.align) { const g = this.align, e = damp(dt, 5); this.pos.x += (g.x - this.pos.x) * e; this.pos.z += (g.z - this.pos.z) * e; }
@@ -126,7 +126,13 @@ export class Motion {
   // else at once, a camera that lost sight of somebody. Then the limb travels there, and clothes and hair can follow. Radians and, for the hips, decimetres per second.
   // Trunk and legs come first (part 0), before the feet are placed: a planted foot has to stay where it is, whatever that asks of the knee. Arms and fingers come last (part 1)
   temper(dt, p, part) {
-    const v = this.haste ||= Float32Array.from({ length: 136 }, (_, i) => { const n = this.rig.params[i] || ''; return i < 3 ? 32 : /upleg|knee|lowleg|foot|ball|talo|sub|transv/.test(n) ? 15 : /thumb|index|middle|ring|pinky/.test(n) ? 26 : /clav|uparm|elbow|lowarm|wrist/.test(n) ? 11 : 8; }), k = this.track ? 2.2 : 1, L = this.shown ||= p.slice(0, 136), arm = this.arms ||= Uint8Array.from({ length: 136 }, (_, i) => +/thumb|index|middle|ring|pinky|clav|uparm|elbow|lowarm|wrist/.test(this.rig.params[i] || '')); for (let i = 0; i < 136; i++) { if (arm[i] !== part) continue; const d = p[i] - L[i], m = v[i] * k * dt; if (d > m) p[i] = L[i] + m; else if (d < -m) p[i] = L[i] - m; L[i] = p[i]; }
+    const v = this.haste, k = this.track ? 2.2 : 1, L = this.shown ||= p.slice(0, 136), arm = this.arms ||= Uint8Array.from({ length: 136 }, (_, i) => +/thumb|index|middle|ring|pinky|clav|uparm|elbow|lowarm|wrist/.test(this.rig.params[i] || '')); for (let i = 0; i < 136; i++) { if (arm[i] !== part) continue; const d = p[i] - L[i], m = v[i] * k * dt; if (d > m) p[i] = L[i] + m; else if (d < -m) p[i] = L[i] - m; L[i] = p[i]; }
+  }
+  // Legs of another length. Whatever remembers how high the hips were counts in the new length from now on (poses: what the page has put aside). Otherwise whoever has just become smaller would hang in the
+  // air, and a movement that begins in that moment would take the difference for a fall
+  build(leg, fix, poses = []) {
+    const q = leg / 84.03 / this.scale, was = this.hipFix || 0, F = this.flow; this.legLen = leg; this.scale = leg / 84.03; this.hipFix = fix; if (q === 1 && fix === was) return false; this.lastHip = null;
+    for (const p of [this.shown, F?.on, F?.raw, ...poses]) if (p) { p[0] *= q; p[1] = ((p[1] * 10 + HIP - was) * q + fix - HIP) / 10; p[2] *= q; } if (F) for (const o of [F.v, F.e, F.ev]) for (let i = 0; i < 3; i++) o[i] *= q; return true;
   }
   // the body has another shape now
   refit(p) { this.girth = null; const U = this.user?.p; if (U) U.renew(this.atEase(p), this.touch?.()); }

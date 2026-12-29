@@ -1,6 +1,6 @@
 // node tools/knock.mjs [folder of another version's site/]    : does anything jump? No graphics, two minutes.
 // A knee that shakes or a foot that is stopped dead shows as a knock: how far a joint is from where it would be if it went on as smoothly as in the three frames before (the third difference, in mm).
-// People of five sizes walk, run, start, stop and turn, and after that go to and fro at random for two minutes each. SECS=30 for a shorter walk
+// People of five sizes walk, run, start, stop and turn, and after that go to and fro at random for two minutes each. SECS=30 for a shorter walk. And how hard their heels land
 import fs from 'fs'; import zlib from 'zlib'; import { pathToFileURL } from 'url';
 const site = pathToFileURL(fs.realpathSync(process.argv[2] || new URL('../site/', import.meta.url).pathname) + '/').href, dir = new URL(site).pathname, { unpack } = await import(site + 'js/data.js'), { Rig } = await import(site + 'js/rig.js'), { Motion } = await import(site + 'js/motion.js');
 const load = f => { let b = fs.readFileSync(dir + 'data/' + f); if (b[0] === 31 && b[1] === 139) b = zlib.gunzipSync(b); return unpack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }, D = { rig: load('rig.bin'), motion: load('motion.bin') };
@@ -16,6 +16,12 @@ function go(height, drive, secs, over = 60) {
   const { rig, m, p } = engine(height), P = []; let worst = 0, where = '', n = 0, last = -1; for (let i = 0; i < secs * 60; i++) { drive(m, i / 60); m.update(1 / 60, p, null); rig.fk(p); P.push(JN.map(n => m.toWorld(V(rig.t, rig.J[n])))); if (P.length > 4) P.shift(); if (i < 30) continue;
     for (let j = 0; j < JN.length; j++) { const e = Math.hypot(...[0, 1, 2].map(c => P[3][j][c] - 3 * P[2][j][c] + 3 * P[1][j][c] - P[0][j][c])) * 10; if (e > worst) { worst = e; where = `${JN[j]} at ${(i / 60).toFixed(2)} s`; } if (e > over && i - last > 8) n++; if (e > over) last = i; } } return { worst, where, n };
 }
+// How hard a heel is braked when it comes down, in g: the strongest from a quarter of a second before it stands still over the floor, for every step from the fourth second on
+function landings(height, speed) {
+  const { rig, m, p } = engine(height), R = { l: [], r: [] }, out = []; for (let i = 0; i < 480; i++) { m.setMove([0, 1], speed); m.update(1 / 60, p, null); rig.fk(p); for (const s of 'lr') { const q = m.sole(s).map(v => m.toWorld(v)); R[s].push([0, 1, 2].map(c => (q[0][c] + q[1][c]) / 2)); } }
+  for (const s of 'lr') { const P = R[s], v = i => (P[i][2] - P[i - 1][2]) * .6; for (let i = 200; i < P.length - 6; i++) if (v(i) < .1 && v(i - 1) >= .1 && P[i][1] < 1.5) out.push(Math.max(...Array.from({ length: 19 }, (_, k) => i - 14 + k).map(k => Math.hypot(...[0, 1, 2].map(c => P[k + 1][c] - 2 * P[k][c] + P[k - 1][c])) * 36 / 9.81))); } return Math.max(...out);
+}
 if (process.argv[1]?.endsWith('knock.mjs')) { const H = [145, 160, 172.6, 190, 205], secs = +(process.env.SECS || 120); let bad = 0; console.log('Largest knock in mm, for people of', H.join(', '), 'cm');
   for (const [k, f] of Object.entries(MOVES)) { const R = H.map(h => go(h, f, 12)); console.log(k.padEnd(24), R.map(r => r.worst.toFixed(0).padStart(4)).join(' '), '   ', R.reduce((a, b) => a.worst > b.worst ? a : b).where); if (R.some(r => r.worst > 45)) bad = 1; }
+  for (const [k, v, most] of [['walk', 142, 7], ['run', 350, 15]]) { const R = H.map(h => landings(h, v)); console.log(`heel as it lands, ${k}, g`.padEnd(24), R.map(r => r.toFixed(1).padStart(4)).join(' ')); if (R.some(r => r > most)) bad = 1; }
   const R = H.map(h => go(h, random(12345 + h * 7 | 0), secs)), sum = R.reduce((a, r) => a + r.n, 0); console.log('to and fro at random'.padEnd(24), R.map(r => r.worst.toFixed(0).padStart(4)).join(' '), `    ${sum} knocks over 60 mm in ${(secs * H.length / 60).toFixed(0)} minutes`); if (R.some(r => r.worst > 90)) bad = 1; process.exit(bad); }

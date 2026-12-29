@@ -18,6 +18,8 @@ export class Flesh {
     this.sway = 1; this.sex = 'm'; this.shown = 1;
   }
   restJ(j) { if (!this.rest) { const r = this.rig, keep = r.param.slice(); r.fk(new Float32Array(204)); this.rest = Float64Array.from(r.t); r.fk(keep); } return [this.rest[j * 3], this.rest[j * 3 + 1], this.rest[j * 3 + 2]]; }
+  // the bones have another length: that is no movement the soft places would answer
+  still() { for (const l of this.lumps) l.at = null; }
   // once per frame, before the meshes: how the soft places swing. The rig's bones are those of the pose to be drawn
   move(dt, motion, E) {
     this.air = motion.air || 0; this.strain = E?.strain || 0; motion.strain = this.strain;
