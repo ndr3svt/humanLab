@@ -6,13 +6,14 @@ export class Chain {
     this.col = this.par.map(i => { const c = []; for (let k = 0; k < ptj.length; k++) if (ptp[k] === i) c.push([ptj[k], ptw[k]]); return c; });
   }
   fk() { for (const j of this.joints) this.rig.joint(j); }
+  set(p, i, x) { const k = this.par[i], d = x - p[k]; if (!d) return; p[k] = x; for (const [q, c] of this.col[i]) this.rig.jp[q] += c * d; }
   // residual(out) writes the weighted residual vector and returns its length. The search only ever takes steps that bring it closer (Levenberg-Marquardt), and joints that have
   // come to their limit stay out of it as long as they push against it: otherwise an arm swings to and fro between two answers. from: where the search begins, if not at the
   // animated pose. A pose that starts a hair past a limit may stay there, not go further. Returns how far the first three residuals are still off; this.cost tells what is left of everything
   solve(p, residual, { iters = 4, damp = .06, prior = .015, w = null, from = null } = {}) {
     const n = this.par.length, jp = this.rig.jp, lim = this.rig.lim, par = this.par, col = this.col; let R0 = this.R0 ||= new Float64Array(32), R1 = this.R1 ||= new Float64Array(32); const q0 = par.map(i => p[i]), pw = q0.map((_, i) => prior * (w ? w[i] : 1)), J = this.Jm ||= new Float64Array(32 * 12), A = new Float64Array(n * n), H = new Float64Array(n * n), g = new Float64Array(n), b = new Float64Array(n), old = new Float64Array(n);
     const put = (i, x) => { const k = par[i], d = x - p[k]; if (!d) return; p[k] = x; for (const [q, c] of col[i]) jp[q] += c * d; }, cut = (i, x) => Math.max(lim[par[i] * 2], Math.min(lim[par[i] * 2 + 1], x)), cost = (R, m) => { let s = 0; for (let k = 0; k < m; k++) s += R[k] * R[k]; for (let i = 0; i < n; i++) s += pw[i] * (p[par[i]] - q0[i]) ** 2; return s; };
-    if (from) for (let i = 0; i < n; i++) put(i, cut(i, from[i])); this.fk(); let m = residual(R0), c0 = cost(R0, m), mu = damp;
+    if (from) for (let i = 0; i < n; i++) if (from[i] !== p[par[i]]) put(i, cut(i, from[i])); this.fk(); let m = residual(R0), c0 = cost(R0, m), mu = damp;
     for (let it = 0; it < iters; it++) {
       for (let c = 0; c < n; c++) { const h = 1e-3; for (const [k, v] of col[c]) jp[k] += v * h; this.fk(); residual(R1); for (const [k, v] of col[c]) jp[k] -= v * h; for (let i = 0; i < m; i++) J[c * 32 + i] = (R1[i] - R0[i]) / h; }
       for (let i = 0; i < n; i++) { for (let j = i; j < n; j++) { let s = 0; for (let k = 0; k < m; k++) s += J[i * 32 + k] * J[j * 32 + k]; H[i * n + j] = H[j * n + i] = s; } H[i * n + i] += pw[i]; let s = pw[i] * (q0[i] - p[par[i]]); for (let k = 0; k < m; k++) s -= J[i * 32 + k] * R0[k]; g[i] = s; old[i] = p[par[i]]; }
