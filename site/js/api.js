@@ -59,7 +59,9 @@ export class HumanLab {
   setEmotion(n) { this.r.mood = n; this.human.face.setEmotion(n); }
   // lead: think one pose ahead, so that page and physics thread work at the same time (what is drawn is then one frame behind)
   step(dt, lead) { const h = this.human; if (this.still) this.moving = h.hold(dt, this.still === 'arms'); else { if (h.held) h.release(); if (lead) h.lead(dt); else h.update(dt); } this.world.update(h); }
-  update(dt) { this.step(dt); this.stage.render(); }
+  // Time only goes forwards: a page that measures it from picture to picture may begin with a step back, which no spring survives. On the same clock as the editor (clock.js), so that body and clothes
+  // stay together however fast the pictures come
+  update(dt) { this.step(Math.min(.1, Math.max(0, dt || 0)), true); this.stage.render(); }
   // measured, on the posed-up body: total height in centimetres without shoes
   height() { return this.r.scale.height; }
 }

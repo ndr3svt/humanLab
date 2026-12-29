@@ -12,8 +12,9 @@ export const pSkin = property('vec4', 'hlSkin'), pAlb = property('vec4', 'hlAlb'
 
 // ---------------------------------------------------------------- skinning
 export class BoneTexture {
+  // at first every bone leaves things where they are: with nothing but zeros a normal has no length, and what it is mixed with is drawn without any light
   constructor(n = 128) {
-    this.data = new Float32Array(n * 12); this.tex = new THREE.DataTexture(this.data, 3, n, THREE.RGBAFormat, THREE.FloatType);
+    this.data = new Float32Array(n * 12); for (let i = 0; i < n * 12; i += 12) this.data[i] = this.data[i + 5] = this.data[i + 10] = 1; this.tex = new THREE.DataTexture(this.data, 3, n, THREE.RGBAFormat, THREE.FloatType);
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
   }
   set(b) { this.data.set(b.subarray ? b.subarray(0, this.data.length) : b); this.tex.needsUpdate = true; }

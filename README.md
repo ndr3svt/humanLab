@@ -150,7 +150,7 @@ What you can use it for:
 - **Movement experiments.** Try gaits, actions and moods on different bodies, or register your own action.
 - **Character design.** Build a person in the editor and keep the JSON, or take the person to another program as GLB.
 
-**Status:** a full body for women and men, a wardrobe, movement, sixteen actions, six moods, working muscles, motion tracking from a camera or a video, a face from a photo, export as GLB, and a live editor with JSON recipes.
+**Status:** a full body for women and men, a wardrobe, movement, 27 actions, six moods, working muscles, motion tracking from a camera or a video, a face from a photo, export as GLB, and a live editor with JSON recipes.
 Not built: push reactions and ragdoll, solved starts, stops and turns.
 
 ## Run it
@@ -222,7 +222,7 @@ lab.setMove([0, 1], 142);      // direction, cm/s: about 142 walks, 350 runs; se
 lab.play('wave');              // true, or a sentence saying why it cannot start
 lab.lookAt([x, y, z]);
 lab.setEmotion('happy');
-lab.update(dt);                // every frame, dt in seconds
+lab.update(dt);                // every frame, dt in seconds: the same clock as in the editor, however fast the frames come
 ```
 
 `site/js/api.js` is the game-facing API. One `HumanLab` is one person on one canvas.
@@ -366,7 +366,8 @@ A set of people from the People tab is `{ "version": 1, "people": [recipe, …] 
 ### Recording a clip
 
 The Animate tab records movements, not pictures: there is no built-in video recorder. Because `step` is separate from drawing, you can capture frame by frame at an
-exact rate, however slow the machine is. The two clips at the top were made this way and joined with ffmpeg:
+exact rate, however slow the machine is. Create the person with `physics: 'sync'` for that, so that the clothes belong to exactly these moments. The two clips at the top were made this way and joined with
+ffmpeg:
 
 ```js
 stage.renderer.setAnimationLoop(null);
@@ -579,7 +580,7 @@ the numbers for photos come from pictures of invented people.
 | Unevenness of cloth in a run at 60 and at 45 pictures a second: tight top, dress | 1.2 and 1.7 mm (1.8 and 5.0), 4.0 and 5.7 mm (6.0 and 10.7) |
 | Another person, or a slider for the height: the lowest foot in the very first picture | 0.6 cm above the floor or 0.1 cm in it (15.5 above, 10.4 in it) |
 | Muscles outside the skin, share of their points and the furthest | none (16 %, 6.2 cm) |
-| The page on WebGPU, which allows less than WebGL (`tools/gpu.mjs`) | 103 surfaces: at most 11 of 16 values from points to pixels, 8 of 8 buffers, 13 of 16 textures, no errors |
+| The page on WebGPU, which allows less than WebGL (`tools/gpu.mjs`) | 102 surfaces: at most 11 of 16 values from points to pixels, 8 of 8 buffers, 13 of 16 textures, no errors |
 | **Checks from before.** Those with \* have not been repeated in this branch | |
 | JavaScript body against Meta's model, 20 random poses \* | at most 0.011 cm apart |
 | Drift of a planted foot: idle, walk, run, turn, stop, on flat ground and over a step (`pipeline/test_motion.mjs`) | at most 0.54 cm, 0.88 cm when turning on the spot |
