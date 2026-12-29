@@ -29,17 +29,21 @@ picture ([issue #13](https://github.com/ndr3svt/humanLab/issues/13)). Only films
 | Eight of the new movements, as skin and as muscles. Every one is solved so that the floor alone carries the body |
 | ![Muscles before: too large for the body, red like plastic, no face. Now: they lie under the skin, face, hands and feet stay, and a thin line shows where the body ends](docs/media/steady-muscles.jpg) |
 | Show: Muscles, before and now. On the left of each pair the default woman, on the right the default man |
-| ![Three charts. A heel is braked with 16 g before and with 5 g now. The worst knock of a knee or foot falls from between 115 and 460 millimetres to between 16 and 56. Cloth at 45 pictures a second is about one and a half times as uneven as at 60, before up to three times](docs/media/steady-knocks.png) |
+| ![Three charts. A heel is braked with 16 g before and with 5 g now. The worst knock of a knee or foot falls from between 115 and 460 millimetres to between 17 and 55. Cloth at 45 pictures a second is about one and a half times as uneven as at 60, before up to three times](docs/media/steady-knocks.png) |
 | How evenly people move, before and now |
+| ![Three charts. How hard the head is pushed in a walk: before with jolts of up to 1.4 g at every heel that lands, now a slow wave below 0.2 g, like in Human in Motion. Hips and ribs used to tilt together as one board, now they tilt against each other. The hardest push of the head falls from between 1.6 and 4.3 g to between 0.2 and 0.9 g](docs/media/steady-head.png) |
+| How the head rides on the body, before and now. "Before" is here commit `f7a424c`, when the feet were calm already |
 
 | What was wrong | Now | Before → now |
 | --- | --- | --- |
-| Feet were stopped, they did not land | Walk and run solved again: the foot slows down evenly and arrives slowly | The hardest a heel is braked, on five bodies: 19 to 21 → 4 to 6 g in a walk, 21 to 23 → 9 to 14 g in a run. Forces no floor could give: walk 3.1 → 0.7 % of the body weight, run 6.2 → 3.2 % |
-| A knee flipped 30 times a second in every stop, feet snapped into place | The layer that holds feet on the floor is new (`feet.js`). Each foot carries one offset from the solved movement: under load it takes up what would slide, in the air it fades. The last step of a stop is timed | Worst knock of a knee or foot: walk 144 → 23 mm, run 115 → 34, stopping from a run 405 → 37. Knocks over 60 mm in ten minutes of steering at random: 1,044 → 0 (`tools/knock.mjs`) |
-| An exercise begun out of a walk started in the middle of a stride | Whoever still walks comes to rest first, with the feet beside each other | Worst knock as it begins 454 → 34 mm, for a jump 713 → 87 (`tools/begin.mjs`) |
+| Feet were stopped, they did not land | Walk and run solved again: the foot slows down evenly and arrives slowly | The hardest a heel is braked, on five bodies: 19 to 21 → 4 to 6 g in a walk, 21 to 23 → 9 to 14 g in a run. Forces no floor could give: walk 3.1 → 0.9 % of the body weight, run 6.2 → 1.9 % |
+| A knee flipped 30 times a second in every stop, feet snapped into place | The layer that holds feet on the floor is new (`feet.js`). Each foot carries one offset from the solved movement: under load it takes up what would slide, in the air it fades. The last step of a stop is timed | Worst knock of a knee or foot: walk 144 → 19 mm, run 115 → 31, stopping from a run 405 → 31. Knocks over 60 mm in ten minutes of steering at random: 1,044 → 0 (`tools/knock.mjs`) |
+| The head whipped: the whole back rocked from the hip as one stiff piece, and the neck bent to and fro to keep the head level | The solver carries the head as quietly as it can, and hips and ribs tilt against each other, as people's do. The back leans with the speed, not with the step; braking, leaning and turning begin softly. The neck is a gimbal: soft, without a stop, and the head nods against its own rise and fall | Push on the head, forward and back, on five bodies: walk 0.56 to 0.62 → 0.08 to 0.09 g (Human in Motion: 0.07), run 0.63 to 0.67 → 0.07 to 0.13 g. Hardest push when starting and stopping 2.0 → 0.5 g, between walk and run 3.2 → 0.6 g (`tools/head.mjs`) |
+| Exercises began with speed already in them, and the trunk took the jolt of every foot and hand that landed | They begin and end at rest, and the head is carried quietly there too | Hardest push on the head: squat 2.5 → 0.2 g, lunge 2.7 → 0.5, push-up 3.6 → 0.9, warrior two 4.3 → 0.8. Going to the stool and sitting down 12.6 → 0.7 g |
+| An exercise begun out of a walk started in the middle of a stride | Whoever still walks comes to rest first, with the feet beside each other | Worst knock as it begins 454 → 28 mm, for a jump 713 → 49 (`tools/begin.mjs`) |
 | Another person hung in the air at first, or stood in the floor | Hips count in the new leg length at once | First picture: 15.5 cm above the floor → 0.6, or 10.4 cm in it → 0.1 |
 | An invisible wall 4.3 m from the middle | The floor goes along, and the furniture turns up again where the person is. Actions tab, Move: Walk, Run, As they like | 3 s → as long as one likes |
-| Cloth was not drawn between two steps | The page keeps the last two states of clothes and hair, each with the skeleton it belongs to, and draws between them | Unevenness of a tight top in a run at 60 pictures a second 1.8 → 1.2 mm, at 45 5.0 → 1.7 (`tools/even.mjs`) |
+| Cloth was not drawn between two steps | The page keeps the last two states of clothes and hair, each with the skeleton it belongs to, and draws between them | Unevenness of a tight top in a run at 60 pictures a second 1.8 → 1.2 mm, at 45 5.0 → 1.6 (`tools/even.mjs`) |
 | Trousers turned inside out in a deep bend, shorts came through a tight top at the hip | In a fold cloth touches both halves of the limb. What lies under another layer is drawn flat on the skin | 13 outfits at their worst moment: 1.2 → 1.0 % of the points under the skin, on average |
 | The skin passed every knock on | Soft parts and folds give way evenly, everything on show moves in every picture | Largest jump apart from the bones: run 8.7 → 4.0 mm, stop 31.2 → 2.1 mm |
 | Muscles were too large for the body | They lie under the skin of every build (`pipeline/anatomy/under.mjs`), flesh takes light like skin does. Face, hair, hands and feet stay on | 16 → 0 % of their points outside the skin, the furthest 6.2 → 0 cm |
@@ -47,7 +51,8 @@ picture ([issue #13](https://github.com/ndr3svt/humanLab/issues/13)). Only films
 | Sixty crisp pictures a second look like a row of feet | Motion blur, as strong as a camera's. Light tab, View (`shutter.js`) | |
 
 Not done: cobra and child's pose, because the solver knows soles and palms but not belly and shins; head- and handstands, because a loose top would fall over the chest. A tight top still bridges the hollow of the back, by up to
-2.3 cm. The heel lands in a run with 9 to 14 g, hardest on small people (goal: below 10).
+2.3 cm. The heel lands in a run with 9 to 13 g, hardest on small people (goal: below 10). Whoever turns sharply in
+a run still has 1.7 g on the head, which is the turn itself: nobody would run it that tight.
 
 ### What people said, and what changed
 
@@ -413,13 +418,17 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 **Movements the floor can carry.** Walk, run, squat, jump, push-up, curls, side bend, raised arms, lunges and the yoga poses come from a solver that runs in Node, beforehand (`pipeline/solve/`). It looks for the poses *and* the
 forces under soles and palms at the same time: nothing but the floor pushes the body, only where it is touched, and what carries does not slide. Walk and run start from the CMU recordings and are drawn towards
 averages of many people. The exercises grow out of a few key poses, without a recording. Distances grow with the length of the legs and times with its square root, so one solution fits people from 145 to 205 cm.
-Together with the recordings this is 167 KB. The page draws a smooth curve through the poses.
+Together with the recordings this is 172 KB. The page draws a smooth curve through the poses.
 
 **Yoga** is said the way a teacher would say it (`solve/asanas.mjs`): at which second which foot stands where, how far a knee bends, what the arms do, what stays level. The solver finds everything in between. What differs from
 body to body is worked out on the page: where a sole rests on this thigh, palms that meet, hands that arrive on the floor. A pose is held for about five seconds and left the way it was entered.
 
 **Feet** keep the solved movement and one offset from it (`feet.js`). While a foot bears weight the offset takes up what would slide, in the air it fades, and nothing is ever switched. Steering bends the path of the body, and the
 last step of a stop is as long as it has to be for the feet to come together. The floor has no end: the page counts from a new middle every few metres.
+
+**The head** rides on the body as on a gimbal. What the legs do is used up on the way through hips, back and neck: the solver pushes the head as little as it can, and lets hips and ribs tilt against each other by 5° to the front
+and 10° to the side. On the page the neck takes out most of what is still quick, on a soft spring without a stop (`motion.js`, `lookAt`). Slow turns and bends arrive a little later, and the chin goes down by half a degree for every
+centimetre the head goes up, so that the eyes keep to one spot a good metre ahead, as people's do.
 
 **Effort, in every frame.** Pose, speed, the floor and the weights in the hands give the load on 18 joints. 84 muscles a side share it so that the total effort is smallest, each between nothing and all it has.
 What they did in the last half minute adds up to exertion: deeper breath, warmer skin, sweat.
@@ -558,33 +567,34 @@ the numbers for photos come from pictures of invented people.
 | Check | Result |
 | --- | --- |
 | **New in this branch, next to people** (`pipeline/measure.mjs`; the same script on `airy-realism-enhanced` in brackets) | |
-| Force that no floor could give, share of the body weight | walk 0.7 % (7.2 %), run 3.2 % (51.5 %, goal below 5), jump 1.5 %, other exercises, yoga and balance at most 1.0 % |
-| Soles on the floor in a walk: left, right, both, neither | 58, 58, 16 and 0 % of a stride (47, 43, 0 and 9 %); people: about 60, 60, 20 and 0 % |
-| The same in a run | 32, 33, 0 and 35 % (19, 12, 0 and 69 %); people: 35 to 40 each |
+| Force that no floor could give, share of the body weight | walk 0.9 % (7.2 %), run 1.9 % (51.5 %, goal below 5), jump 1.0 %, other exercises, yoga and balance at most 1.8 % |
+| Soles on the floor in a walk: left, right, both, neither | 59, 57, 16 and 0 % of a stride (47, 43, 0 and 9 %); people: about 60, 60, 20 and 0 % |
+| The same in a run | 32, 32, 0 and 36 % (19, 12, 0 and 69 %); people: 35 to 40 each |
 | Knee when the heel lands | bent by 9 to 10° (24 to 30°); people below 10° |
 | Drift of a planted foot, people from 145 to 205 cm walking straight on | at most 0.16 cm (1.60 cm) |
 | Tip of the shoulder against people of the same size (ANSUR II) | woman 1.4 cm too high (5.5), man 0.5 cm too low (3.3 too high) |
 | Points on torso and legs | 16,645, 1 cm apart (4,217, 1.9 cm) |
 | Calf inside the thigh with the knee bent by 117°, forearm inside the upper arm at 143° | 0.1 cm each (3.8 and 4.0 cm) |
-| Upper arm at a right angle with 1 and with 10 kg | 33.4 and 34.7 cm around, volume 2.8 % larger, biceps at 17 and 62 % |
+| Upper arm at a right angle with 1 and with 10 kg | 33.4 and 34.7 cm around, volume 2.6 % larger, biceps at 17 and 60 % |
 | Data before the first picture | 31.1 MB (31.2 MB), muscles and bones 1.4 MB more when they are asked for |
-| Head and clothes at 144, 60, 30, 20 and uneven frames per second (`tools/steady.mjs`) | walking off by at most 4.3 mm on average, running 4.5 mm; whoever stops may do so half a stride earlier or later. The page itself always moves in steps of 1/60 s, so nobody sees it there |
+| Head and clothes at 144, 60, 30, 20 and uneven frames per second (`tools/steady.mjs`) | walking off by at most 3.9 mm on average; whoever stops or goes over into a run may do so half a stride earlier or later. The page itself always moves in steps of 1/60 s, so nobody sees it there |
 | Feet in eight kinds of steps (`tools/ground.mjs`) | lowest 0.09 cm under the floor; the lower foot at most 0.3 cm above it (before 2.3) |
-| Nine poses and handles held at their limits, on three bodies (`tools/poses.mjs`) | at rest after at most 2.4 s, at the limits after 3.5 s; then one of 27 still moves by 5 mm in ten seconds, as in the version before; skin pressed at most 1.2 cm into the floor, 2.2 cm at the limits. Sitting, lying and leaning tried from seven moments of idling: the right way up in 63 of 63 |
+| Nine poses and handles held at their limits, on three bodies (`tools/poses.mjs`) | at rest after at most 2.5 s, at the limits after 3.5 s, and then nothing moves any more (before, one of 27 crept by 5 mm in ten seconds); skin pressed at most 1.2 cm into the floor, 2.2 cm at the limits. Sitting, lying and leaning tried from seven moments of idling: the right way up in 63 of 63 |
 | Shorts at the ends of height and leg length, 36 fittings (`tools/fit.mjs ends`) | none torn; waistband front and back at most 1.6 cm apart |
 | Faces of 240 random people against published measurements (`tools/faces.mjs`), men and women in mm | nose width 37.1 and 32.9 (published 36.6 and 31.2), lower face 67.4 and 64.4 (66.8 and 66.0), mouth 53.4 and 49.1 (51.1 and 47.3), lips 15.0 and 14.6 high (13.1 and 11.8) |
 | Skin through clothes while a body slider is dragged (`tools/through.mjs`) | 42 slider ends in three outfits: none after letting go; while still held 9 show between 0.5 and 1.9 % of the covered skin, at most 0.69 cm outside (before 5, 0.63 cm) |
-| Does anything jump? Worst knock of a knee or foot, five bodies from 145 to 205 cm (`tools/knock.mjs`), before in brackets | walk 23 mm (144), run 34 (115), start and stop 23 (213), stop from a run 37 (405), turn round 35 (254); ten minutes of steering at random 56 (435), and none over 60 (1,044) |
-| How hard a heel is braked as it lands, the same five bodies | walk 4.4 to 6.1 g (19 to 21), run 9.3 to 13.9 g (21 to 23) |
-| Every action begun while standing, walking and running, at eight moments of a stride (`tools/begin.mjs`) | exercises and yoga: standing at most 50 mm, out of a walk 87, out of a run 50 (before 174, 713 and 509) |
-| Unevenness of cloth in a run at 60 and at 45 pictures a second (`tools/even.mjs`) | tight top 1.2 and 1.7 mm (1.8 and 5.0), dress 4.0 and 5.8 mm (4.1 and 8.4) |
+| Does anything jump? Worst knock of a knee or foot, five bodies from 145 to 205 cm (`tools/knock.mjs`), before in brackets | walk 19 mm (144), run 31 (115), start and stop 17 (213), stop from a run 31 (405), turn round 30 (254); ten minutes of steering at random 55 (435), and none over 60 (1,044) |
+| How quietly the head rides, the same five bodies (`tools/head.mjs`); before the head had a gimbal in brackets | pushed forward and back in a walk with 0.08 to 0.09 g (0.56 to 0.62), in a run 0.07 to 0.13 g (0.63 to 0.67). Hardest push: start and stop 0.5 g (2.0), between walk and run 0.6 (3.2), stop from a run 0.6 (2.6), a sharp turn in a walk 1.0 (2.5), in a run 1.7 (4.1). Ribs tilt against hips by 5.1 to 5.6° to the front (1.5 to 1.7) and 9.7 to 10.7° to the side (7.0 to 7.7); people: 4.7 and 13.0 |
+| How hard a heel is braked as it lands, the same five bodies | walk 4.4 to 6.0 g (19 to 21), run 9.4 to 13.0 g (21 to 23) |
+| Every action begun while standing, walking and running, at eight moments of a stride (`tools/begin.mjs`) | standing at most 30 mm, out of a walk 49, out of a run 48 (before 174, 713 and 509) |
+| Unevenness of cloth in a run at 60 and at 45 pictures a second (`tools/even.mjs`) | tight top 1.2 and 1.6 mm (1.8 and 5.0), dress 4.3 and 6.0 mm (4.1 and 8.4) |
 | Another person, or a slider for the height: the lowest foot in the very first picture | 0.6 cm above the floor or 0.1 cm in it (15.5 above, 10.4 in it) |
 | Muscles outside the skin, share of their points and the furthest | none (16 %, 6.2 cm) |
 | The page on WebGPU, which allows less than WebGL (`tools/gpu.mjs`) | 102 surfaces: at most 11 of 16 values from points to pixels, 8 of 8 buffers, 13 of 16 textures, no errors |
 | **Checks from before.** Those with \* have not been repeated in this branch | |
 | JavaScript body against Meta's model, 20 random poses \* | at most 0.011 cm apart |
-| Drift of a planted foot: idle, walk, run, turn, stop, on flat ground and over a step (`pipeline/test_motion.mjs`) | at most 0.54 cm, 0.88 cm when turning on the spot |
-| Lowest point of a shoe, same movements | at most 0.08 cm below the floor |
+| Drift of a planted foot: idle, walk, run, turn, stop, on flat ground and over a step (`pipeline/test_motion.mjs`) | at most 0.55 cm, 0.73 cm when turning on the spot |
+| Lowest point of a shoe, same movements | at most 0.09 cm below the floor |
 | Leaps between two frames at 60 per second, all movements of the older branch \* | hands at most 14 cm (before 51 cm, where the reach for the mug changed), feet 16 cm, as fast as they swing at a run |
 | Standing on the edge of the platform, 60 random places \* | comes to rest everywhere, no joint moves more than 0.02 cm per frame; before, the legs stepped on the spot for ever in 16 of them |
 | Recipe saved and loaded again, 6 random people \* | identical |
@@ -634,11 +644,11 @@ fail by itself, so compare the numbers with the table above:
 cd pipeline && node test_motion.mjs
 ```
 
-**How evenly people move**, needs only Node: the worst knock of knees and feet on five bodies, feet that slide or leave the floor, and the head at different rates of pictures. `knock` and `ground` fail by themselves.
+**How evenly people move**, needs only Node: the worst knock of knees and feet on five bodies, how quietly the head rides, feet that slide or leave the floor, and the head at different rates of pictures. `knock`, `head` and `ground` fail by themselves.
 Give them another version's `site/` folder to compare:
 
 ```sh
-node tools/knock.mjs && node tools/ground.mjs && node tools/steady.mjs
+node tools/knock.mjs && node tools/head.mjs && node tools/ground.mjs && node tools/steady.mjs
 ```
 
 **Realism in numbers**, needs only Node as well: forces, feet, shoulders, limbs that touch, the arm with 1 and with 10 kg, each beside what is known of people. Give it another version's `site/` folder to compare:
