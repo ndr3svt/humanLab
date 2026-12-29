@@ -11,7 +11,7 @@ import { bytes } from '../data.js';
 import { fabricMaterial, fabricUniforms, detailTexture, LOOKS } from './material.js';
 import { Solids } from './solid.js';
 export class Clothes {
-  constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.two = { bones: [new BoneTexture(128), new BoneTexture(128)], w: T.uniform(0) }; this.top = 0; this.laid = [null, null]; this.states = []; this.due = []; this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, steps: 10, quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
+  constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.two = { bones: [new BoneTexture(128), new BoneTexture(128)], w: T.uniform(0) }; this.top = 0; this.zero = { x: 0, z: 0 }; this.laid = [null, null]; this.states = []; this.due = []; this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, steps: 10, quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
   // the newest state: what everybody works with who does not draw
   get bones() { return this.two.bones[this.top]; }
   async init() {
@@ -35,7 +35,7 @@ export class Clothes {
   }
   // the head as hair sees it: its shape, and once the maps that say where hair grows
   head() { const m = this.h.head, d = m.d, first = !this.knows; this.knows = true; return this.ask('head', { head: { base: m.base.slice(), ...(first ? { tri: m.triAll || m.tri, pos: d.pos, face: d.face, vmap: d.vmap, hr: d.hr, fld: d.fld, si: d.si, sw: d.sw, joint: this.h.rig.J.c_head } : {}) } }); }
-  groom(cfg) { this.fresh(); const m = this.h.motion; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw } }); }
+  groom(cfg) { this.fresh(); const m = this.h.motion, O = this.zero; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x - O.x, y: m.pos.y, z: m.pos.z - O.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list, fit) {
     const turn = this.turn = (this.turn || 0) + 1, specs = this.specs = list.map(({ slot, id, cut, moves, acts, fabric, parts, covered }) => ({ slot, id, cut, moves, acts, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms; this.bad = r.pieces.filter(g => g.bad).map(g => g.slot); if (this.bad.some(s => list.find(q => q.slot === s)?.snug)) return this.bad;       // never put on: see human.js wear()
@@ -59,8 +59,9 @@ export class Clothes {
   // cloth deep inside the next layer is not drawn
   limit(p) { const v = p.veil, t = p.info.tri, was = p.hid || null, geo = p.mesh.geometry; if (!v && !was) return; const k = []; geo.clearGroups(); p.info.groups.forEach((q, j) => { const from = k.length; for (let i = q.start; i < q.start + q.count; i += 3) if (!v || !(v[t[i]] && v[t[i + 1]] && v[t[i + 2]])) k.push(t[i], t[i + 1], t[i + 2]); if (p.mats.length > 1 && k.length > from) geo.addGroup(from, k.length - from, j); }); p.hid = v; geo.setIndex(new THREE.BufferAttribute(new t.constructor(k), 1)); }
   get any() { for (const _ in this.parts) return true; return false; }
-  // everything the physics needs to know about the body right now
-  pose(dt, act) { const h = this.h, m = h.motion, o = { dt: Math.min(dt, .1), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4), act && h.actShown && act.map((v, u) => v - h.actShown[u])), ramp: null, path: null, x: m.pos.x, y: m.pos.y, z: m.pos.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: this.toolsNow ? this.toolsNow() : this.tools }; const d = this.settled && this.sent ? this.leap(this.sent.t) : 1e9; if (d > 36) o.ramp = this.ramp(); else if (d > 11) o.path = this.ramp(this.sent.p); this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
+  // Everything the physics needs to know about the body right now. The physics counts in short numbers (32 bits): some kilometres from the middle of the world they would be too coarse for cloth. So it
+  // has a middle of its own (zero), which comes along every two hundred metres
+  pose(dt, act) { const h = this.h, m = h.motion, O = this.zero, X = m.pos.x - O.x, Z = m.pos.z - O.z, shift = X * X + Z * Z > 4e8 ? [-X, -Z] : null; if (shift) { O.x = m.pos.x; O.z = m.pos.z; } const near = t => { const q = {}; for (const k in t) q[k] = { ...t[k], ...Object.fromEntries(['grab', 'pins'].filter(n => t[k]?.[n]).map(n => [n, t[k][n].map(g => ({ ...g, to: [g.to[0] - O.x, g.to[1], g.to[2] - O.z] }))])) }; return q; }, o = { dt: Math.min(dt, .1), bones: h.rig.bones.slice(), rest: this.col.gather('cur', new Float32Array(this.col.n * 4), act && h.actShown && act.map((v, u) => v - h.actShown[u])), ramp: null, path: null, shift, x: m.pos.x - O.x, y: m.pos.y, z: m.pos.z - O.z, yaw: m.yaw, floor: m.groundY ?? 0, tools: near(this.toolsNow ? this.toolsNow() : this.tools) }; const d = this.settled && this.sent ? this.leap(this.sent.t) : 1e9; if (d > 36) o.ramp = this.ramp(); else if (d > 11) o.path = this.ramp(this.sent.p); this.settled = true; this.sent = { p: h.p.slice(), t: h.rig.t.slice() }; return o; }
   // how far the joint that moved most has come since it was at t
   leap(t) { const T = this.h.rig.t; let d = 0; for (let i = 0; i < 381; i += 3) d = Math.max(d, (t[i] - T[i]) ** 2 + (t[i + 1] - T[i + 1]) ** 2 + (t[i + 2] - T[i + 2]) ** 2); return Math.sqrt(d); }
   // called every frame with the pose that is about to be drawn

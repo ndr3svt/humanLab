@@ -35,12 +35,19 @@ export class CameraRig {
 }
 export class Input {
   constructor(rig, h, el) {
-    this.rig = rig; this.h = h; this.k = new Set(); this.stick = null; this.run = false; const map = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+    this.rig = rig; this.h = h; this.k = new Set(); this.stick = null; this.run = false; this.auto = null; const map = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
     const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.ctrlKey || e.metaKey || e.altKey;
     addEventListener('keydown', e => { if (typing(e) || (e.target?.getAttribute?.('role') === 'tab')) return; if (map[e.code]) { this.k.add(map[e.code]); e.preventDefault(); } if (e.code === 'Space' && e.target?.tagName !== 'BUTTON') { e.preventDefault(); if (!e.repeat) this.onJump?.(); } if (e.key === 'Shift') this.run = true; });
     addEventListener('keyup', e => { if (map[e.code]) this.k.delete(map[e.code]); if (e.key === 'Shift') this.run = false; }); addEventListener('blur', () => { this.k.clear(); this.run = false; });
   }
   bindStick(pad, knob) { const mv = e => { const r = pad.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } this.stick = [x, y]; knob.style.transform = `translate(${x * R * .55}px,${y * R * .55}px)`; }; pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); mv(e); }; pad.onpointermove = e => { if (this.stick) mv(e); }; pad.onpointerup = pad.onpointercancel = () => { this.stick = null; knob.style.transform = ''; }; }
-  // walking direction relative to the camera; returns true while the user is steering
-  update() { const k = this.k; let x = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0), z = (k.has('u') ? 1 : 0) - (k.has('d') ? 1 : 0), s = this.run ? 350 : 142; if (this.stick) { const l = Math.hypot(...this.stick); if (l > .12) { x = this.stick[0]; z = -this.stick[1]; s = l < .85 ? 50 + 110 * l : 350; } } if (!x && !z) { if (this.was) { this.h.motion.setMove(null, 0); this.was = false; } return false; } const a = this.rig.yaw + Math.PI, c = Math.cos(a), q = Math.sin(a), l = Math.hypot(x, z); const X = (-x * c + z * q) / l, Z = (x * q + z * c) / l; this.h.motion.setMove([X, Z], s); this.was = true; return true; }
+  // Somebody who goes on without a key held: 'walk' or 'run' straight ahead, 'free' as he likes, null stands still
+  go(how) { this.auto = how || null; this.way = { a: this.h.motion.yaw, turn: 0, v: how === 'run' ? 350 : 142, left: how === 'free' ? 2.5 : 1e9 }; if (!how) this.h.motion.setMove(null, 0); }
+  // As he likes: most of the time a walk that bends a little one way or the other, now and then a run, sometimes a rest
+  wander(dt) {
+    const w = this.way; if (this.auto === 'free') { w.left -= dt; if (w.left < 0) { const r = Math.random(), was = w.v; w.v = was && r < .22 ? 0 : r < .45 && was ? 350 : 120 + 40 * Math.random(); w.left = w.v ? 3 + 5 * Math.random() : 1.5 + 2 * Math.random(); w.to = w.v > 200 ? .25 * (Math.random() - .5) : 1.1 * (Math.random() - .5); } w.turn += ((w.to || 0) - w.turn) * (1 - Math.exp(-dt * 1.5)); w.a += w.turn * dt; }
+    this.h.motion.setMove(w.v ? [Math.sin(w.a), Math.cos(w.a)] : null, w.v);
+  }
+  // walking direction relative to the camera; returns true while the user is steering. dt: seconds since the last picture. free: nothing else keeps the person busy
+  update(dt = 0, free = true) { const k = this.k; let x = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0), z = (k.has('u') ? 1 : 0) - (k.has('d') ? 1 : 0), s = this.run ? 350 : 142; if (this.stick) { const l = Math.hypot(...this.stick); if (l > .12) { x = this.stick[0]; z = -this.stick[1]; s = l < .85 ? 50 + 110 * l : 350; } } if (!x && !z) { if (this.auto && !this.was) { if (free) this.wander(dt); else this.h.motion.setMove(null, 0); return false; } if (this.was) { this.h.motion.setMove(null, 0); this.was = false; } return false; } if (this.auto) { this.auto = null; this.onAuto?.(); } const a = this.rig.yaw + Math.PI, c = Math.cos(a), q = Math.sin(a), l = Math.hypot(x, z); const X = (-x * c + z * q) / l, Z = (x * q + z * c) / l; this.h.motion.setMove([X, Z], s); this.was = true; return true; }
 }
