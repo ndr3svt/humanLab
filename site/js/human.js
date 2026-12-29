@@ -201,7 +201,7 @@ export class Human {
   putHair(g) { if (this.hair) { this.group.remove(this.hair.mesh); this.hair.dispose(); } this.hair = this.clothes.strands = null; this.stage.cloud.fill(null); if (this.hairTie) { this.group.remove(this.hairTie); this.hairTie.geometry.dispose(); this.hairTie = null; } if (!g) return; this.hair = this.clothes.strands = new Strands(this.stage, this.hu, g); this.hair.mesh.visible = !this.hideHair; this.hair.frame(this.headM || new THREE.Matrix4(), 100); this.group.add(this.hair.mesh); this.stage.cloud.fill(this.hair); this.brushed(); if (g.tie) this.group.add(this.hairTie = elastic(this.stage, this.bones, g.tie, this.rig.J.c_head)); }
   // what the hair brushes did to this style, as kept in the recipe: { d, l, c } or nothing. Shown at once, and laid into the strands by the next groom
   setBrush(o, style) { this.brushText = o || null; this.brushStyle = style; this.edits = null; this.brushed(); }
-  brushed() { const H = this.hair; if (!H) return; if (H.style !== this.brushStyle) { H.take(); return; } const { guides: n, GK: K } = H.g; if (this.edits?.n !== n || this.edits.K !== K || this.edits.style !== H.style) { this.edits = Edits.read(this.brushText, n, K); this.edits.style = H.style; } H.brush(this.edits); }
+  brushed() { const H = this.hair; if (!H) return; if (H.style !== this.brushStyle) { H.lay(); return; } const { guides: n, GK: K } = H.g; if (this.edits?.n !== n || this.edits.K !== K || this.edits.style !== H.style) { this.edits = Edits.read(this.brushText, n, K); this.edits.style = H.style; } H.brush(this.edits); }
   // the tailor and the hairdresser both work on the body in its neutral pose
   async person() { const k = this.shape + '|' + this.sculptAt; if (this.sized !== k) { this.sized = k; await this.clothes.person(); } }
   // leg length and hip height of the current body, so that the clips fit any stature
@@ -218,12 +218,10 @@ export class Human {
   // Body and clothes advance in equal steps (clock.js), and what is on show lies between two of them. What is on show and what was thought of last differ in little: the pose, where
   // the person is, face and eyes. That little is put aside and taken out again
   lead(dt) {
-    const C = this.clothes, m = this.motion, led = !!(C?.w && !C.claims && (C.any || C.strands)), K = this.clock ||= new Clock(), same = o => o.jumps === m.jumps; if (this.later) { this.put(this.later); K.drop(same); } else { K.reset(); if (C) C.got = -1; }
-    const n = K.run(dt, h => this.think(h), o => this.aside(o)); K.drop(same); if (n && led) { const r = this.rig; r.fk(this.p); r.updateBones(); C.send(n * STEP, this.useCorrectives ? r.activations() : null, K.done); }
+    const C = this.clothes, m = this.motion, led = !!(C?.w && !C.claims && (C.any || C.strands)), K = this.clock ||= new Clock(), same = o => o.jumps === m.jumps; if (this.later) { this.put(this.later); K.drop(same); } else { K.reset(); C?.rebase(); }
+    if (led) K.wait(C.late || 0, Math.min(dt, .1)); K.run(dt, h => { this.think(h); if (led) { const r = this.rig; r.fk(this.p); r.updateBones(); C.send(h, this.useCorrectives ? r.activations() : null, K.done + h); } }, o => this.aside(o)); if (led) C.go(); if (K.over) { C?.rebase(K.over); K.over = 0; } K.drop(same);
     this.later = this.aside(this.laterAt ||= {}); this.put(this.amid(...K.pair)); this.live = true; this.passed = this.dt = K.dt; this.show(led);
   }
-  // the picture that is due now can be drawn although the physics thread is still busy: its clothes are here already
-  covered(dt) { const K = this.clock; return !!this.later && (this.clothes?.got ?? -1) >= K.now + dt - K.lag - 1e-3; }
   // what is on show between two steps
   amid(a, b, k) { const o = blend(a, b, k, this.mid ||= { p: new Float32Array(136), e: new Float32Array(this.expr.length) }); if (o !== this.mid) return o; const q = k < .5 ? a : b, w = (x, y) => x + (y - x) * k; o.gaze = { ...q.gaze, yaw: w(a.gaze.yaw, b.gaze.yaw), pitch: w(a.gaze.pitch, b.gaze.pitch) }; o.flush = q.flush; o.swing = a.swing.map((v, i) => w(v, b.swing[i])); o.jumps = q.jumps; return o; }
   aside(o) { const m = this.motion; o.p ||= new Float32Array(136); o.e ||= new Float32Array(this.expr.length); o.p.set(this.p.subarray(0, 136)); o.e.set(this.expr); o.x = m.pos.x; o.y = m.pos.y; o.z = m.pos.z; o.yaw = m.yaw; o.gaze = { ...this.gaze }; o.flush = this.flush; o.swing = this.swing; o.jumps = m.jumps; return o; }
@@ -250,7 +248,7 @@ export class Human {
     for (const j of joins) j(); if (B.shown !== 0) { this.fine.update(); this.fine.normals(); } if (!skipHead || B.shown) this.headPart.upload(); if (A.shown !== 0) this.armPart.upload(); if (B.shown !== 0) this.bodyPart.upload(); if (foot) this.feetPart.upload();
     for (const k in G) if (!skip(k)) G[k].m.update(act);
     if (G.feet && !skip('feet')) { G.feet.m.normals(); G.feet.upload(); }
-    if (this.led) this.clothes.follow(); else this.clothes?.step(this.dt || 0);
+    if (this.led) this.clothes.follow(this.clock.shown); else this.clothes?.step(this.dt || 0);
     const w = (a, b) => Math.max(E[a], E[b]); this.u.wrinkle.value.set(w(66, 67) * .8 + w(22, 23) * .7, w(0, 1) + w(60, 61) * .6, w(4, 5) * .9 + w(12, 13) * .15 + w(28, 29) * .3, w(32, 33) * .75 + w(58, 59) * .8 + w(70, 71) * .4 + E[8] * .4);
     this.dt = 0;
     const hm = this.boneMatrix(r.J.c_head), D = this.D.head; this.headM = hm; this.stage.camera.updateMatrixWorld();

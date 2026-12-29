@@ -29,6 +29,19 @@ export function skinNode(boneTex, offset = null) {
     const P = vec4(p, 1); return vec3(dot(a, P), dot(b, P), dot(c, P));
   })();
 }
+// Something the physics thread works out, between two of its moments: each state is carried by the skeleton from the moment it belongs to (two: { bones: [two textures], w: how much of the second
+// is on show }), and what is drawn lies between them. pair(two, read): a value that hangs on the points, read from both states
+export const pair = (two, name, type, read = x => x) => mix(read(attribute(name, type)), read(attribute(name + 'B', type)), two.w);
+export function skinPair(two) {
+  return Fn(() => {
+    const si = attribute('si', 'uvec4').toVar(), sw = attribute('sw', 'vec4').toVar(), at = vec3(0).toVar(), nor = vec3(0).toVar();
+    [[positionLocal, normalLocal, two.w.oneMinus()], [attribute('positionB', 'vec3'), attribute('normalB', 'vec3'), two.w]].forEach(([p, n, k], i) => {
+      const row = r => { const f = c => textureLoad(two.bones[i].tex, ivec2(int(r), int(si[c]))).mul(sw[c]); return f('x').add(f('y')).add(f('z')).add(f('w')).toVar(); }, a = row(0), b = row(1), c = row(2), P = vec4(p, 1).toVar(), N = n.toVar();
+      at.addAssign(vec3(dot(a, P), dot(b, P), dot(c, P)).mul(k)); nor.addAssign(normalize(vec3(dot(a.xyz, N), dot(b.xyz, N), dot(c.xyz, N))).mul(k));
+    });
+    normalLocal.assign(normalize(nor)); return at;
+  })();
+}
 // ---------------------------------------------------------------- lighting models
 // Skin: diffuse goes to its own buffer (blurred later per colour channel); two GGX lobes for the oil layer.
 export class SkinLighting extends THREE.PhysicalLightingModel {

@@ -4,17 +4,20 @@
 export const STEP = 1 / 60;
 export class Clock {
   constructor(most = 6) { this.most = most; this.reset(); }
-  reset() { this.now = this.done = this.shown = 0; this.lag = 0; this.free = [...(this.free || []), ...(this.kept || [])].slice(0, 12); this.kept = []; return this; }
+  reset() { this.now = this.done = this.shown = 0; this.lag = 0; this.usual = 0; this.slack ||= 0; this.peak = 0; this.free = [...(this.free || []), ...(this.kept || [])].slice(0, 12); this.kept = []; return this; }
   put(keep) { const k = this.free.pop() || { o: {} }; k.t = this.done; k.o = keep(k.o) || k.o; this.kept.push(k); }
   // tick(step): think one step on. keep(o): put the pose aside, into o. Returns how many steps were made
   run(dt, tick, keep) {
-    if (!this.kept.length) { this.put(keep); this.lag = Math.min(dt, .05); } dt = Math.min(dt, this.most * STEP); this.now += dt; let n = 0;
+    if (!this.kept.length) { this.put(keep); this.usual = Math.min(dt, .05); } dt = Math.min(dt, this.most * STEP); this.now += dt; let n = 0;
     while (this.done < this.now - 1e-6) { tick(STEP); n++; this.done += STEP; this.put(keep); }
-    // the picture lies a usual frame behind the newest step: that long the physics thread has for the clothes. This distance changes only slowly, otherwise it would itself be a shake
-    this.lag += (dt - this.lag) * (1 - Math.exp(-dt / .7)); const was = this.shown; this.shown = Math.min(this.done, Math.max(was, this.now - this.lag)); if (Math.abs(this.shown - Math.round(this.shown / STEP) * STEP) < 1e-5) this.shown = Math.round(this.shown / STEP) * STEP; this.dt = this.shown - was;
+    // The picture lies a usual frame behind the newest step, and as much more as the physics thread needs for the clothes (slack). This distance changes only slowly, otherwise it would itself be a shake
+    this.usual += (dt - this.usual) * (1 - Math.exp(-dt / .7)); this.lag = this.usual + this.slack; const was = this.shown; this.shown = Math.min(this.done, Math.max(was, this.now - this.lag)); if (Math.abs(this.shown - Math.round(this.shown / STEP) * STEP) < 1e-5) this.shown = Math.round(this.shown / STEP) * STEP; this.dt = this.shown - was;
     while (this.kept.length > 2 && this.kept[1].t <= this.shown) this.free.push(this.kept.shift());
-    if (this.now > 3600) { this.now -= 3600; this.done -= 3600; this.shown -= 3600; for (const k of this.kept) k.t -= 3600; } return n;
+    if (this.now > 3600) { this.over = 3600; this.now -= 3600; this.done -= 3600; this.shown -= 3600; for (const k of this.kept) k.t -= 3600; } return n;
   }
+  // late: by how much the picture was ahead of the newest clothes, in seconds. What counts is the worst of about the last second: by that much the picture moves back in time, or forward again. While it
+  // does, time passes at most a twentieth slower or faster, which nobody sees
+  wait(late, dt) { this.peak = Math.max(late, this.peak - dt * .04); this.slack = Math.min(.1, Math.max(0, this.slack + Math.min(.05, Math.max(-.05, (this.peak + .0005) * 3)) * dt)); }
   // the two steps around the moment on show, and how far it lies between them
   get pair() { const K = this.kept; let i = 0; while (i < K.length - 2 && K[i + 1].t < this.shown) i++; const a = K[i], b = K[Math.min(i + 1, K.length - 1)]; return [a.o, b.o, b.t > a.t ? Math.min(1, Math.max(0, (this.shown - a.t) / (b.t - a.t))) : 1]; }
   // after a leap to another place the steps before it are no longer true
