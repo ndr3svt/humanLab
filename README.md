@@ -29,7 +29,7 @@ picture ([issue #13](https://github.com/ndr3svt/humanLab/issues/13)). Only films
 | Eight of the new movements, as skin and as muscles. Every one is solved so that the floor alone carries the body |
 | ![Muscles before: too large for the body, red like plastic, no face. Now: they lie under the skin, face, hands and feet stay, and a thin line shows where the body ends](docs/media/steady-muscles.jpg) |
 | Show: Muscles, before and now. On the left of each pair the default woman, on the right the default man |
-| ![Three charts. A heel is braked with 16 g before and with 5 g now. The worst knock of a knee or foot falls from between 115 and 460 millimetres to between 16 and 56. Cloth at 45 pictures a second is nearly as even as at 60](docs/media/steady-knocks.png) |
+| ![Three charts. A heel is braked with 16 g before and with 5 g now. The worst knock of a knee or foot falls from between 115 and 460 millimetres to between 16 and 56. Cloth at 45 pictures a second is about one and a half times as uneven as at 60, before up to three times](docs/media/steady-knocks.png) |
 | How evenly people move, before and now |
 
 | What was wrong | Now | Before → now |
@@ -39,7 +39,7 @@ picture ([issue #13](https://github.com/ndr3svt/humanLab/issues/13)). Only films
 | An exercise begun out of a walk started in the middle of a stride | Whoever still walks comes to rest first, with the feet beside each other | Worst knock as it begins 454 → 34 mm, for a jump 713 → 87 (`tools/begin.mjs`) |
 | Another person hung in the air at first, or stood in the floor | Hips count in the new leg length at once | First picture: 15.5 cm above the floor → 0.6, or 10.4 cm in it → 0.1 |
 | An invisible wall 4.3 m from the middle | The floor goes along, and the furniture turns up again where the person is. Actions tab, Move: Walk, Run, As they like | 3 s → as long as one likes |
-| Cloth was not drawn between two steps | The page keeps the last two states of clothes and hair, each with the skeleton it belongs to, and draws between them | Unevenness of a tight top in a run at 60 pictures a second 1.8 → 1.2 mm, at 45 5.0 → 1.7 |
+| Cloth was not drawn between two steps | The page keeps the last two states of clothes and hair, each with the skeleton it belongs to, and draws between them | Unevenness of a tight top in a run at 60 pictures a second 1.8 → 1.2 mm, at 45 5.0 → 1.7 (`tools/even.mjs`) |
 | Trousers turned inside out in a deep bend, shorts came through a tight top at the hip | In a fold cloth touches both halves of the limb. What lies under another layer is drawn flat on the skin | 13 outfits at their worst moment: 1.2 → 1.0 % of the points under the skin, on average |
 | The skin passed every knock on | Soft parts and folds give way evenly, everything on show moves in every picture | Largest jump apart from the bones: run 8.7 → 4.0 mm, stop 31.2 → 2.1 mm |
 | Muscles were too large for the body | They lie under the skin of every build (`pipeline/anatomy/under.mjs`), flesh takes light like skin does. Face, hair, hands and feet stay on | 16 → 0 % of their points outside the skin, the furthest 6.2 → 0 cm |
@@ -577,7 +577,7 @@ the numbers for photos come from pictures of invented people.
 | Does anything jump? Worst knock of a knee or foot, five bodies from 145 to 205 cm (`tools/knock.mjs`), before in brackets | walk 23 mm (144), run 34 (115), start and stop 23 (213), stop from a run 37 (405), turn round 35 (254); ten minutes of steering at random 56 (435), and none over 60 (1,044) |
 | How hard a heel is braked as it lands, the same five bodies | walk 4.4 to 6.1 g (19 to 21), run 9.3 to 13.9 g (21 to 23) |
 | Every action begun while standing, walking and running, at eight moments of a stride (`tools/begin.mjs`) | exercises and yoga: standing at most 50 mm, out of a walk 87, out of a run 50 (before 174, 713 and 509) |
-| Unevenness of cloth in a run at 60 and at 45 pictures a second: tight top, dress | 1.2 and 1.7 mm (1.8 and 5.0), 4.0 and 5.7 mm (6.0 and 10.7) |
+| Unevenness of cloth in a run at 60 and at 45 pictures a second (`tools/even.mjs`) | tight top 1.2 and 1.7 mm (1.8 and 5.0), dress 4.0 and 5.8 mm (4.1 and 8.4) |
 | Another person, or a slider for the height: the lowest foot in the very first picture | 0.6 cm above the floor or 0.1 cm in it (15.5 above, 10.4 in it) |
 | Muscles outside the skin, share of their points and the furthest | none (16 %, 6.2 cm) |
 | The page on WebGPU, which allows less than WebGL (`tools/gpu.mjs`) | 102 surfaces: at most 11 of 16 values from points to pixels, 8 of 8 buffers, 13 of 16 textures, no errors |
@@ -593,7 +593,7 @@ the numbers for photos come from pictures of invented people.
 | Tracking maths alone, points made from known poses \* | 0.1 to 3 degrees per bone |
 | Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error \* | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
 | Planted feet while that movement plays, on two body sizes \* | at most 0.49 cm drift, 0.05 cm below the floor |
-| Clothes on thirteen outfits, three with an outer layer, three with tight knit: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 4.1 cm, a hood 4 cm; 0 to 4.5 % of the points lay more than 0.35 cm under the skin at the worst moment, the deepest 3.9 cm |
+| Clothes on thirteen outfits, three with an outer layer, three with tight knit: stand, walk, run, stop, wave (`tools/physics.mjs`) | solver never failed; necklines moved at most 4.1 cm, a hood 4 cm; 0 to 4.2 % of the points lay more than 0.35 cm under the skin at the worst moment, the deepest 3.9 cm |
 | Is every limb inside its clothes? Ten random people walk, run, sit, wave and pick things up for 20 seconds at uneven frame rates (`tools/inside.mjs`) | solver never failed in 8,432 frames; with long sleeves and legs 1.7 % (before 2.7 %) of the rays from the middle of a limb find no cloth, where a cuff rides up |
 | Clothes and hair on fourteen outfits, body held still \* | 99 % of the points move less than 0.6 mm per frame, the most restless one 5 mm |
 | Twenty-four random people, dressed and standing (`tools/fit.mjs`) | every neckline, sleeve and hem goes around the right limb; necklines at most 0.2 cm to one side; sleeves end 0.3 cm before to 2.1 cm past the wrist joint; no arm more than 0.3 cm inside the body. Eight people had a piece that crossed itself in a few places when it was sewn (both as in the version before, on the same machine) |
@@ -609,8 +609,8 @@ the numbers for photos come from pictures of invented people.
 | Hair colour read from pictures of 88 people of ours, on plain and busy backgrounds \* | none of the 8 bare heads is taken for hair; 13 of 80 heads of hair cannot be told and keep their colour; the others are usually off by a factor of 1.9 in brightness, darkest for coils, lightest for shiny tied hair |
 | NeDO: slope of its energy in the shaders against finite differences (`tools/nedo.mjs`) \* | at most 2.4 millionths off |
 | Straps and collars at 60, 30 and 20 frames per second \* | hold in all seven cases tried |
-| Worker time per frame for cloth and hair, two-core machine | median 13 to 33 ms, of which hair 2 to 4 ms; three layers are the slowest. Running costs about twice as much as standing |
-| Page time per frame without drawing, same machine | 8 to 12 ms (9 ms in the branch before) |
+| Worker time per frame for cloth and hair, two-core machine | median 13 to 33 ms, of which hair 2 to 4 ms; three layers are the slowest. Running costs about twice as much as standing: T-shirt and jeans 17, 26 and 34 ms standing, walking and running (before calm feet 18, 32 and 36) |
+| Page time per frame without drawing, same machine | 5 to 8 ms, as before calm feet |
 | One whole frame: page, physics and 4 ms set aside for drawing; standing, walking, running | T-shirt, jeans, trainers: 22 to 25, 35 to 40, 47 ms (36, 47, 56 ms). Sports top and leggings: 18, 24, 27 ms (painted: 16, 16, 18 ms) |
 | Sewing an outfit / combing a style, same machine \* | 1.2 to 4 s / 0.5 to 1.1 s |
 | Reading a photo, same machine without a GPU \* | about 4 s, on top of fetching the face tracker once |
@@ -659,6 +659,7 @@ node tools/ui.mjs out.jpg 1280 760 "ed.show('Sculpt');await tick(60)"   # any ta
 node tools/gpu.mjs pictures              # the page on WebGPU, where limits are tighter: every view, light, hairstyle and tab, and a run
 node tools/moves.mjs moves.jpg f         # every test movement and yoga pose from fixed cameras; add muscles or bones to look inside
 node tools/begin.mjs                     # every action begun while standing, walking and running: does anything jump?
+node tools/even.mjs                      # cloth at 60 and at 45 pictures a second
 node tools/poses.mjs                     # nine poses set with the handles: do they come to rest?
 node tools/clothes.mjs                   # clothes that go together and what the editor offers
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
