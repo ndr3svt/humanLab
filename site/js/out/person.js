@@ -35,7 +35,7 @@ function tight(p) { const to = new Map(), index = new Uint32Array(p.index.length
 const short = uv => Uint16Array.from(uv, v => round(min(1, max(0, v)) * 65535)), colour = c => { const o = new Uint16Array(c.length); for (let i = 0; i < c.length; i++) o[i] = i % 4 === 3 ? 65535 : round(min(1, max(0, c[i])) * 65535); return o; };
 
 export async function exportPerson(lab, { pose = 'now', size = 2048, hair = 'light', moves = true } = {}, say = () => {}) {
-  const h = lab.human, rig = h.rig, C = h.clothes, arms = pose === 'arms', keep = { p: h.p.slice(), e: h.expr.slice(), g: { ...h.gaze }, live: h.live, still: lab.still }, stage = lab.stage, clay = stage.clay.value, bake = new Baker(stage); lab.frozen = true; stage.clay.value = 0;
+  const h = lab.human, rig = h.rig, C = h.clothes, arms = pose === 'arms', keep = { p: h.p.slice(), e: h.expr.slice(), g: { ...h.gaze }, live: h.live, still: lab.still, inner: h.inner }, stage = lab.stage, clay = stage.clay.value, bake = new Baker(stage); lab.frozen = true; stage.clay.value = 0; h.inner = null; h.peel(); // the file holds the dressed person, also while muscles are looked at
  
   try {
     // Arms out: the clothes and the hair need a moment to come to rest there, by the same physics as always
@@ -82,7 +82,7 @@ export async function exportPerson(lab, { pose = 'now', size = 2048, hair = 'lig
     for (const [n, G] of Object.entries(small)) attach(n, G, F.material({ name: n, doubleSided: true, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: .6 }, extensions: F.ext('KHR_materials_specular', { specularFactor: .4 }) }));
     for (const T of takes) { const tracks = [], R = T.frames.map(f => seen(f, par)); for (let j = 0; j < NJ; j++) { const q = new Float32Array(R.length * 4), t = new Float32Array(R.length * 3); let turns = 0, goes = 0, last = rest[j].q; R.forEach((f, i) => { let a = f[j].q; if (a[0] * last[0] + a[1] * last[1] + a[2] * last[2] + a[3] * last[3] < 0) a = a.map(v => -v); last = a; q.set(a, i * 4); t.set(f[j].t, i * 3); turns = max(turns, ...a.map((v, c) => abs(abs(v) - abs(rest[j].q[c])))); goes = max(goes, ...f[j].t.map((v, c) => abs(v - rest[j].t[c]))); }); if (turns > 2e-4) tracks.push({ node: node[j], path: 'rotation', times: T.times, values: q }); if (goes > 3e-4) tracks.push({ node: node[j], path: 'translation', times: T.times, values: t }); } F.animation(T.name, tracks); }
     say('Done', 1); return F.finish();
-  } finally { h.p.set(keep.p); h.expr.set(keep.e); Object.assign(h.gaze, keep.g); h.live = keep.live; lab.still = keep.still; if (!lab.still) h.release(); stage.clay.value = clay; bake.dispose(); h.once = false; h.dt = 0; h.refresh(); lab.frozen = false; }
+  } finally { h.p.set(keep.p); h.expr.set(keep.e); Object.assign(h.gaze, keep.g); h.live = keep.live; lab.still = keep.still; if (!lab.still) h.release(); stage.clay.value = clay; h.inner = keep.inner; h.peel(); bake.dispose(); h.once = false; h.dt = 0; h.refresh(); lab.frozen = false; }
 }
 
 // --- movements: a second pair of legs walks on the spot while the person stands still. One round of each, so that it can be repeated without a jump

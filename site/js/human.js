@@ -4,7 +4,7 @@ import { unpack, inflate, bytes } from './data.js';
 import { Rig, NP } from './rig.js';
 import { Morph } from './morph.js';
 import { Part } from './part.js';
-import { skinUniforms, headMaterial, armMaterial, bodyMaterial, loadTex } from './skin.js';
+import { skinUniforms, headMaterial, armMaterial, bodyMaterial, ghostMaterial, loadTex } from './skin.js';
 import { makeupUniforms, eyeField } from './makeup.js';
 import { wearUniforms, TOPS, BOTTOMS } from './wear.js';
 import { HandForm, HAND } from './hand.js';
@@ -138,18 +138,37 @@ export class Human {
     if (fI.file) G.feet = this.piece('feet', c.feet, fI); for (const k in this.closet) this.closet[k].mesh.visible = Object.values(G).includes(this.closet[k]); if (G.feet) G.feet.item = { tuck: !(bI.cut && bI.long) };
     // fitted wear; underwear is always there
     const fitT = tI.fit || (tI.cut || f.top !== 'bare' ? 'sports' : null), under = tI.cut;
-    if (fitT && !under) { w.top.value.set(...TOPS[fitT][0]); w.top2.value.set(...TOPS[fitT][1]); } else w.top.value.set(0, 0, 0, 0); w.bot.value.set(...BOTTOMS[f.cut]); w.sock.value = fI.sock || -9;
+    if (fitT && !under) { w.top.value.set(...TOPS[fitT][0]); w.top2.value.set(...TOPS[fitT][1]); } else w.top.value.set(0, 0, 0, 0); w.bot.value.set(...BOTTOMS[f.cut]); this.sock = fI.sock || -9;
     if (f.swim && f.over) { w.top.value.y = BOTTOMS[f.cut][1] - .8; w.top2.value.w = 0; } // leggings go over the swimsuit
     const dye = (u, v) => { const q = u.value.set(v), g = q.r * .3 + q.g * .59 + q.b * .11; q.setRGB(q.r + (g - q.r) * .16, q.g + (g - q.g) * .16, q.b + (g - q.b) * .16); }; this.paintFit = c => { dye(w.cTop, this.on.T.fit ? c.tee : c.base); dye(w.cBot, f.cut === 'swim' ? c.tee : f.over ? c.jeans : c.base); }; this.paintFit(this.paints = c); w.chest.value = f.top === 'bare' && !f.plain ? 1 : 0; this.clay(); this.placeChest(); w.bodyHair.value = fem ? 0 : .42; this.armHair.k = fem ? .28 : .9;
-    this.garments = G; this.spread = this.room(f); const thick = fI.sole || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; }
+    this.garments = G; this.spread = this.room(f); this.soles = fI.sole || 0; this.stand();
     this.reshaped = false; this.cover(); this.setIdentity(true); this.clothes.col.shod(G.feet?.m); if (this.bare) { if (this.photo) this.strip(false); else { this.bare = false; this.strip(true); } }
   }
   // ---- under the skin. what: 'muscles', 'bones' or null. Fetched the first time it is wanted
   async inside(what) {
     this.inner = what; if (what && !this.anatomy) { this.anatomy = 'on its way'; const [{ Anatomy }, d] = await Promise.all([import('./anatomy.js'), this.buf('anatomy.bin')]); this.anatomy = new Anatomy(this, this.stage, unpack(d)); } if (typeof this.anatomy === 'string' || this.inner !== what) return; this.anatomy?.show(what); this.peel();
   }
-  // skin, hair and clothes step aside while bones or muscles are looked at; eyes and teeth stay
-  peel() { const off = !!this.inner && typeof this.anatomy === 'object', all = [this.headPart.mesh, this.armPart.mesh, this.bodyPart.mesh, this.feetPart.mesh, this.nails.mesh, ...this.wet.flatMap(w => [w.mesh, w.car]), ...this.faceHair.group, ...Object.values(this.garments).map(g => g.mesh), ...this.mouth.group, ...Object.values(this.clothes?.parts || {}).flatMap(p => [p.mesh, p.hard?.mesh]), this.hair?.mesh, ...(this.jewels ? [this.jewels] : [])].filter(Boolean); for (const m of all) if (off) { if (m.layers.mask !== 32) { m.userData.seen = m.layers.mask; m.layers.set(5); } } else if (m.userData.seen !== undefined) { m.layers.mask = m.userData.seen; delete m.userData.seen; } this.stage.camera.layers.disable(5); this.eu.bare.value = off ? 1 : 0; if (off !== !!this.peeled) { this.peeled = off; this.hideHair = off; if (this.hair) this.hair.mesh.visible = !off; } }
+  // Clothes step aside while bones or muscles are looked at. Somebody stays somebody (keepFace): face and hair, hands and feet keep their skin, which ends in a torn line, and of the rest a breath
+  // is left along the outline. Without that only eyes and teeth stay. Of somebody from a photo nothing is shown that could be taken for them undressed: no face, and no outline of a body
+  get faced() { return !this.photo && (this.keepFace?.[this.inner] ?? this.inner === 'muscles'); }
+  peel() {
+    const off = !!this.inner && typeof this.anatomy === 'object', face = off && this.faced, away = [...(face ? [] : [this.headPart.mesh, this.armPart.mesh, this.bodyPart.mesh, this.feetPart.mesh, this.nails.mesh, ...this.wet.flatMap(w => [w.mesh, w.car]), ...this.faceHair.group, ...this.mouth.group, this.hair?.mesh, this.hairTie, this.jewels]), ...Object.values(this.garments).map(g => g.mesh), ...Object.values(this.clothes?.parts || {}).flatMap(p => [p.mesh, p.hard?.mesh])].filter(Boolean), gone = new Set(off ? away : []);
+    for (const m of this.unseen ||= new Set()) if (!gone.has(m)) { m.layers.mask = m.userData.seen; delete m.userData.seen; this.unseen.delete(m); } for (const m of gone) if (!this.unseen.has(m)) { m.userData.seen = m.layers.mask; m.layers.set(5); this.unseen.add(m); }
+    this.stage.camera.layers.disable(5); this.eu.bare.value = off && !face ? 1 : 0; const now = off ? face ? 'to the neck' : this.photo ? 'photo' : 'all' : ''; if (now === (this.peeled || '')) return; this.peeled = now; this.left(face); this.haunt(off && !this.photo, face); this.stand(); this.cover(); this.shear();
+  }
+  // no hair while the head is without its skin, or drawn as wires
+  shear() { this.hideHair = !!this.wired || (!!this.peeled && this.peeled !== 'to the neck'); if (this.hair) this.hair.mesh.visible = !this.hideHair; }
+  // the skin that is left has materials of its own, made when they are first wanted
+  left(on) {
+    if (on && !this.torn) { const { stage, bones, X, u, w, mu, hand } = this; this.torn = [[this.headPart, headMaterial(stage, bones, X, u, w, mu, true)], [this.armPart, armMaterial(stage, bones, X, u, w, mu, hand, true)]]; const b = bodyMaterial(stage, bones, X, u, w, mu, true); this.torn.push([this.bodyPart, b], [this.feetPart, b]); for (const q of this.torn) q.push(q[0].mesh.material); }
+    for (const [part, m, whole] of this.torn || []) { m.wireframe = false; part.mesh.material = on ? m : whole; }
+  }
+  haunt(on, face) {
+    const G = this.ghosts ||= { }, key = face ? 'left' : 'all'; if (on && !G[key]) { const { stage, bones, X } = this; G[key] = [[this.headPart, 'neck'], [this.armPart, 'wrist'], [this.bodyPart, 'ankle'], ...(face ? [] : [[this.feetPart, 'ankle']])].map(([part, kind]) => { const m = new THREE.Mesh(part.geo, ghostMaterial(stage, bones, X, face ? kind : null)); m.frustumCulled = false; m.renderOrder = -1; this.group.add(m); return m; }); }
+    for (const k in G) for (const m of G[k]) m.visible = on && k === key;
+  }
+  // on soles, or on bare feet
+  stand() { this.w.sock.value = this.peeled ? -9 : this.sock ?? -9; const thick = this.peeled ? 0 : this.soles || 0; if (this.motion.thick !== thick) { this.motion.thick = thick; this.motion.soleL = null; } }
   // everything in matt clay, when it was chosen as the view
   clay(on) { if (on !== undefined) this.inClay = on; this.stage.clay.value = this.inClay ? 1 : 0; }
   // Is this a flat chest? Measured on the body itself, so that a sculpted one counts as well: how far it stands out against the breastbone and over the fold below it, in centimetres.
@@ -179,7 +198,7 @@ export class Human {
   // which skin can be seen: everything that does not lie well inside a piece of cloth
   // reshaped: a slider has changed the body and the clothes are not sewn anew yet. Until then no skin is drawn more than a finger's breadth inside them, or it would come through where the body has grown
   cover() {
-    const G = this.garments, all = this.showAll, keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i] && !(this.reshaped && keep[k + 'Deep'][i])); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); const L = K.every(v => v) ? null : K; if (k === 'arms' && this.armHair) this.armHair.keep = L; if (part.m !== this[k]) this[k].limit(L); part.limit(L); }
+    const G = this.garments, all = this.showAll || (!!this.peeled && !this.photo), keep = this.clothes.keep; for (const [k, part] of [['body', this.bodyPart], ['arms', this.armPart]]) { const n = this[k].n, K = Uint8Array.from({ length: n }, (_, i) => all || !keep ? 1 : keep[k][i] && !(this.reshaped && keep[k + 'Deep'][i])); if (!all && k === 'body' && G.feet) { const P = this.D.body.pos; for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 13) K[i] = 0; } this[k].need ||= this.clothes.col.uses(this[k]); const L = K.every(v => v) ? null : K; if (k === 'arms' && this.armHair) this.armHair.keep = L; if (part.m !== this[k]) this[k].limit(L); part.limit(L); }
     for (const k of ['body', 'arms', 'head']) this[k].tuck = all || !keep ? null : keep[k + 'Tuck'];
     this.fine.tuck = this.body.tuck && spread(this.fine.T, this.body.tuck);
     this.feetPart.mesh.visible = all || !G.feet;
