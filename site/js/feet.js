@@ -14,6 +14,7 @@ const LIFT = .2;             // how high a foot is lifted per centimetre it has 
 const HEEL = .7, SOFT = .5;  // how much of what a leg on its ball lacks in reach the heel gives by rising; how far before its full length (cm) a leg begins to resist
 export class Feet {
   constructor(m) { this.m = m; this.leg = {}; this.start = {}; for (const s of 'lr') { this.leg[s] = new Chain(m.rig, ...LEG(s)); this.start[s] = new Chain(m.rig, [s + '_upleg_ry', s + '_upleg_rz'], ['_upleg', '_lowleg', '_foot'].map(n => s + n)); } this.clear(); }
+  // to: where a raised foot is wanted beside the place the movement has it, over the floor in cm (actions.js, anew in every frame).
   // on: whether heel and ball touch the floor. grip: how firmly they stand there, 0 to 1. x, z, turn: the offset. h: height of the floor under this foot
   foot() { return { on: [false, false], grip: [0, 0], x: { x: 0, v: 0 }, z: { x: 0, v: 0 }, turn: { x: 0, v: 0 }, h: { x: 0, v: 0 }, was: null, step: null, err: 0, wait: 0, stand: 0, over: 0, push: 0, heel: { x: 0, v: 0 }, air: { x: 0, v: 0 }, up: { x: 0, v: 0 }, lift: { x: 0, v: 0 } }; }
   clear(h = 0) { this.l = this.foot(); this.r = this.foot(); this.l.h.x = this.r.h.x = h; this.l.stand = this.r.stand = 1; this.l.grip = [1, 1]; this.r.grip = [1, 1]; this.drop = { x: 0, v: 0 }; this.lean = { x: 0, v: 0 }; }
@@ -48,10 +49,10 @@ export class Feet {
         // In a turn the foot in the air points ahead into it, so that the body can turn over it once it stands. More than a leg can twist it swivels
         const P = F.was, hold1 = firm * (gh > gb ? 1 : lerp(.35, 1, gh / Math.max(1e-6, gb))), dy = wrap(yaw - P.yaw), t0 = F.turn.x, away = { x: t0, v: F.turn.v }; glide(away, clamp(m.turnV * .24, -.62, .62), FADE, dt); let t1 = t0 - dy; if (Math.abs(t1) > Math.abs(t0)) t1 = t0 - dy * (1 - S((Math.abs(t0) - .65) / .5)); t1 = lerp(away.x, t1, hold1); F.turn.v = (t1 - t0) / dt; F.turn.x = t1;
         const turned = (A, t) => { const x = (A.ba[0] - A.he[0]) * l, z = (A.ba[2] - A.he[2]) * l, c = Math.cos(t), n = Math.sin(t); return [A.he[0] + x * c + z * n, A.he[2] - x * n + z * c]; }, a = turned(P, t0), b = turned(now, t1);
-        for (const [c, i] of [['x', 0], ['z', 1]]) { const o = F[c], x0 = o.x, u = { x: x0, v: o.v }; glide(u, 0, FADE, dt); o.x = lerp(u.x, x0 - (b[i] - a[i]), firm); o.v = (o.x - x0) / dt; }
+        for (const [c, i] of [['x', 0], ['z', 1]]) { const o = F[c], x0 = o.x, u = { x: x0, v: o.v }; glide(u, F.to?.[i] || 0, FADE, dt); o.x = lerp(u.x, x0 - (b[i] - a[i]), firm); o.v = (o.x - x0) / dt; }
         // much too far behind: the leg could not hold it there
         const o = Math.hypot(F.x.x, F.z.x), max = 34 * k; if (o > max) { F.x.x *= max / o; F.z.x *= max / o; }
-      } F.was = now;
+      } F.was = now; F.to = null;
       // --- where heel, ball and ankle go: turned about the heel, then moved
       const c = Math.cos(F.turn.x), n = Math.sin(F.turn.x), put = X => { const x = X[0] - he[0], z = X[2] - he[2]; return [he[0] + x * c + z * n + F.x.x, X[1], he[2] - x * n + z * c + F.z.x]; }, B = put(ba), A = put(an), H = put(he), ux = Math.sin(yaw + F.turn.x), uz = Math.cos(yaw + F.turn.x);
       // --- the floor under it. In the air it looks ahead, so that it is over the edge of a step before it gets there

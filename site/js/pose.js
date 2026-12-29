@@ -142,6 +142,15 @@ function solve(A, b, n) { // Cholesky
   for (let i = 0; i < n; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= A[i * n + k] * b[k]; b[i] = s / A[i * n + i]; } for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let k = i + 1; k < n; k++) s -= A[k * n + i] * b[k]; b[i] = s / A[i * n + i]; }
 }
 
+// How far the skin of the inner side of each leg is from the bone, for a foot that is set against it: { l: { upleg, lowleg }, r }, each a list from the upper joint to the lower one
+export function inner(rig, col, LIMB) {
+  const { ib } = rig.d, R = col.gather('base', new Float32Array(col.n * 4)), at = n => { const o = rig.J[n] * 8, v = turn(-ib[o + 3], -ib[o + 4], -ib[o + 5], ib[o + 6], [ib[o], ib[o + 1], ib[o + 2]]); return v.map(x => -x / ib[o + 7]); }, N = 12, out = {};
+  for (const s of 'lr') { const g = s === 'l' ? 1 : -1, l = s === 'l' ? LIMB.legL : LIMB.legR, J = ['_upleg', '_lowleg', '_foot'].map(n => at(s + n)), D = out[s] = {}; ['upleg', 'lowleg'].forEach((k, b) => { const A = J[b], d = sub(J[b + 1], A), q = dot(d, d), m = new Array(N + 1).fill(0);
+    for (let i = 0; i < col.n; i++) { if (col.label[i] !== l) continue; const v = sub([R[i * 4], R[i * 4 + 1], R[i * 4 + 2]], A), u = dot(v, d) / q; if (u < -.05 || u > 1.05) continue; const o = sub(v, d.map(x => x * u)), r = len(o); if (-g * o[0] < .8 * r) continue; for (let c = 0; c <= N; c++) if (Math.abs(u * N - c) < 1.2) m[c] = Math.max(m[c], r); }
+    for (let c = 1; c <= N; c++) m[c] ||= m[c - 1]; for (let c = N - 1; c >= 0; c--) m[c] ||= m[c + 1]; D[k] = m; }); }
+  return out;
+}
+
 // which spots of this person's skin can come to lie on the floor, and how thick trunk, thighs and head are: from the thinned skin that the clothes use as well (cloth/collider.js)
 export function touch(rig, col, LIMB) {
   const { ib } = rig.d, R = col.gather('base', new Float32Array(col.n * 4)), names = rig.joints, all = [], J = rig.J, own = (j, x) => { const o = j * 8, w = turn(ib[o + 3], ib[o + 4], ib[o + 5], ib[o + 6], x); return [0, 1, 2].map(c => ib[o + c] + ib[o + 7] * w[c]); };
