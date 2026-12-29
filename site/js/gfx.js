@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
 import { HairLayer } from './hair/fibre.js';
 import { HairVolume } from './hair/volume.js';
+import { Shutter } from './shutter.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, texture, uv, ivec2, int, textureLoad, normalLocal, positionLocal, mix, smoothstep, clamp,
   normalView, positionView, positionViewDirection, positionWorld, cameraViewMatrix, screenUV, mrt, output, pass, property, max, min, dot, normalize, exp, pow, abs, sin, cos, cross, reflect } = T;
 
@@ -207,8 +208,10 @@ export class Stage {
       return vec4(mix(this.page, film(c), all), 1);
     })();
     this.pipe = new THREE.RenderPipeline(r); this.pipe.outputNode = out;
+    // and the same with motion blur, for as long as somebody moves fast enough
+    this.shutter = new Shutter(this); this.swift = new THREE.RenderPipeline(r); this.swift.outputNode = this.shutter.node(T.rtt(out, null, null, half));
   }
   resize(w, h, dpr) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.uAsp.value = w / h; }
-  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); this.uShift.value.fromArray(this.camera.projectionMatrix.elements, 8); if (this.cloud.due) { this.cloud.draw(...this.cloud.due); this.cloud.due = null; } this.hair.draw(); this.pipe.render(); }
+  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); this.uShift.value.fromArray(this.camera.projectionMatrix.elements, 8); if (this.cloud.due) { this.cloud.draw(...this.cloud.due); this.cloud.due = null; } this.hair.draw(); (this.shutter.draw() ? this.swift : this.pipe).render(); }
 }
 export { THREE, T };
