@@ -1,6 +1,6 @@
 // node tools/gpu.mjs [folder for pictures] [quick]
 // The page on WebGPU, the way most visitors see it. The other scripts here draw with WebGL 2, which allows more, so what breaks a WebGPU limit shows only here. Goes through hairstyles, clothes, views,
-// lights and tabs, and fails on any error of the graphics card. Also says how close every surface comes to the limits every card has: 16 values from points to pixels, 8 buffers, 16 textures.
+// lights, a run and tabs, and fails on any error of the graphics card. Also says how close every surface comes to the limits every card has: 16 values from points to pixels, 8 buffers, 16 textures.
 import { chromium } from 'playwright-core'; import fs from 'fs';
 const out = process.argv[2] || '', quick = process.argv[3] === 'quick';
 const b = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell', args: ['--no-sandbox', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -23,6 +23,8 @@ await see('face', "ed.show('Face');H.rig.shot('portrait',true);await go(3)"); aw
 if (!quick) {
   for (const l of ['grey', 'window', 'daylight', 'golden', 'night', 'studio']) await see('light ' + l, `await wear(r=>r.light='${l}')`);
   for (const v of ['clay', 'wire', 'joints', 'muscles', 'bones', 'final']) await see('view ' + v, `ed.setView('${v}');for(let i=0;i<60&&typeof H.h.anatomy==='string';i++)await new Promise(r=>setTimeout(r,100));await go(2)`);
+  await see('muscles without the face', "ed.setView('muscles');H.h.keepFace={muscles:false};await go(2);H.h.keepFace=null;ed.setView('final')");
+  await see('a run with motion blur', "H.rig.shot('full',true);lab.setMove([1,0],300);for(let i=0;i<40;i++){lab.step(1/30);H.rig.update(1/30);await new Promise(r=>setTimeout(r,15))}await go(2);if(!H.st.shutter.draw())console.error('no motion blur in a run');lab.setMove(null,0)");
   for (const h of ['bald', 'buzz', 'crop', 'curly', 'coils', 'long', 'pony', 'bun']) await see('hair ' + h, `H.rig.shot('portrait',true);await wear(r=>r.hair.style='${h}')`);
   for (const [t, u, o, f] of [['bare', 'cycling', 'none', 'bare'], ['sports', 'leggings', 'none', 'bare'], ['swim', 'none', 'none', 'bare'], ['dress', 'none', 'none', 'socks'], ['hoodie', 'chinos', 'coat', 'trainers'], ['blouse', 'skirt', 'jacket', 'trainers'], ['tank', 'denim', 'cardigan', 'trainers']]) await see('clothes ' + t, `H.rig.shot('full',true);await wear(r=>{r.sex='f';r.hair.style='bob';Object.assign(r.clothes,{top:'${t}',bottom:'${u}',outer:'${o}',feet:'${f}',pattern:'check'})})`);
   await see('make-up and sweat', "H.rig.shot('portrait',true);H.h.u.sweat.value=1;H.h.u.heat.value=1;await wear(r=>{Object.assign(r.makeup,{base:1,blush:1,shadow:1,shimmer:1,liner:1,lip:1,gloss:1,nails:1});r.mood='happy'})");

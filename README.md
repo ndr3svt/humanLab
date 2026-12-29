@@ -19,6 +19,34 @@
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### Calm feet, yoga, and muscles with the face on
+
+Next to [Human in Motion](https://human-in-motion.ai) (© 2026 eichiyorozu), which works with the same ideas, movement here still looked jittery. Both pages were filmed the same way and compared picture by
+picture ([issue #13](https://github.com/ndr3svt/humanLab/issues/13)). Only films of that page were used, nothing was taken from it. The solver was not the problem, what surrounds it was. "Before" is commit `35af3e9`, measured with the same scripts.
+
+| ![Tree, chair, three warriors, triangle, downward dog and a lunge, each as skin and below it the same moment as muscles at work](docs/media/steady-yoga.jpg) |
+| :---: |
+| Eight of the new movements, as skin and as muscles. Every one is solved so that the floor alone carries the body |
+| ![Muscles before: too large for the body, red like plastic, no face. Now: they lie under the skin, face, hands and feet stay, and a thin line shows where the body ends](docs/media/steady-muscles.jpg) |
+| Show: Muscles, before and now. On the left of each pair the default woman, on the right the default man |
+| ![Three charts. A heel is braked with 16 g before and with 5 g now. The worst knock of a knee or foot falls from between 115 and 460 millimetres to between 16 and 40. Cloth at 45 pictures a second is nearly as even as at 60](docs/media/steady-knocks.png) |
+| How evenly people move, before and now |
+
+| What was wrong | Now | Before → now |
+| --- | --- | --- |
+| Feet were stopped, they did not land | Walk and run solved again: the foot slows down evenly and arrives slowly | A heel is braked with 10 to 20 → 5 g in a walk, 12 to 22 → 11 g in a run. Forces no floor could give: walk 3.1 → 0.8 % of the body weight, run 6.2 → 3.3 % |
+| A knee flipped 30 times a second in every stop, feet snapped into place | The layer that holds feet on the floor is new (`feet.js`). Each foot carries one offset from the solved movement: under load it takes up what would slide, in the air it fades. The last step of a stop is timed | Worst knock of a knee or foot: walk 144 → 27 mm, run 115 → 36, stopping from a run 405 → 37, ten minutes of random steering 1,044 → 73 (`tools/knock.mjs`) |
+| An invisible wall 4.3 m from the middle | The floor goes along, and the furniture turns up again where the person is. Actions tab, Move: Walk, Run, As they like | 3 s → as long as one likes |
+| Cloth was not drawn between two steps | The page keeps the last two states of clothes and hair, each with the skeleton it belongs to, and draws between them | Unevenness of a tight top in a run at 60 pictures a second 1.8 → 1.2 mm, at 45 5.0 → 1.7 |
+| Trousers turned inside out in a deep bend, shorts came through a tight top at the hip | In a fold cloth touches both halves of the limb. What lies under another layer is drawn flat on the skin | 13 outfits at their worst moment: 1.2 → 1.0 % of the points under the skin, on average |
+| The skin passed every knock on | Soft parts and folds give way evenly, everything on show moves in every picture | Largest jump apart from the bones: run 8.7 → 4.0 mm, stop 31.2 → 2.1 mm |
+| Muscles were too large for the body | They lie under the skin of every build (`pipeline/anatomy/under.mjs`), flesh takes light like skin does. Face, hair, hands and feet stay on | 16 → 0 % of their points outside the skin, the furthest 6.2 → 0 cm |
+| Too little to do | Tree, chair, warrior 1 to 3, triangle, downward dog, a sun salutation; lunges, standing on one leg, on tiptoe. Every second time with the other leg | 5 exercises and curls → 16 and curls |
+| Sixty crisp pictures a second look like a row of feet | Motion blur, as strong as a camera's. Light tab, View (`shutter.js`) | |
+
+Not done: cobra and child's pose, because the solver knows soles and palms but not belly and shins; head- and handstands, because a loose top would fall over the chest. A tight top still bridges the hollow of the back, by up to
+2.3 cm. The heel lands in a run with 11 g (goal: below 10).
+
 ### What people said, and what changed
 
 The first feedback on this branch, from the page itself, from Reddit and from [issue #9](https://github.com/ndr3svt/humanLab/issues/9). Every problem was reproduced and measured first. "Before" is
@@ -45,7 +73,7 @@ commit `26d2b35`, measured with the same scripts.
 | Skin shows through clothes | Covered skin is left out while the body is being changed | In 42 slider ends 0 after letting go; while the slider is still held, 5 of them show up to 1.9 % of the covered skin |
 | Sets of people for a game | People tab: make up to 32, look through them, keep the good ones, change any of them, save all in one JSON file | |
 
-Not done: one foot tucked behind the other knee in the standing fold. The run still needs 6.2 % of the body weight in forces no floor could give (goal: below 5). None of this has been timed on a graphics card.
+Not done: one foot tucked behind the other knee in the standing fold. None of this has been timed on a graphics card.
 
 What was new compared with `airy-realism-enhanced`:
 
@@ -172,7 +200,7 @@ person you can design in the browser.
 | Clothes | Sewn from patterns and simulated: tops, dresses, trousers, shorts, skirts, jackets and coats in thirteen fabrics, tight ones in stretch knit, and whatever is drawn on the pattern sheet. Drawn on the skin: swimsuit, briefs, trunks, socks |
 | Shaping | Sculpting on one connected skin, handles that know how people differ, hands, nails and teeth, make-up, a face from a photo |
 | Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
-| Movement | Walking, running and exercises solved so that the floor can carry them, feet that stay planted, hand reach, gaze, breathing, actions and moods |
+| Movement | Walking, running, exercises and yoga solved so that the floor can carry them, feet that stay planted, hand reach, gaze, breathing, actions and moods |
 | Under the skin | 84 muscles a side that share the load of every pose, soft parts that swing, folds where limbs meet, exertion that shows on the skin |
 | Character creation | Sliders in real measurements, recipes of 1 to 2 KB per person, the editor and the game API |
 | Other programs | A GLB file with skeleton, textures, hair cards and movements, made in the tab |
@@ -245,6 +273,9 @@ Only the eyes: `lab.glance([x, y, z])`, and `lab.glance(null)` to give them back
 | `talk` | Gestures and moves the lips, without sound |
 | `squat`, `pushup`, `sidebend`, `armsup` | Three squats, four push-ups with the way down and up again, two side bends, both arms up |
 | `curl1`, `curl5`, `curl10` | Curls with 1, 5 or 10 kg in each hand |
+| `lunges`, `oneleg`, `tiptoe` | Four lunges, left and right in turn; standing on one leg; up on tiptoe |
+| `tree`, `chair`, `warrior1`, `warrior2`, `warrior3`, `triangle`, `dog` | Yoga poses. They are held until `play` is called with the same id again, or until the person walks away. Every second time with the other leg |
+| `sun` | A sun salutation: arms up, fold, plank, down, downward dog and back |
 
 Walking, running, turning and stopping are not actions: they come from `setMove`.
 
@@ -376,10 +407,16 @@ New actions are entries in the `ACTIONS` registry exported by `api.js`. Units ar
 
 ## Movement, muscles and flesh
 
-**Movements the floor can carry.** Walk, run, squat, jump, push-up, curls, side bend and raised arms come from a solver that runs in Node, beforehand (`pipeline/solve/`). It looks for the poses *and* the
+**Movements the floor can carry.** Walk, run, squat, jump, push-up, curls, side bend, raised arms, lunges and the yoga poses come from a solver that runs in Node, beforehand (`pipeline/solve/`). It looks for the poses *and* the
 forces under soles and palms at the same time: nothing but the floor pushes the body, only where it is touched, and what carries does not slide. Walk and run start from the CMU recordings and are drawn towards
 averages of many people. The exercises grow out of a few key poses, without a recording. Distances grow with the length of the legs and times with its square root, so one solution fits people from 145 to 205 cm.
-Together with the recordings this is 109 KB. The page draws a smooth curve through the poses.
+Together with the recordings this is 167 KB. The page draws a smooth curve through the poses.
+
+**Yoga** is said the way a teacher would say it (`solve/asanas.mjs`): at which second which foot stands where, how far a knee bends, what the arms do, what stays level. The solver finds everything in between. What differs from
+body to body is worked out on the page: where a sole rests on this thigh, palms that meet, hands that arrive on the floor. A pose is held for as long as one likes and left the way it was entered.
+
+**Feet** keep the solved movement and one offset from it (`feet.js`). While a foot bears weight the offset takes up what would slide, in the air it fades, and nothing is ever switched. Steering bends the path of the body, and the
+last step of a stop is as long as it has to be for the feet to come together. The floor has no end: the page counts from a new middle every few metres.
 
 **Effort, in every frame.** Pose, speed, the floor and the weights in the hands give the load on 18 joints. 84 muscles a side share it so that the total effort is smallest, each between nothing and all it has.
 What they did in the last half minute adds up to exertion: deeper breath, warmer skin, sweat.
@@ -393,15 +430,17 @@ What they did in the last half minute adds up to exertion: deeper breath, warmer
 | Muscles that swell, soft places on damped springs, limbs that stop where they meet, breath | `flesh.js` |
 | The fine mesh of torso and legs (16,645 points), carried by the coarse one | `fine.js` |
 | Expressions, pose shapes, light from the bent shape, how much the skin is stretched | `posed.js`, WebAssembly from `pipeline/mesh/mesh.c` |
-| Muscles and bones to look at, 1.4 MB, fetched the first time | `anatomy.js`, fitted into the body by `pipeline/anatomy/` |
+| Muscles and bones to look at, 1.4 MB, fetched the first time | `anatomy.js`, fitted into the body and under its skin by `pipeline/anatomy/`. The skin that stays on ends in a torn line (`skin.js`), of the rest a thin outline is left; of somebody from a photo neither face nor outline is shown |
+| What moves fast is drawn soft, as a camera would see it | `shutter.js` |
 
 Limits: starting, stopping and turning are blended from walk and stand, not solved, and sitting, picking up, drinking and talking are still recordings. Effort is an estimate from textbook muscles, not a
 measurement, and gives no numbers for a real person. The surface answers to it by a rule of thumb, not by a simulated volume.
 
 ## Clothes and hair
 
-Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 89 KB, so the page keeps drawing while they compute. The page
-sends the posed skin and gets back cloth and hair guides. While the page builds and draws one picture, the worker is already busy with the next, so body and clothes are always of the same moment. On a computer that
+Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 91 KB, so the page keeps drawing while they compute. The page
+sends the posed skin and gets back cloth and hair guides. While the page builds and draws one picture, the worker is already busy with the next, so body and clothes are always of the same moment. Both take steps of 1/60 s. What is on show lies between two of them, for the body as for clothes and hair, so any rate of pictures
+looks even. On a computer that
 needs more than 90 milliseconds for them, the graphics card carries them along with the skeleton until the answer arrives.
 
 | Step | Where |
@@ -426,6 +465,7 @@ Why clothes stay on:
 - A sleeve and the chest beside it each keep to their half of the gap between arm and body.
 - An arm is always inside its sleeve, a leg inside its trouser leg. Collisions alone do not ensure that: a fast arm slips through between two points of the cloth, and then the skin holds the sleeve on
   the wrong side for good. So the solver measures how far each piece of a sleeve has turned round the arm, and every point has to stay on its own side of the arm's middle, seen from there.
+- Where a limb is folded far, cloth touches both halves of it. What lies under another layer is drawn flat on the skin there.
 - Cloth at rest is calmed, moving cloth is not: a point that is held still while its neighbours move makes a tooth or a hole.
 - Where cloth has been pushed through itself, its own repulsion pauses there until it has come loose.
 - Tight clothes are cut to the body itself and then made 5 to 14 % smaller, and the knit makes up for it by stretching. They slide a little, and find back to their place within a second.
@@ -441,7 +481,7 @@ can take turns, for example ours while the person moves and NeDO when they stand
 
 `pipeline/physics/build.sh` rebuilds the WebAssembly with clang. Nobody needs it to use the page.
 
-Limits: cloth is about 3,500 points per piece, tight ones 1,250 to 2,300, so folds narrower than 4 cm are drawn, not simulated. In the deepest bends a tight top can still show a small crumple at the hip. Hair does not push cloth. Hands press on
+Limits: cloth is about 3,500 points per piece, tight ones 1,250 to 2,300, so folds narrower than 4 cm are drawn, not simulated. Hair does not push cloth. Hands press on
 clothes but cannot grip them. Coats and jackets bunch at the inside of the elbow, with folds coarser than real ones. Wide capes can fold over
 themselves. After a change of shape a collar fits the neck again once the clothes are sewn anew.
 
@@ -501,8 +541,8 @@ PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `ba
 `cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then the rest of the body
 `build_body`, `build_feet`, `ao_bare`, `bake_body` and the newer clothes `cut2`, `drape2`, `export2` (piece names as
 arguments), then for movement `clips`,
-`export_motion` and `test_motion.mjs` (foot drift and floor contact). Solved movements: `solve/gaits.mjs`, then `solve/moves.mjs` (push-up before the way down), then `solve/build.mjs`, which packs
-`motion.bin`. They need Node only and take about two minutes. Muscles and bones: `anatomy/fit.mjs`, `carry.mjs` and `flesh.mjs`, with the STL files of BodyParts3D and meshoptimizer. For reading photos: `ways` turns ICT-FaceKit's scans into
+`export_motion` and `test_motion.mjs` (foot drift and floor contact). Solved movements: `solve/gaits.mjs`, then `solve/moves.mjs` with a name, for exercises as for yoga (`pushup` before `pushdown` and `dog`), then `solve/build.mjs`, which packs
+`motion.bin`. They need Node only and take a few minutes. Muscles and bones: `anatomy/fit.mjs`, `carry.mjs`, `under.mjs` and `flesh.mjs`, with the STL files of BodyParts3D and meshoptimizer. For reading photos: `ways` turns ICT-FaceKit's scans into
 more face shapes, `foreign` finds out where our face lies on people from another program, and `marks` learns the tracker's mistakes from the pictures of `tools/marks.mjs` and `tools/foreign.mjs`.
 `squeeze` compresses the `.bin` files last; the page unpacks them. Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
 
