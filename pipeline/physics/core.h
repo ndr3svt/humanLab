@@ -46,6 +46,7 @@ typedef struct {
   f32 *rest;             // nv*4 rest positions, rewritten when the shape changes
   u8 *si; f32 *sw;       // nv*4 joints and weights
   u32 *tri; u8 *label;   // label: which limb a point belongs to
+  u8 *low; u8 leg[128];  // low: 1 beyond the elbow or the knee; on a garment underneath 1 where it goes along with a thigh. leg: the joints that belong to legs
   f32 *P, *Q, *N;        // now, one frame ago, normals now
   f32 *S;                // where the points are at the end of the current slice of the frame
   i32 *at, *id, *where; f32 *sx, *sy, *sz; u8 *sl;      // the same points sorted by grid cell; at[c] is where cell c begins
@@ -60,7 +61,7 @@ extern Body B;
 typedef struct { v4 n, u; f32 off, d; i32 label; } Contact;      // plane n·x = off, surface motion u over the slice
 #define BIN 6.f
 void body_slice(f32 a);
-i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out);          // up to two contacts on different limbs, the own limb first
+i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out);          // up to two contacts on different limbs, or on the two halves of one that is folded; the own limb first
 IN i32 cell_of(v4 p, i32 *x, i32 *y, i32 *z) { *x = floori((lx(p) - B.ox) / CELL); *y = floori((ly(p) - B.oy) / CELL); *z = floori((lz(p) - B.oz) / CELL); return *x >= -1 && *y >= -1 && *z >= -1 && *x <= B.gx && *y <= B.gy && *z <= B.gz; }
 IN v4 skin(const u8 *si, const f32 *sw, v4 p) {
   v4 c0 = sp(0), c1 = c0, c2 = c0, c3 = c0;
