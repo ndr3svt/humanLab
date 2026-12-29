@@ -42,11 +42,11 @@ export class Motion {
   // how firmly heels and balls stand at this moment of a clip, and how free the feet are in between
   hold(name, f) { const c = this.clips[name], H = this.holds[name], a = Math.floor(f), t = f - a, i = c.loop ? (a % c.n + c.n) % c.n : clamp(a, 0, c.n - 1), j = c.loop ? (i + 1) % c.n : Math.min(c.n - 1, i + 1), mix = (A, k) => Array.from({ length: k }, (_, q) => lerp(A[i * k + q], A[j * k + q], t)); return [mix(H.grip, 4), mix(H.free, 2)]; }
   // One movement runs into the next as a body with weight does: at the change the pose goes on with the speed it had. What it is ahead or behind of the new movement, in place and in speed, dies away
-  // within half a second without swinging over
+  // within half a second without swinging over. Whoever turns round in the middle of a movement (turned) takes a little longer
   runOn(dt, p, A) {
     const n = 136, V = this.haste, o = this.flow ||= { on: p.slice(0, n), v: new Float32Array(n), raw: p.slice(0, n), e: new Float32Array(n), ev: new Float32Array(n), t: [9, 9] }, low = this.low ||= Uint8Array.from({ length: n }, (_, i) => +!UP(this.rig.params[i] || ''));
     // An arm that begins to wave, or stops, is no other movement to the legs: they would run on into a landing with a straight knee
-    const fresh = this.ran !== A, light = x => !x || (x !== this && !x.full), arms = fresh && (A || this.ran) && light(A) && light(this.ran), w = 11, x = Math.exp(-w * dt); this.ran = A;
+    const fresh = this.ran !== A, light = x => !x || (x !== this && !x.full), arms = fresh && (A || this.ran) && light(A) && light(this.ran); if (fresh) { this.pace = this.turned ? 7 : 11; this.turned = false; } const w = this.pace, x = Math.exp(-w * dt); this.ran = A;
     for (const g of [0, 1]) {
       if (fresh && !(g && arms)) { o.t[g] = 0; for (let i = 0; i < n; i++) if (low[i] === g) { o.e[i] = o.on[i] + o.v[i] * dt - p[i]; o.raw[i] = p[i]; p[i] += o.e[i]; } }
       else if (o.t[g] < .9) { for (let i = 0; i < n; i++) if (low[i] === g) { if (!o.t[g] && dt) o.ev[i] = o.v[i] - (p[i] - o.raw[i]) / dt; const q = (o.ev[i] + w * o.e[i]) * dt; o.ev[i] = (o.ev[i] - w * q) * x; o.e[i] = (o.e[i] + q) * x; p[i] += o.e[i]; } o.t[g] += dt; }
@@ -106,6 +106,7 @@ export class Motion {
     if (a > .001) { this.sample('walk', this.phase * W.n, tmp); if (wr > .001 || bow > .001) { this.sample('run', this.phase * Rn.n, this.t2); for (let i = 0; i < n; i++) tmp[i] += (this.t2[i] - tmp[i]) * (this.back[i] ? bow : wr); } for (let i = 0; i < n; i++) q[i] += (tmp[i] - q[i]) * ga; }
     const both = (A, B, t) => t < .001 ? A : t > .999 ? B : A.map((x, i) => x.map((y, j) => Math.max(0, lerp(y, B[i][j], t) - 2 * t * (1 - t) * Math.abs(y - B[i][j]))));       // halfway between two movements a foot only holds where it would in both
     let con = both(wr < .999 ? this.hold('walk', this.phase * W.n) : null, wr > .001 ? this.hold('run', this.phase * Rn.n) : null, wr);
+    if (v < 8) con = [con[0].map(y => Math.max(y, S((8 - v) / 6))), con[1]];       // whoever stands, stands on both feet, wherever in a stride that was
     // --- actions on top (whole body, upper body or right arm)
     this.airborne = 0; const lay = (a, m) => { if (!a.clip) return; this.sample(a.clip, a.frame, tmp); for (let i = 0; i < n; i++) { const g = m ? m[i] * a.w : a.w; if (g) q[i] += (tmp[i] - q[i]) * g; } }; if (A?.under) lay(A.under); if (A) lay(A, A.def.mask === 'arm' ? this.armR : A.def.mask === 'upper' ? this.upper : null);
     if (B?.clip) { const c = this.con(B.clip, B.frame); con = both(con, this.hold(B.clip, B.frame), B.w); if (B.w > .5 && !c[0] && !c[1] && !c[2] && !c[3]) this.airborne = 1; }
@@ -165,7 +166,7 @@ export class Motion {
     // The head rides on the trunk as on a gimbal. What it does is a soft copy of what the trunk asks of it (KEEP): quick rocking and jolts end in the neck, slow turns and bends arrive a little later, and nothing has a stop it could
     // hit. And it nods against its own rise and fall, so that eyes keep pointing at one spot ahead: walking, the chin goes down half a degree for every centimetre up (Pozzo et al. 1990, Hirasaki et al. 1999).
     // Somebody whose face points at the floor or at the sky has no left and right that could be kept
-    { const rl = Math.asin(clamp(2 * (m[0] * m[1] + m[3] * m[2]), -1, 1)), now = [hy, hp, rl], busy = A ? A.w * (1 - (A.def.look ?? 1)) : 0, free = 1 - (this.track?.headW || 0), g = STILL * free * (1 - .6 * busy) * S((.97 - Math.abs(f[1])) * 2.5), K = this.calm ||= now.map(x => ({ x, v: 0 })), U = this.high ||= { x: eye[1], v: 0 };
+    { const rl = Math.asin(clamp(2 * (m[0] * m[1] + m[3] * m[2]), -1, 1)), now = [hy, hp, rl], busy = A ? A.w * (1 - (A.def.look ?? 1)) : 0, free = 1 - (this.track?.headW || 0), g = glide(this.grasp ||= { x: STILL, v: 0 }, STILL * free * (1 - .6 * busy), 9, dt) * S((.97 - Math.abs(f[1])) * 2.5), K = this.calm ||= now.map(x => ({ x, v: 0 })), U = this.high ||= { x: eye[1], v: 0 };
       const up = clamp((eye[1] - glide(U, eye[1], 2.2, dt)) / k, -4, 4) * free * Math.min(1, this.amp.x * 1.4), o = now.map((v, i) => { const c = K[i]; if (i === 0 || i === 2) { while (v - c.x > Math.PI) c.x += 2 * Math.PI; while (c.x - v > Math.PI) c.x -= 2 * Math.PI; } const d = (glide(c, v, KEEP, dt) - v) * g; return .5 * Math.tanh(d / .5); }); o[1] -= up / lerp(AHEAD, 2 * AHEAD, this.runs);
       for (const [n, c, i, w] of [['neck_twist', 1, 0, .5], ['head_twist', 1, 0, .5], ['neck_bend', 0, 1, -.5], ['head_bend', 0, 1, -.5], ['neck_lean', 2, 2, .55], ['head_lean', 2, 2, .45]]) add(n, o[i] * w / sg(n, c)); hy += o[0]; hp += o[1]; if (!wLook) { yaw = hy; pit = hp * .7; } }
     // a glance: the eyes alone go somewhere else

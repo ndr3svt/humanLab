@@ -97,7 +97,7 @@ export class Actions {
   leave(quick) {
     const a = this.cur; if (!a?.parts) return false; if (a.left) return true; const Q = a.parts; let t = Math.max(0, a.t - a.wait), i = 0; while (i < Q.length - 1 && t >= Q[i].T) t -= Q[i++].T; const q = Q[i], loop = this.m.clips[q.clip].loop;
     const j = q.n < 0 ? i : Q.findIndex((o, k) => k > i && o.n < 0 && (loop ? Q.slice(0, i).some(b => b.clip === o.clip) : o.clip === q.clip)); if (j < 0) return false; let e = j + 1; while (Q[e]?.n < 0) e++;
-    a.t = q.n < 0 ? t : q.n > 0 && !loop ? Q[j].T - t : 0; a.parts = Q.slice(j, e); a.dur = a.parts.reduce((s, o) => s + o.T, 0); a.wait = 0; a.left = true; a.rate = quick ? 1.4 : 1; this.m.ran = null; return true;       // ran: the body turns round softly, as at the change from one movement to another
+    a.t = q.n < 0 ? t : q.n > 0 && !loop ? Q[j].T - t : 0; a.parts = Q.slice(j, e); a.dur = a.parts.reduce((s, o) => s + o.T, 0); a.wait = 0; a.left = true; a.rate = quick ? 1.4 : 1; this.m.ran = 0; this.m.turned = true; return true;       // ran: the body turns round softly, as at the change from one movement to another. 0 is no movement at all, not even standing (null): the movement may be over at once
   }
   stop() { this.after = null; if (this.cur) { this.end(); } }
   end() { const a = this.cur; if (!a) return; a.def.end?.(this); this.m.act = this.cur = a.under || null; this.m.align = null; this.reach('l', null); this.reach('r', this.holding ? this.carry() : null); this.h.face.extra.fill(0); this.h.face.talk = 0; this.lookOverride = null; if (this.after && !this.cur && !this.sitting) { const n = this.after; this.after = null; this.play(n); } }
