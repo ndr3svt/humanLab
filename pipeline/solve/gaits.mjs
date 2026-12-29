@@ -1,11 +1,19 @@
 // Walk and run: the recordings keep their arms, trunk and small irregularities; hips, knees and ankles are drawn towards what people do on average, and the solver finds the forces
-import fs from 'fs'; import { body, data, MARKS, pitch, rest, cycle, S } from './body.mjs'; import { Solver } from './solver.mjs';
+import fs from 'fs'; import { body, data, MARKS, pitch, rest, cycle, turns, S } from './body.mjs'; import { Solver } from './solver.mjs';
 // degrees at every twentieth of a cycle that begins as the heel lands. Walk: averages after Schwartz et al. 2008 (free speed); run: after Novacheck 1998 and Fukuchi et al. 2017 (3.5 m/s)
 const STYLE = {
   walk: { T: 1.04, v: 142, N: 64, stance: .61, acc: 2000, brake: .22, slow: .3, down: .99, swing: .85, clear: 1.5, wide: [4.6, 6.4], hip: [36, 35, 33, 28, 23, 17, 11, 6, 2, -2, -5, -5, -1, 8, 18, 26, 32, 36, 37, 36].map(v => v - 11.6), knee: [6, 13, 19, 19, 16, 13, 10, 8, 6, 7, 12, 20, 34, 49, 58, 58, 50, 36, 19, 6], ankle: [-2, -6, -2, 2, 5, 7, 9, 10, 11, 12, 10, 2, -14, -19, -11, -4, 1, 2, 1, -1],
-    toes: [16, 8, 1, 0, 0, 0, 1, 3, 8, 16, 27, 38, 36, 22, 12, 8, 8, 11, 15, 17], on: [-.02, .30, .08, .60] },
+    toes: [16, 8, 1, 0, 0, 0, 1, 3, 8, 16, 27, 38, 36, 22, 12, 8, 8, 11, 15, 17], on: [-.02, .30, .08, .60],
+    // The trunk. sway: pitch or roll of a part, [middle, half its range, where in the cycle it is furthest forward (or to the left), waves per cycle, tolerance] in degrees. Pelvis and chest tilt against each other, so the back gives
+    // instead of rocking as one board: people have 4.7 degrees between the two to the front and 13 to the side, and the chest itself moves 4.0 and 3.3 (Chung et al. 2010)
+    sway: { root: { pitch: [6, 1.5, .42, 2, .4], roll: [0, -4.2, .12, 1, .8] }, c_spine3: { pitch: [1.4, 1.8, .10, 2, .4], roll: [0, 1.6, .14, 1, .5] } },
+    // steady: how hard a part may be pushed sideways, up and forward, in g; calm: how hard it may be turned (pitch, yaw, roll), rad/s2. The head rides like on a gimbal: what the legs do is used up on the way up to it
+    steady: { root: [.2, 0, .2], c_spine3: [.12, 0, .12], c_head: [.07, 0, .07] }, calm: { root: [8, 0, 8], c_spine1: [6, 0, 8], c_spine3: [5, 0, 5], c_neck: [5, 0, 5], c_head: [1.5, 3, 3] } },
   run: { T: .72, v: 350, N: 48, stance: .37, acc: 2200, brake: .22, slow: .4, down: .985, fade: 600, off: .14, leg: 2, foot: 4, ball: 1, clear: 3, wide: [3, 6], lean: .07, hip: [42, 41, 38, 31, 22, 12, 3, -3, -5, -3, 3, 12, 22, 32, 41, 47, 50, 50, 47, 44].map(v => v - 14), knee: [15, 29, 41, 45, 41, 33, 24, 18, 20, 29, 43, 61, 78, 91, 97, 93, 79, 57, 32, 15], ankle: [4, 7, 16, 21, 21, 15, 3, -13, -21, -19, -13, -8, -4, -1, 1, 3, 5, 6, 6, 5],
-    toes: [6, 2, 0, 2, 10, 22, 34, 34, 22, 12, 8, 6, 5, 5, 5, 5, 6, 8, 9, 8], on: [-.01, .16, .045, .40] },
+    toes: [6, 2, 0, 2, 10, 22, 34, 34, 22, 12, 8, 6, 5, 5, 5, 5, 6, 8, 9, 8], on: [-.01, .16, .045, .40],
+    // running, the chest dips forward and towards the leg that lands while the pelvis tilts back and drops on the other side, and they change places as it pushes off (Preece et al. 2016)
+    sway: { root: { pitch: [7.4, 2, .36, 2, .5], roll: [0, -3.6, .13, 1, .8] }, c_spine3: { pitch: [15.6, 1.9, .15, 2, .5], roll: [0, 2.2, .13, 1, .6] } },
+    steady: { root: [.3, 0, .3], c_spine3: [.2, 0, .2], c_head: [.12, 0, .12] }, calm: { root: [14, 0, 14], c_spine1: [12, 0, 14], c_spine3: [10, 0, 10], c_neck: [8, 0, 10], c_head: [3, 6, 6] } },
 };
 export function gait(name, say = console.log, { scale = null, f = .5 } = {}) {
   const st = STYLE[name], { rig, m, base, points, mass } = body(scale, f), k = m.scale, T = st.T * Math.sqrt(k), v = st.v * Math.sqrt(k), N = st.N, h = T / N, clip = data.meta.clips[name], free = data.meta.params, n = free.length, names = free.map(i => rig.params[i]), row = new Float32Array(n), lag = name === 'run' ? .49 : 0;
@@ -16,6 +24,7 @@ export function gait(name, say = console.log, { scale = null, f = .5 } = {}) {
   // the pose in the frame of the lab: the body moves on at an even speed, and what the pelvis does on top of that is in its own numbers
   { const i = names.indexOf('root_rx'); for (const q of ref) q[i] += st.lean || 0; }
   const toes = cycle(st.toes), tk = ['l_ball_bend', 'r_ball_bend'].map(q => names.indexOf(q));
+  const part = Object.fromEntries(Object.keys(st.calm).map(j => [j, turns(rig, base, free, j)])), sway = Object.entries(st.sway || {}).flatMap(([j, o]) => Object.entries(o).map(([ax, a]) => [part[j][ax === 'pitch' ? 0 : 2], ax === 'roll' ? -1 : 1, ...a]));
   const z0 = names.indexOf('root_tz'); for (let t = 0; t < N; t++) ref[t][z0] += v * h * t / 10;
   const wish = (t, o, q) => { const r = []; for (const s of [0, 1]) { const a = pitch(o.m, s), x = (t / N + s * .5) % 1; for (let i = 0; i < 3; i++) r.push((a[i] - rest[i] - goal[i](x)) / wish.sd[i]);
     r.push((q[tk[s]] * 57.3 + toes(x)) / 3);
@@ -25,8 +34,9 @@ export function gait(name, say = console.log, { scale = null, f = .5 } = {}) {
     // feet land close to the middle line; a swinging one passes the other leg with a little room
     { const g = s ? -1 : 1, sw = S((x - st.stance) / .12) * S((.99 - x) / .12); r.push((o.m[s * 12 + 6] * g - st.wide[0] - (st.wide[1] - st.wide[0]) * sw) / 1.0); r.push((o.m[s * 12 + 9] * g - st.wide[0] - .9 - (st.wide[1] - st.wide[0]) * sw) / 1.6); }
     // a swinging foot clears the floor by a good centimetre
-    const up = st.clear * S((x - st.stance - .03) / .07) * S((st.down - x) / .05); for (let k = 0; k < 6; k++) r.push(up > 0 ? Math.max(0, up - o.p[(s * 6 + k) * 3 + 1]) / .25 : 0); } return r; }; wish.sd = [2, 2.5, 3];
-  const lim = rig.lim, sv = new Solver({ rig, mass, free, ref, base, h, loop: true, adv, points, marks: MARKS, wish }), leg = /upleg|knee|lowleg|foot|ball/; void lim;
+    const up = st.clear * S((x - st.stance - .03) / .07) * S((st.down - x) / .05); for (let k = 0; k < 6; k++) r.push(up > 0 ? Math.max(0, up - o.p[(s * 6 + k) * 3 + 1]) / .25 : 0); }
+    for (const [l, sg, mid, half, at, n, sd] of sway) { let v = 0; for (const [i, k] of l) v += k * q[i]; r.push((v * sg * 57.3 - mid - half * Math.cos(6.283185 * n * (t / N - at))) / sd); } return r; }; wish.sd = [2, 2.5, 3];
+  const lim = rig.lim, sv = new Solver({ rig, mass, free, ref, base, h, loop: true, adv, points, marks: [...MARKS, ...Object.keys(st.steady)], wish, steady: Object.values(st.steady).map((a, i) => ({ k: MARKS.length + i, a: a.map(v => v * 981) })), calm: Object.entries(st.calm).flatMap(([j, a]) => part[j].map((c, i) => ({ c, a: a[i] })).filter(o => o.a)) }), leg = /upleg|knee|lowleg|foot|ball/; void lim;
   // from the moment a point of the sole is down it stays where it is, however little weight it carries
   sv.still = (t, k) => { const s = Math.floor(k / 6), i = k % 6, x = (t / N + s * .5 + 1) % 1, win = (a, b, e) => { const y = x > .9 ? x - 1 : x; return S((y - a) / e) * S((b - y) / e); }; return i < 2 ? Math.max(win(st.on[0] + .015, st.on[1] - .02, .02), x > .9 ? st.slow * S((x - 1 + .07) / .07) ** 3 : 0) : i < 4 ? win(st.on[2], st.on[3] - .1, .03) : S((x > .9 ? x - 1 - st.on[2] : x - st.on[2]) / .03) * S((st.on[3] - .02 - (x > .9 ? x - 1 : x)) / (st.off || .03)); };
   // Heels and balls travel evenly, most of all while they come down
