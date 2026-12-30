@@ -1,0 +1,154 @@
+# Process log
+
+How Human Lab was built: what changed, how the parts work and how they were checked.
+What it is and how to use it is in the [README](README.md). New entries go to the top of "What changed", as described in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## What changed
+
+> **This is the `airy-ui` branch:** the same person and the same features in a quiet white interface. It is an independent version
+> and is not meant to be merged into `main`.
+>
+> - The page, the room and the controls share one colour. There is no floor, only the shadows; the stool, step and mug appear when an action needs them.
+> - Sliders are a hairline and a dot, options are words, and the section menu is a slider as well. While you drag one control, the others step back.
+> - Night light turns the whole page dark. *Hide* leaves the person alone on the page.
+>
+> Changed files: `site/index.html`, `editor.js`, `animate.js`, `app.js`, `controls.js`, `gfx.js` (backdrop) and `world.js` (floor and furniture). `tools/air.mjs` takes the pictures.
+
+| ![Body sliders beside a standing man on white](docs/media/airy-body.jpg) | ![Face sliders in night light](docs/media/airy-night.jpg) |
+| --- | --- |
+
+## Pictures
+
+| Night | Night | Night |
+| :---: | :---: | :---: |
+| <img src="docs/media/face-night-happy.jpg" width="270" alt="Happy face with a buzz cut, night light"> | <img src="docs/media/face-night-sad.jpg" width="270" alt="Sad face with curly hair, night light"> | <img src="docs/media/face-night-copper.jpg" width="270" alt="Face with copper hair, night light"> |
+| **Studio** | **Daylight** | **Eye, studio** |
+| <img src="docs/media/face-studio.jpg" width="270" alt="Smiling face, studio light"> | <img src="docs/media/face-daylight.jpg" width="270" alt="Smiling face, daylight"> | <img src="docs/media/eye.jpg" width="270" alt="Close-up of a green eye with lashes, brow and skin texture"> |
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/body-dress-walk.jpg" width="200" alt="Walking in a dress, night light"> | <img src="docs/media/body-run.jpg" width="200" alt="Running in a sports top and leggings, night light"> | <img src="docs/media/body-wave.jpg" width="200" alt="Waving in a striped T-shirt and skirt, daylight"> | <img src="docs/media/body-drink.jpg" width="200" alt="Drinking from a mug in a sweater and chinos, studio light"> |
+
+Everything above is rendered by the code in this repository, in headless Chrome on WebGL 2.
+
+## Status
+
+A full body for women and men, a wardrobe, movement, nine actions, six moods, motion tracking from a camera or a video, and a live editor with JSON recipes.
+Not built: push reactions and ragdoll.
+
+## What it builds on, and what it adds
+
+What Human Lab builds on, and what it adds. In short: MHR is the anatomy, and Human Lab turns it into a dressed, moving
+person you can design in the browser.
+
+**From [MHR](https://github.com/facebookresearch/MHR) (Meta)**
+
+- The body mesh, at several levels of detail
+- The skeleton: 127 joints, joint limits, and the weights that attach the skin to the bones
+- 45 identity shapes for body, head and hands
+- 72 facial expression shapes
+- Pose correctives that keep elbows, shoulders and knees from collapsing when they bend
+
+**Added by Human Lab**
+
+| Area | What was built |
+| --- | --- |
+| Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
+| Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
+| Hair | Ten choices from shaved to ponytail and bun. Bob, long hair and ponytail are simulated: they swing, and lie on the skin and clothes instead of passing through |
+| Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
+| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
+| Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
+| Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
+
+**Other outside pieces:** the movements are adapted from CMU motion capture recordings, Google's MediaPipe finds the points
+on a person in a camera or video picture, and three.js draws the scene.
+
+Concept and direction: Andres Villa Torres. Code: Claude Opus 5.6. Licences and full credits are in the [README](README.md#references).
+
+## Layout
+
+| Folder | What it holds |
+| --- | --- |
+| `site/` | The page: `index.html`, plain ES modules in `js/`, generated data in `data/` |
+| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/` |
+| `tools/` | Local server and headless-Chrome screenshot scripts used for checking |
+| `docs/media/` | Pictures and clips in the README and in this log |
+| `licenses/` | Licences of the material this builds on |
+
+## Motion tracking
+
+Everything is in `site/js/track/` and `site/data/track/`, and is only fetched when the Animate tab is used.
+
+| File | What it does |
+| --- | --- |
+| `look.js`, `worker.js` | Runs MediaPipe in two workers side by side: face (478 points, 52 values) and body with hands (33 points, 21 per hand). On the processor, not the graphics card, where they would wait for the 3D scene 18 times per picture |
+| `retarget.js` | Fits MHR's joints to the seen directions, within the joint limits. Body proportions of the filmed person do not matter |
+| `face.js` | 52 face values to MHR's 72 expressions, gaze and head direction. Sides and leaks between values were measured with `tools/facecal.mjs` |
+| `driver.js` | Blends the result into the living character. Parts that are out of view keep their own life; planted feet stay planted |
+| `movement.js` | The movement file: JSON, version 1, 30 frames per second, about 11 KB per second |
+
+Browsers only give a page the camera on `localhost` or over HTTPS. Limits: one person, one camera. Depth is estimated, so an arm hidden behind the body is a guess. Meta's SAM 3D Body gives MHR
+poses directly and would be the next step for quality, but it needs a graphics server.
+
+## Pipeline
+
+The scripts expect the MHR v1 assets unpacked in `/home/claude/dl/ex/{common,lod0,lod1}`, and import each other from
+`pipeline/`. Order: `build_a`, `build_head`, `build_bodytest`, `test_ref` + `test_js.mjs` (JavaScript must match Meta's
+PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `bake_eye`, `bake_tiles`, `poses`, `shoe`,
+`cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then the rest of the body
+`build_body`, `build_feet`, `ao_bare`, `bake_body` and the newer clothes `cut2`, `drape2`, `export2` (piece names as
+arguments), then for movement `clips`,
+`export_motion` and `test_motion.mjs` (foot drift and floor contact).
+`squeeze` compresses the `.bin` files last; the page unpacks them. Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
+
+## Checked
+
+Speed: 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
+without a GPU.
+
+| Check | Result |
+| --- | --- |
+| JavaScript body against Meta's model, 20 random poses | at most 0.011 cm apart |
+| Drift of a planted foot: idle, walk, run, turn, stop, step | at most 0.80 cm |
+| Lowest point of the shoe soles, same movements plus five actions | at most 0.28 cm below the floor |
+| Recipe saved and loaded again, 6 random people | identical |
+| Male to female and back, 20 random people | identical |
+| Simulated hair points below the skin while walking, running, stopping and crouching, 6 outfits | at most 0.55 %, deepest 2.2 cm |
+| Time to read one 640 px picture, two-core machine without a GPU | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
+| Tracking maths alone, points made from known poses | 0.1 to 3 degrees per bone |
+| Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
+| Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
+| Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
+
+## Running the checks
+
+There is no test runner and no CI; the checks are scripts.
+
+**Movement**, needs only Node. Prints foot drift and floor contact for each phase, on flat ground and with a step. It does not
+fail by itself, so compare the numbers with the table above:
+
+```sh
+cd pipeline && node test_motion.mjs
+```
+
+**Body against Meta's model**, `pipeline/test_js.mjs`. Exits with an error above 0.1 cm. It reads `pipeline/test/body.bin` and `ref.f32`, which are not in
+the repository: `build_bodytest.py` and `test_ref.py` make them from the MHR assets (see Pipeline).
+
+**The page**, in headless Chrome. Start the server on port 8123, then from the repository root:
+
+```sh
+npm install --no-save --no-package-lock playwright-core three@0.187.0
+node tools/app.mjs page.jpg 1100 760     # loads the page, prints console errors, saves a picture
+node tools/ui.mjs                        # posing, sliders, undo, pasted recipes, phone layout
+node tools/clothes.mjs                   # clothes that go together and what the editor offers
+```
+
+These scripts contain the paths of the machine they were written on. Change `executablePath` to your Chrome and
+`/home/claude/tools/node_modules/three/` to your copy of three.js first. `ui.mjs` and `clothes.mjs` save their pictures in `/tmp`.
+`shot.mjs` takes pictures of `site/dev.html`, and needs that three.js path changed in `serve.mjs` as well, plus Python with OpenCV.
+
+Leave `check.mjs`, `up.sh` and `sync.sh` alone: they belong to the original machine. `check.mjs` needs a file that is not in the
+repository, and `sync.sh` deletes a `site/` folder before copying over it.
