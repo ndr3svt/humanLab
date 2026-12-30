@@ -11,6 +11,8 @@
 - [Realism version](https://ndr3svt.github.io/humanLab/realism/), branch `airy-realism-enhanced`: simulated cloth and hair, sculpting, make-up, sewing patterns, a face from a photo and GLB export. [Pictures](https://github.com/ndr3svt/humanLab/blob/airy-realism-enhanced/process-log.md)
 - [Living body](https://ndr3svt.github.io/humanLab/living/), branch `air-realism-living-body`: movement solved from weight and floor contact, working muscles, soft tissue and tight clothes as real knit. [Pictures](https://github.com/ndr3svt/humanLab/blob/air-realism-living-body/process-log.md)
 
+**[Scroll through the story](https://ndr3svt.github.io/humanLab/story/)**: how Human Lab came about, from 23 to 30 December 2026, with pictures and numbers before and now.
+
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
 ## What it is
@@ -223,6 +225,7 @@ Human Lab is under the [Apache License 2.0](LICENSE). What it builds on keeps it
 | MHR body mesh, shapes and rig (Meta), modified | Apache 2.0 | [`licenses/MHR-Apache-2.0.txt`](licenses/MHR-Apache-2.0.txt), also shipped as `site/data/MHR-LICENSE.txt` |
 | CMU motion capture, retargeted in `site/data/motion.bin` | Free to use, also commercially; the motion data itself may not be resold | [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu) |
 | MediaPipe Tasks Vision and its models (Google), in `site/data/track/` and `site/js/track/vision_bundle.js` | Apache 2.0 | [`licenses/MediaPipe-Apache-2.0.txt`](licenses/MediaPipe-Apache-2.0.txt), also shipped as `site/data/track/MEDIAPIPE-LICENSE.txt` |
+| Pictures of muscles and bones in `site/story/img/`, drawn from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), © The Database Center for Life Science, modified | [CC Attribution-Share Alike 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) | Credited at the end of the page |
 | three.js | MIT | Loaded from jsDelivr, not part of this repository |
 
 If you pass the site on, keep `site/data/CREDITS.txt`, `site/data/MHR-LICENSE.txt` and `site/data/track/MEDIAPIPE-LICENSE.txt` with it.

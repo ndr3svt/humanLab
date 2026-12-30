@@ -6,6 +6,10 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 
 ## What changed
 
+**New: [the story](https://ndr3svt.github.io/humanLab/story/)** (`site/story/`): a page to scroll through that shows how Human Lab came about, with the same recipe in seven versions, movement
+and small fixes before and now, sources, workflow and open problems. It is static, has no build step, loads about 3 MB of its own pictures and goes online with
+the rest of `site/` through the Live demo workflow.
+
 **New: the [living body](https://ndr3svt.github.io/humanLab/living/)** (branch `air-realism-living-body`): walking, running and exercises solved from weight and
 floor contact, muscles that glow as they work, soft tissue, and tight clothes as real knit. [What it can do, with pictures](https://github.com/ndr3svt/humanLab/blob/air-realism-living-body/process-log.md).
 
