@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A person in a browser tab: eight days of Human Lab</title>
+<meta name="claude:search" content="Human Lab, an open source 3D human for the web, told by scrolling: the body from the inside out, the same recipe in seven versions from 23 to 29 December 2026, movement the floor can carry, the whip in the neck before and now, small improvements side by side, the open projects and papers behind it, how we work, what we learned, what still looks wrong and how to join.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How an open source human for the web learned to stand, walk and hold its head still. Pictures and numbers, before and now.">
+<link rel="canonical" href="https://ndr3svt.github.io/humanLab/story/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Human Lab">
+<meta property="og:title" content="A person in a browser tab">
+<meta property="og:description" content="How an open source human for the web learned to stand, walk and hold its head still. Pictures and numbers, before and now.">
+<meta property="og:url" content="https://ndr3svt.github.io/humanLab/story/">
+<meta property="og:image" content="https://ndr3svt.github.io/humanLab/story/img/cover.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta property="og:image:alt" content="Ten people of different height, build, skin and hair side by side">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..800&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #f7f7f7; --ink: #1c2226; --soft: #596268; --line: #d9dcdd; --flesh: #9d2f27; --denim: #2f5f9e; --old: #8b9297; --wrap: min(1180px, 100vw - 48px); color-scheme: light; }
+* { box-sizing: border-box; }
+html { overflow-x: clip; background: var(--bg); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 18px/1.55 "Hanken Grotesk", system-ui, sans-serif; overflow-x: clip; }
+img { display: block; max-width: 100%; height: auto; }
+p { margin: 0 0 1em; max-width: 34em; text-wrap: pretty; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+a:hover { color: var(--flesh); }
+h1, h2, h3 { font-family: Anybody, "Hanken Grotesk", sans-serif; font-weight: 640; font-stretch: 100%; line-height: 1.06; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+h2 { font-size: clamp(30px, 4.4vw, 48px); max-width: 15em; }
+h3 { font-size: 23px; line-height: 1.15; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--denim); outline-offset: 3px; }
+.wrap { width: var(--wrap); margin-inline: auto; }
+.small { font-size: 15px; line-height: 1.5; color: var(--soft); }
+.when { font-size: 15px; color: var(--soft); margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* the row of people */
+.hero { padding-top: clamp(28px, 5vh, 56px); }
+.hero h1 { font-size: clamp(30px, 6.1vw, 76px); white-space: nowrap; line-height: 1; }
+.hero h1 span { display: block; }
+.hero h1 i { font-style: normal; display: inline-block; transition: font-variation-settings .6s cubic-bezier(.2, .8, .2, 1); }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) 21em; gap: 24px 48px; align-items: end; }
+.top p { margin: 0; }
+.row { position: relative; margin-top: 18px; overflow-x: clip; overflow-clip-margin: 24px; height: clamp(290px, 56vh, 620px); --h: clamp(290px, 56vh, 620px); }
+.rule { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1; color: var(--soft); font-variant-numeric: tabular-nums; }
+.rule b { position: absolute; left: 0; bottom: 4px; font-weight: 400; background: var(--bg); padding-right: 6px; }
+.folk { position: absolute; inset: 0 0 0 44px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.folk button { position: relative; border: 0; background: none; padding: 0; cursor: pointer; min-width: 0; }
+.folk img { position: absolute; bottom: 0; left: 50%; height: var(--h); width: auto; max-width: none; transform: translateX(-50%); pointer-events: none; transition: filter .3s, opacity .3s; }
+.folk.picked button:not([aria-pressed="true"]) img { opacity: .38; filter: saturate(.4); }
+.card { display: grid; grid-template-columns: 15em minmax(0, 1fr); gap: 8px 32px; align-items: start; border-top: 1px solid var(--ink); padding: 14px 0 0; min-height: 124px; }
+.card code { font: 400 14px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--soft); overflow-wrap: anywhere; }
+.card p { margin: 0; }
+
+/* scenes: a stage that stays, words that pass */
+.scene { width: var(--wrap); margin: 14vh auto 0; }
+.scene > header { margin-bottom: 4vh; }
+.scene > header p { margin-top: 16px; }
+.track { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 56px; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; align-items: center; justify-content: center; }
+.step { min-height: 92vh; display: flex; flex-direction: column; justify-content: center; }
+.step:last-child { min-height: 100vh; }
+.step h3 { margin-bottom: 10px; }
+.step p:last-child { margin-bottom: 0; }
+
+/* inside out */
+#walk { height: 94%; width: 100%; display: block; }
+.cutline { position: absolute; left: 6%; right: 6%; height: 0; border-top: 1px solid var(--flesh); pointer-events: none; }
+.cutline span { position: absolute; right: 0; bottom: 0; font-size: 14px; line-height: 1; padding: 0 0 5px 8px; background: var(--bg); color: var(--flesh); }
+
+/* seven versions */
+.versions { position: relative; height: min(88%, 860px); aspect-ratio: 720 / 1060; max-width: 100%; }
+.versions img { position: absolute; inset: 0; width: 100%; height: calc(100% - 54px); object-fit: cover; opacity: 0; transition: opacity .45s; }
+.versions img.on { opacity: 1; }
+.views { position: absolute; left: 0; bottom: 0; display: flex; background: var(--bg); border: 1px solid var(--ink); }
+.views button { border: 0; background: none; padding: 8px 14px; font-size: 15px; cursor: pointer; }
+.views button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.stamp { position: absolute; left: 14px; top: 12px; margin: 0; padding: 4px 9px; font-size: 15px; background: var(--bg); font-variant-numeric: tabular-nums; }
+
+/* weight */
+.weight { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px 64px; align-items: start; margin-top: 16vh; }
+.weight > div { position: sticky; top: 9vh; }
+.weight h2 { margin-bottom: 20px; }
+.bars { margin: 26px 0 0; padding: 0; list-style: none; }
+.bars li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); align-items: center; gap: 2px 12px; margin-bottom: 14px; }
+.bars li > span:first-child { grid-row: span 2; font-weight: 600; }
+.bar { display: flex; align-items: center; gap: 8px; font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.bar i { display: block; height: 14px; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--old); }
+.bar.now i { background: var(--denim); }
+.key { display: flex; gap: 18px; font-size: 15px; color: var(--soft); }
+.key span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 7px; background: var(--old); }
+.key .now::before { background: var(--denim); }
+
+/* the neck */
+.duo { width: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; height: 96%; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+.pair figure { margin: 0; min-height: 0; display: flex; flex-direction: column; }
+.pair figcaption { font-size: 15px; text-align: center; font-weight: 600; padding-top: 10px; }
+.pair canvas { flex: 1; min-height: 0; width: 100%; }
+.push { width: 100%; height: auto; display: block; overflow: visible; }
+.duo .small { margin: 0; }
+.push text { font: 400 14px "Hanken Grotesk", sans-serif; fill: var(--soft); }
+
+/* before and now */
+.little { margin-top: 18vh; }
+.little header p { margin-top: 16px; }
+.wipes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 24px; margin-top: 36px; }
+.wipe { margin: 0; }
+.wipe div { position: relative; aspect-ratio: 5 / 6; overflow: hidden; --x: 50%; background: #ececec; }
+.wipe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wipe img + img { clip-path: inset(0 0 0 var(--x)); }
+.wipe div::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--x); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .25); pointer-events: none; }
+.wipe input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.wipe div:focus-within { outline: 2px solid var(--denim); outline-offset: 3px; }
+.wipe em { position: absolute; bottom: 8px; font-style: normal; font-size: 14px; line-height: 1; padding: 5px 7px; background: var(--bg); pointer-events: none; }
+.wipe em:first-of-type { left: 8px; } .wipe em:last-of-type { right: 8px; }
+.wipe figcaption { font-size: 16px; line-height: 1.45; padding-top: 10px; }
+.wipe b { font-weight: 600; }
+.table { width: 100%; border-collapse: collapse; margin-top: 48px; font-size: 17px; line-height: 1.4; }
+.table th { text-align: left; font-weight: 400; color: var(--soft); font-size: 15px; padding: 0 16px 8px 0; }
+.table td { border-top: 1px solid var(--line); padding: 11px 16px 11px 0; vertical-align: top; }
+.table td:nth-child(n+2), .table th:nth-child(n+2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: 16px; }
+.table td:nth-child(2) { color: var(--soft); } .table td:nth-child(3) { font-weight: 600; }
+
+/* what went in */
+.shelf { margin-top: 18vh; }
+.shelf header p { margin-top: 16px; }
+.shelf dl { margin: 36px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 40px; }
+.shelf dl > div { border-top: 1px solid var(--ink); padding: 12px 0 26px; }
+.shelf dt { font-weight: 600; }
+.shelf dd { margin: 4px 0 0; font-size: 16px; line-height: 1.48; color: var(--soft); }
+.shelf dd a { color: var(--ink); }
+
+/* how we work */
+.loop { margin-top: 18vh; }
+.loop header p { margin-top: 16px; }
+.loop ol { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.loop li { position: relative; border: solid var(--ink); border-width: 1.5px 0 0; padding: 18px 34px 40px 0; }
+.loop li::before { content: ""; position: absolute; top: -6.5px; left: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); }
+.loop li p { margin: 6px 0 0; font-size: 16px; line-height: 1.48; }
+.loop li p + p { color: var(--soft); }
+.again { display: flex; align-items: center; gap: 14px; margin: 0; max-width: none; }
+.again svg { flex: none; }
+
+/* what we learned */
+.learned { margin-top: 18vh; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 32px 64px; align-items: start; }
+.learned h2 { position: sticky; top: 48px; }
+.learned li { margin: 0 0 30px; }
+.learned ul { list-style: none; margin: 0; padding: 0; }
+.learned p { margin: 6px 0 0; }
+
+/* what is still wrong, and where it can go */
+.open { margin-top: 18vh; }
+.open header p { margin-top: 16px; }
+.faults { display: grid; grid-template-columns: 5fr 3fr 3fr; gap: 24px; margin-top: 36px; align-items: end; }
+.faults figure { margin: 0; }
+.faults img { width: 100%; height: 340px; object-fit: contain; object-position: bottom; }
+.faults figcaption { border-top: 1px solid var(--ink); padding-top: 10px; font-size: 16px; line-height: 1.45; }
+.next { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 40px; margin-top: 64px; }
+.next p { font-size: 17px; margin: 8px 0 0; }
+.end { margin-top: 18vh; padding: 0 0 64px; }
+.end .go { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 64px; }
+.go a { border: 1.5px solid var(--ink); padding: 12px 20px; text-decoration: none; font-weight: 600; }
+.go a:first-child { background: var(--ink); color: var(--bg); }
+.go a:hover { background: var(--flesh); border-color: var(--flesh); color: #fff; }
+.end .small { max-width: 60em; }
+
+@media (max-width: 860px) {
+  body { font-size: 17px; }
+  :root { --wrap: calc(100vw - 36px); }
+  .top, .card, .weight, .learned { grid-template-columns: minmax(0, 1fr); }
+  .hero h1 { font-size: clamp(30px, 10.2vw, 64px); }
+  .row { --h: clamp(290px, 50svh, 460px); height: clamp(290px, 50svh, 460px); }
+  .folk { grid-template-columns: repeat(5, minmax(0, 1fr)); inset: 0 16px 0 28px; }
+  .folk button:nth-child(n+6) { display: none; }
+  .card { min-height: 210px; }
+  .track { display: block; } .weight > div { position: static; }
+  .stage { height: 58svh; background: var(--bg); z-index: 2; border-bottom: 1px solid var(--line); }
+  .step { min-height: 62svh; justify-content: flex-start; padding: 26px 0; }
+  .step:last-child { min-height: 48svh; }
+  .views { left: 0; bottom: 8px; } .stamp { left: 0; top: 8px; }
+  .versions { height: 100%; width: 100%; aspect-ratio: auto; } .versions img { object-fit: contain; }
+  .wipes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .shelf dl, .loop ol, .next { grid-template-columns: minmax(0, 1fr); }
+  .loop li { border-width: 0 0 0 1.5px; padding: 0 0 28px 22px; margin-left: 6px; } .loop li::before { left: -6.5px; top: 6px; }
+  .learned h2 { position: static; }
+  .faults { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .faults figure:first-child { grid-column: 1 / -1; } .faults img { height: 220px; }
+  .table { font-size: 16px; } .table td:nth-child(n+2), .table th:nth-child(n+2) { padding-left: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<main>
+<section class="hero wrap" aria-labelledby="title">
+  <div class="top">
+    <h1 id="title" aria-label="A person in a browser tab"><span aria-hidden="true">A person</span><span aria-hidden="true">in a browser tab</span></h1>
+    <p>Human Lab is an open source human for the web. These people come from the same code and different numbers. This is how its first eight days went.</p>
+  </div>
+  <div class="row" id="row"><div class="folk" id="folk"></div></div>
+  <div class="card" aria-live="polite"><p id="who">Choose a person to see the numbers behind them.</p><code id="recipe"></code></div>
+</section>
+
+<section class="scene" id="inside">
+  <header><h2>From the inside out</h2><p>Scroll, and she walks.</p></header>
+  <div class="track">
+    <div class="stage"><canvas id="walk" role="img" aria-label="A woman walks. As the page scrolls she changes from bones to muscles to a dressed person."></canvas><div class="cutline" id="cut" hidden><span></span></div></div>
+    <div class="steps">
+      <div class="step"><h3>A skeleton that Meta gave away</h3><p>Human Lab moves the joints of <a href="https://github.com/facebookresearch/MHR">MHR</a>, Meta’s open body model: 127 joints, 45 shapes that make one body differ from another, 72 for the expressions of a face.</p><p>MHR was made for Python and research. Its maths now runs as plain JavaScript, at most 0.011 cm away from the original in 20 random poses. The bones drawn here come from the Japanese anatomy atlas BodyParts3D.</p></div>
+      <div class="step"><h3>84 muscles on each side</h3><p>They share the load of every pose, worked out while she moves. The brighter a muscle, the harder it works. Scroll slowly and watch the thigh light up as the leg takes her weight.</p></div>
+      <div class="step"><h3>Skin, hair, clothes</h3><p>The top is cut from a sewing pattern and falls the way cloth falls. The ponytail hangs on elastic strands. Both are simulated live, next to the page, in the same tab.</p><p>No server, nothing to install. Who she is fits into about two kilobytes of text.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="days">
+  <header><h2>One recipe, seven versions</h2><p>The standard man of Human Lab, drawn by the code of that hour, from the same camera. Switch between standing, face and running at any time.</p></header>
+  <div class="track">
+    <div class="stage"><div class="versions" id="versions"><p class="stamp" id="stamp">23 December, 17:59</p><div class="views" role="group" aria-label="View"><button type="button" data-v="stand" aria-pressed="true">Standing</button><button type="button" data-v="face" aria-pressed="false">Face</button><button type="button" data-v="run" aria-pressed="false">Running</button></div></div></div>
+    <div class="steps">
+      <div class="step"><p class="when">23 December, 17:59</p><h3>He stands</h3><p>The first commits. A face, hair, hands and clothes are there. He cannot walk yet.</p></div>
+      <div class="step"><p class="when">23 December, 19:11</p><h3>He walks</h3><p>Recordings of real people from Carnegie Mellon University move him, and a planted foot stays where it is. The editor, the recipe and the interface for games are there too.</p></div>
+      <div class="step"><p class="when">23 December, 22:40</p><h3>A whole body</h3><p>Skin on torso, legs and feet, a woman and a man, a wardrobe. Late that night hair begins to move.</p></div>
+      <div class="step"><p class="when">25 December</p><h3>A white room</h3><p>The interface gets quiet and airy. Clothes are sewn from patterns and simulated, hair becomes elastic strands, faces can be sculpted and made up. The page goes online for anyone to try.</p></div>
+      <div class="step"><p class="when">26 December</p><h3>Nine steps in two days</h3><p>A comparison with the editor <a href="https://github.com/azakhary/humanoit">humanoit</a> becomes a public list, and the list becomes code: hair at its real thickness, jackets and coats, patterns one can redraw, a 3D file for Blender, a face from a photo.</p></div>
+      <div class="step"><p class="when">27 December</p><h3>He has weight</h3><p>His shoulders sat centimetres too high for a man of his size, so they come down. Walking and running are worked out again, so that the floor could really carry him.</p></div>
+      <div class="step"><p class="when">29 December</p><h3>He is calm</h3><p>Feet land instead of stopping. The back gives, the head rides quietly on top. And his nose, finally, has nostrils.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="weight wrap">
+  <div>
+    <h2>Movement the floor can carry</h2>
+    <p>The first walk was a recording, corrected so that feet stayed in place. Nobody had asked whether a body could move like that. It could not: the run needed a push of half the body’s weight that no floor could give.</p>
+    <p>Now a solver looks for the poses and for the forces under the soles at the same time. Nothing but the floor may push the body, and only where it is touched. Squats, push-ups and yoga come from the same solver, from a few key poses and no recording at all.</p>
+    <p class="key"><span>26 December</span><span class="now">Now</span></p>
+    <ul class="bars" aria-label="Force that no floor could give, as a share of the body weight">
+      <li><span>Walk</span><span class="bar"><i style="width:10.5%"></i>7.2 %</span><span class="bar now"><i style="width:1.3%"></i>0.9 %</span></li>
+      <li><span>Run</span><span class="bar"><i style="width:75%"></i>51.5 %</span><span class="bar now"><i style="width:2.8%"></i>1.9 %</span></li>
+    </ul>
+    <p class="small">Force that no floor could give, as a share of the body weight.</p>
+  </div>
+  <figure style="margin:0"><img src="img/steady-yoga.webp" width="1680" height="1920" loading="lazy" alt="Tree, chair, three warriors, triangle, downward dog and a lunge, each as skin and below it the same moment as muscles at work"></figure>
+</section>
+
+<section class="scene" id="neck">
+  <header><h2>The whip in the neck</h2></header>
+  <div class="track">
+    <div class="stage"><div class="duo">
+      <div class="pair"><figure><canvas id="prev" role="img" aria-label="Walking before: the trunk rocks as one stiff piece"></canvas><figcaption>Before</figcaption></figure><figure><canvas id="now" role="img" aria-label="Walking now: hips and ribs tilt against each other"></canvas><figcaption>Now</figcaption></figure></div>
+      <svg class="push" id="push" role="img" aria-label="How hard the head is pushed forward and back over two steps. Before: jolts of up to 1.2 g as each foot lands. Now: a slow wave of at most 0.13 g."></svg>
+      <p class="small">Push on the head, forward and back. Grey: before. Blue: now.</p>
+    </div></div>
+    <div class="steps">
+      <div class="step"><h3>Seen first, measured second</h3><p>All our checks were green. Andres watched the walk and wrote that the neck still whipped: a stiff back tipping from the hip, and the head cracking after it.</p></div>
+      <div class="step"><h3>What the numbers said</h3><p>He was right. Whenever a heel landed, her head was pushed with more than the weight of the head itself. The line below is that push. Scroll through a stride and compare.</p></div>
+      <div class="step"><h3>The cause was lower down</h3><p>Hips and ribs tilted together like a board, 1.6 degrees apart. In people it is nearly 5. The neck bent to and fro to keep the head level, and made it worse.</p></div>
+      <div class="step"><h3>A back that gives</h3><p>Now hips and ribs tilt against each other, about 5 degrees, and the neck works like the gimbal of a camera. Over five bodies, the push in a walk fell from about 0.6 g to 0.09 g or less.</p><p>The page <a href="https://human-in-motion.ai/">Human in Motion</a>, which set the bar for us, comes to 0.07 g in our measurement of a film of it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="little wrap">
+  <header><h2>Little improvements</h2><p>Most of the work looks like this. Drag across a picture.</p></header>
+  <div class="wipes" id="wipes"></div>
+  <table class="table">
+    <thead><tr><th scope="col">Measured the same way, before and now</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead>
+    <tbody>
+      <tr><td>Feet knock while somebody steers at random for ten minutes, over 6 cm</td><td>1,044 times</td><td>0</td></tr>
+      <tr><td>A heel is braked too hard in a walk</td><td>19 to 21 g</td><td>4 to 6 g</td></tr>
+      <tr><td>Torn shorts and leggings, at the ends of height and leg length</td><td>12 of 36</td><td>0 of 36</td></tr>
+      <tr><td>A foot slides in a slow walk</td><td>45 cm</td><td>2.4 cm</td></tr>
+      <tr><td>A tight top shakes in a run, at 45 pictures a second</td><td>5.0 mm</td><td>1.6 mm</td></tr>
+      <tr><td>Exercises, besides curls with weights</td><td>5</td><td>16</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="shelf wrap">
+  <header><h2>Built on what others gave away</h2><p>Human Lab is young. What it stands on is not. Every piece keeps its licence and its name in the repository.</p></header>
+  <dl>
+    <div><dt>The body</dt><dd><a href="https://github.com/facebookresearch/MHR">MHR</a> by Meta: mesh, joints, shapes and expressions. Apache 2.0.</dd></div>
+    <div><dt>The first steps</dt><dd>Recordings from the <a href="http://mocap.cs.cmu.edu">CMU motion capture database</a>, from which walk and run are solved.</dd></div>
+    <div><dt>Muscles and bones</dt><dd><a href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D">BodyParts3D</a>, © The Database Center for Life Science, CC BY-SA 2.1 Japan. Simplified and fitted into the body.</dd></div>
+    <div><dt>Faces that differ</dt><dd><a href="https://github.com/ICT-VGL/ICT-FaceKit">ICT-FaceKit</a> by USC: 32 ways in which real faces differ. MIT.</dd></div>
+    <div><dt>Moving from a camera</dt><dd><a href="https://github.com/google-ai-edge/mediapipe">MediaPipe</a> by Google finds face, body and hands in a video. The picture stays on the device. Apache 2.0.</dd></div>
+    <div><dt>Drawing it</dt><dd><a href="https://threejs.org">three.js</a>, on WebGPU where the browser has it and WebGL 2 elsewhere. MIT.</dd></div>
+    <div><dt>Solving a walk</dt><dd>The method follows <a href="https://homes.cs.washington.edu/~zoran/behavior-discovery.pdf">Mordatch 2012</a> and <a href="https://homes.cs.washington.edu/%7Etodorov/papers/ErezIROS12.pdf">Erez and Todorov 2012</a>.</dd></div>
+    <div><dt>What healthy people do</dt><dd>Averages for walking from Schwartz 2008, for running from Novacheck 1998 and <a href="https://doi.org/10.7717/peerj.3298">Fukuchi 2017</a>. Body sizes from <a href="https://www.openlab.psu.edu/ansur2/">ANSUR II</a>.</dd></div>
+    <div><dt>Cloth, as an experiment</dt><dd>The neural solver <a href="https://github.com/zhojyu/nedo">NeDO</a> in the WebGPU port <a href="https://github.com/serdarozturk/three-drape">three-drape</a>, off unless switched on. Apache 2.0.</dd></div>
+  </dl>
+  <p class="small">Two projects are not in the code but moved it forward by being good: <a href="https://github.com/azakhary/humanoit">humanoit</a> by Avetis Zakharyan and <a href="https://human-in-motion.ai/">Human in Motion</a> by eichiyorozu. We compared, and took nothing out of them.</p>
+</section>
+
+<section class="loop wrap">
+  <header><h2>How we work</h2><p>Andres sets the direction and looks. Claude writes the code and measures. People who try the page tell us what is wrong. One round, with the neck as the example:</p></header>
+  <ol>
+    <li><h3>Somebody sees it</h3><p>On the page, on Reddit, in an issue.</p><p>“Still has a whiplash on the neck.”</p></li>
+    <li><h3>We repeat it and measure it</h3><p>No fix before the fault has a number.</p><p>About 0.6 g on the head in a walk.</p></li>
+    <li><h3>The plan goes public</h3><p>An issue with causes, pictures and a goal for each step.</p><p>Goal: as quiet as in Human in Motion.</p></li>
+    <li><h3>The fix, for every body</h3><p>From 145 to 205 cm, never for one person only.</p><p>Hips and ribs give, the neck steadies.</p></li>
+    <li><h3>The same measurement again</h3><p>And all the older checks, because one fix can break another.</p><p>0.09 g or less, on five bodies.</p></li>
+    <li><h3>Before and now, side by side</h3><p>Pictures and numbers go into the process log, with what was not done.</p><p>A sharp turn in a run is still 1.7 g.</p></li>
+  </ol>
+  <p class="again small"><svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M31 3v9a7 7 0 0 1-7 7H4M10 13l-6 6 6 6"/></svg>Then it goes back online, and somebody sees the next thing.</p>
+</section>
+
+<section class="learned wrap">
+  <h2>What we learned</h2>
+  <ul>
+    <li><h3>A check only sees what it looks at</h3><p>One script measured head, neck and hips, and it was content. Nobody had measured knees and feet. That is where the jitter was.</p></li>
+    <li><h3>The part under suspicion was fine</h3><p>We blamed the movement solver. The faults sat around it: in the layer that holds the feet on the floor, in cloth that was not drawn between two steps, in a clock that followed the screen.</p></li>
+    <li><h3>Strangers have other bodies</h3><p>Fifty random people wore the shorts well. Then somebody made a man of 193 cm with long legs, and they tore.</p></li>
+    <li><h3>Write down the wrong guesses</h3><p>We were sure that tight knit buckled because its threads were too stiff. It did not. The note stays in the plan, crossed off as wrong, so nobody tries it twice.</p></li>
+    <li><h3>Numbers from people beat taste</h3><p>Shoulder height, nose width, how long a foot stays on the floor: all of it has been measured and published. Looking it up settled more than arguing.</p></li>
+  </ul>
+</section>
+
+<section class="open wrap">
+  <header><h2>What still looks wrong</h2><p>These are pictures of today. All three are being worked on.</p></header>
+  <div class="faults">
+    <figure><img src="img/open-hand.webp" width="900" height="497" loading="lazy" alt="Two hands on the floor in a push-up, the thumbs bent down through it"><figcaption>In a push-up the thumbs go 3.5 to 5.7 cm through the floor.</figcaption></figure>
+    <figure><img src="img/open-hair.webp" width="867" height="900" loading="lazy" alt="A woman with long grey hair that hangs in stiff, separate sheets"><figcaption>Long hair falls in sheets instead of locks.</figcaption></figure>
+    <figure><img src="img/open-band.webp" width="900" height="862" loading="lazy" alt="A face with hair tied up, the hairline a hard edge"><figcaption>Tied up, it starts at a hard line.</figcaption></figure>
+  </div>
+  <div class="next">
+    <div><h3>Next</h3><p>Hands that rest on the floor. Hair with locks and a grown hairline. Clothes that stay calm on a slow computer. A timing on real graphics cards, which this version has not had yet.</p></div>
+    <div><h3>After that</h3><p>Starts, stops and turns that are solved and not blended. Reactions to a push. A better way into Blender: a novelist who wants a cast for book trailers has <a href="https://github.com/ndr3svt/humanLab/issues/11">offered to help</a>.</p></div>
+    <div><h3>Further out</h3><p>Human Lab as a base for others: games, sports training, research on how we sense our own body, rehabilitation, such as trying out a prosthesis on a simulated gait.</p></div>
+  </div>
+</section>
+
+<section class="end wrap">
+  <h2>Take a part and make it better</h2>
+  <p style="margin-top:16px">The code is open under Apache 2.0. Pick skin, hair, cloth, muscles or movement, extend it or put a better one in its place, and show it with the same picture before and after.</p>
+  <div class="go"><a href="https://ndr3svt.github.io/humanLab/living/">Try it in your browser</a><a href="https://github.com/ndr3svt/humanLab">Code on GitHub</a><a href="https://github.com/ndr3svt/humanLab/issues">Issues and ideas</a></div>
+  <p class="small">Human Lab is a concept by Andres Villa Torres for the <a href="https://gamehunt.ch">GameHunt Zurich</a> community, created with Claude Opus 5.6. All people here are invented, and every picture is drawn by Human Lab itself. Numbers are from the process log in the repository, as of 30 December 2026, measured on a computer without a graphics card. The two walks and the line under them are one stride of one person. Muscles and bones: BodyParts3D, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC Attribution-Share Alike 2.1 Japan</a>, modified. Human in Motion is © 2026 eichiyorozu.</p>
+</section>
+</main>
+
+<script>
+{
+const PEOPLE = /*PEOPLE*/[{"seed":11,"sex":"f","height":173,"coef":[-0.34,0.55,0.76,-0.67,-0.76,-1.18,-0.43,0.18,-0.45,-0.59,-0.3,-0.8,0.46,-0.49,-0.01,-0.01,-0.56,-0.02,-0.61,0.52,-0.82,-1.67,0.27,0.1,-0.66,-0.6,0.02,1.67,-0.83,-0.24,-2.34,0.45,-1.2,0.42,-0.09,0.89,-0.59,1.47,-0.39,-0.33],"tone":4.12,"hair":"swept","color":"#33261e","top":"sports","bottom":"leggings","outer":"none","size":2397},{"seed":23,"sex":"m","height":184,"coef":[-1.08,-1.03,-0.48,0.8,-0.02,0.41,1.08,-0.04,-0.23,1.02,0.28,0.18,0.67,-0.77,0.79,0.94,-0.94,-0.33,-0.18,0.67,0.47,-0.64,0.56,0.29,-0.84,-0.17,0.5,0.01,-0.23,0.29,-0.36,-0.34,-0.72,0.27,-1.39,0.7,-0.19,-0.46,0.1,-0.9],"tone":1.99,"hair":"curly","color":"#6b4a30","top":"longsleeve","bottom":"chinos","outer":"none","size":2395},{"seed":37,"sex":"f","height":161,"coef":[-1.05,0.86,-1.13,-0.66,0.21,1.03,-0.41,0.91,0.44,-0.35,-0.45,-1.02,0.91,-0.42,0.59,0.07,-0.3,0.37,0.09,1.03,-1.51,-0.69,0.3,-1.24,0.32,0.13,-0.59,-0.14,0.6,-0.26,-1.42,-0.2,-1.07,-0.4,1.64,-0.03,0.28,0.86,1.66,-1.36],"tone":0.58,"hair":"bun","color":"#2a1f1a","top":"blouse","bottom":"jeans","outer":"none","size":2391},{"seed":41,"sex":"f","height":164,"coef":[-1.36,1.05,0.7,0.71,0.54,-0.34,-0.04,0.41,-0.06,0.18,0.4,-0.26,0.12,0.43,-1.02,0.04,-0.1,-0.73,0.16,-1.07,-1.02,-0.26,0.12,0.2,-1.13,0.34,0.25,0.83,0.22,-0.07,-2.68,0.43,-0.86,-0.77,0.84,-0.2,0.63,0.07,0.31,-0.27],"tone":2.58,"hair":"bun","color":"#3f2f24","top":"sweater","bottom":"skirt","outer":"jacket","size":2380},{"seed":58,"sex":"m","height":180,"coef":[-0.43,-1.29,-0.8,0.42,0.74,0.48,-0.21,0.58,0.65,0.79,-0.87,0.22,-0.5,-1.15,-0.73,1.22,-0.86,0.5,0.21,0.44,-0.28,-0.9,0.28,0.24,-1.16,-0.54,-1.57,-0.31,0.89,-0.78,-0.24,-0.85,-0.63,0.19,1.26,-0.39,-0.16,-0.61,-0.31,-0.02],"tone":1.56,"hair":"coils","color":"#33261e","top":"tee","bottom":"shorts","outer":"zip","size":2381},{"seed":64,"sex":"f","height":160,"coef":[-1.23,1.3,0.5,0.55,-0.76,1.09,0.88,0.35,0.3,0.76,-0.27,0.77,0.16,0.4,-0.33,0.21,-0.21,0.49,0.4,-0.16,-1.39,-0.89,-0.6,0.3,-0.63,-0.29,0.02,1.42,1.76,-1.62,-0.06,2.08,-1.4,-0.55,1.16,1.14,-0.35,-0.43,1.53,-0.81],"tone":1.46,"hair":"pony","color":"#6b4a30","top":"crop","bottom":"denim","outer":"none","size":2393},{"seed":77,"sex":"m","height":183,"coef":[-1.1,-1.15,0.97,1.15,0.37,-0.93,-0.94,0.16,-0.24,0.82,-0.06,0.35,0.1,0.04,-0.84,-0.32,-0.44,-0.14,-0.54,-0.75,-0.47,1.05,1.46,-0.68,-1.43,-0.52,0.33,-0.34,-1.07,-0.49,-0.69,0.41,-1.07,-0.68,-0.79,-0.72,0.88,0.44,-0.34,0.04],"tone":1.53,"hair":"crop","color":"#6b4a30","top":"tee","bottom":"chinos","outer":"none","size":2389},{"seed":83,"sex":"f","height":166,"coef":[-1.58,1.27,0.17,0.44,0.7,-0.35,-0.87,0.23,0.4,0.09,0.47,0.65,1.06,0.33,0.45,0.48,0.32,-0.99,-0.28,0.77,-1.17,-0.55,-0.44,-0.1,-0.87,0.54,1.16,0.64,-0.18,-2.14,-0.47,1.88,-0.05,-0.11,0.22,-1.45,0.09,-0.38,1.26,-0.97],"tone":1.21,"hair":"curly","color":"#4a3425","top":"sweater","bottom":"skirt","outer":"jacket","size":2388},{"seed":95,"sex":"f","height":176,"coef":[-0.72,0.89,0.0,-0.13,1.11,0.62,0.59,-0.15,-0.46,-0.07,-0.98,-0.37,0.49,-0.21,-0.04,0.24,0.53,-0.16,-0.33,0.0,-1.36,-1.06,-0.28,0.07,-0.94,0.56,-0.47,1.6,0.47,-0.97,-1.5,1.28,-2.15,-1.04,0.32,1.12,-0.26,0.21,0.04,0.48],"tone":0.74,"hair":"curly","color":"#b89a6c","top":"long","bottom":"leggings","outer":"none","size":2408},{"seed":102,"sex":"f","height":166,"coef":[-0.78,0.7,-1.26,-0.41,0.61,-0.32,-0.56,0.74,-0.38,-1.23,0.7,-0.18,-0.26,-0.23,-0.24,0.37,-0.33,1.19,-0.75,0.66,-1.07,0.16,0.47,1.17,-1.2,0.45,-0.65,0.61,-0.18,0.14,-0.45,-0.52,-1.58,-0.64,1.07,-1.46,-0.38,0.18,0.28,0.99],"tone":1.11,"hair":"waves","color":"#6b4a30","top":"crop","bottom":"denim","outer":"none","size":2401}], PUSH = /*PUSH*/{"prev":[-0.327,-0.262,-0.04,0.109,0.116,0.112,0.13,0.156,0.174,0.111,-0.1,-0.373,-0.453,-0.133,0.434,1.007,1.177,0.545,-0.256,-0.55,-0.518,-0.717,-0.966,-0.562,0.113,0.459,0.496,0.34,0.107,-0.112,-0.278,-0.323,-0.175,0.034,0.113,0.11,0.126,0.155,0.179,0.167,0.032,-0.233,-0.462,-0.379,0.111,0.699,1.111,0.953,0.127,-0.493,-0.551,-0.585,-0.862,-0.847,-0.245,0.327,0.508,0.428,0.233,0.009,-0.195],"now":[-0.094,-0.071,-0.048,-0.027,-0.006,0.021,0.045,0.061,0.079,0.089,0.097,0.11,0.111,0.105,0.104,0.096,0.076,0.058,0.043,0.024,0.005,-0.008,-0.029,-0.058,-0.091,-0.116,-0.123,-0.129,-0.125,-0.111,-0.102,-0.086,-0.064,-0.041,-0.017,0.01,0.028,0.043,0.066,0.083,0.092,0.103,0.107,0.102,0.102,0.096,0.079,0.067,0.053,0.028,0.012,0.004,-0.019,-0.047,-0.074,-0.105,-0.12,-0.127,-0.127,-0.119,-0.11]}, $ = s => document.querySelector(s), still = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(max-width: 860px)');
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+
+/* the title takes its widths from the person chosen */
+const letters = [...document.querySelectorAll('h1 span')].map(s => { const t = s.textContent; s.textContent = ''; return [...t].map(c => { const i = document.createElement('i'); i.textContent = c === ' ' ? '\u00a0' : c; if (c === ' ') i.style.minWidth = '.3em'; s.append(i); return i; }); });
+const shape = c => { let n = 0; for (const line of letters) { const v = line.map(() => c[n++ % c.length]), m = v.reduce((a, b) => a + b, 0) / v.length; line.forEach((i, k) => i.style.fontVariationSettings = `"wdth" ${Math.round(clamp(92 + (v[k] - m) * 30, 52, 148))}, "wght" ${Math.round(clamp(640 + (v[k] - m) * 60, 480, 800))}`); } };
+
+/* ten people against a ruler: 860 rows of picture, 4.103 rows to a centimetre, soles at row 807 */
+const row = $('#row'), folk = $('#folk');
+for (const cm of [0, 50, 100, 150, 160, 170, 180, 190]) { const d = document.createElement('div'); d.className = 'rule'; d.style.bottom = `${(860 - (430 - (cm - 92) * 4.103)) / 8.6}%`; const b = document.createElement('b'); b.textContent = cm; d.append(b); row.prepend(d); }
+let chosen = -1;
+const choose = i => { chosen = i; const p = PEOPLE[i]; folk.classList.add('picked'); [...folk.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); shape(p.coef);
+  $('#who').textContent = `Person ${p.seed}: ${p.height} cm, ${(p.size / 1000).toFixed(1)} kB when every value is written out.`;
+  $('#recipe').textContent = `{ "sex": "${p.sex}", "scale": { "height": ${p.height} }, "coef": { ${p.coef.slice(0, 5).map((c, k) => `"${k}": ${c}`).join(', ')}, … }, "skin": { "tone": ${p.tone} }, "hair": { "style": "${p.hair}", "color": "${p.color}" }, "clothes": { "top": "${p.top}", "bottom": "${p.bottom}"${p.outer !== 'none' ? `, "outer": "${p.outer}"` : ''} } }`; };
+PEOPLE.forEach((p, i) => { const b = document.createElement('button'), m = new Image(); b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', `Person ${p.seed}, ${p.height} cm`); m.src = `img/p${i}.webp`; m.alt = ''; b.append(m); b.onclick = () => choose(i); folk.append(b); });
+shape(PEOPLE[1].coef);
+
+/* sheets of pictures, 31 to a stride, 8 in a row */
+const N = 30, sheet = src => { const m = new Image(); m.src = src; return m; };
+const paint = (cv, parts, f, wide, side = .16, fit = 1) => { const r = cv.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), W = Math.round(r.width * k), H = Math.round(r.height * k); if (!W || !H) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.fillStyle = '#f7f7f7'; x.fillRect(0, 0, W, H);
+  for (const [m, from, to] of parts) { if (!m.complete || !m.naturalWidth || to <= from) continue; const w = m.naturalWidth / 8, h = m.naturalHeight / 4, s = Math.min(H / h, W / w * wide) * fit, dw = w * s, dh = h * s, X = (W - dw) / 2, Y = (H - dh) / 2; x.drawImage(m, (f % 8) * w, (f >> 3) * h + from * h, w, (to - from) * h, X, Y + from * dh, dw, (to - from) * dh);
+    const g = x.createLinearGradient(X, 0, X + dw, 0); g.addColorStop(0, '#f7f7f7'); g.addColorStop(side, 'rgba(247,247,247,0)'); g.addColorStop(1 - side, 'rgba(247,247,247,0)'); g.addColorStop(1, '#f7f7f7'); x.save(); x.fillStyle = g; const y0 = Y + Math.max(.86, from) * dh; if (Y + to * dh > y0) x.fillRect(X - 1, y0, dw + 2, Y + to * dh - y0); x.restore(); }
+  return parts.box = [((H - (parts[0][0].naturalHeight / 4) * Math.min(H / (parts[0][0].naturalHeight / 4), W / (parts[0][0].naturalWidth / 8) * wide) * fit) / 2) / k, (parts[0][0].naturalHeight / 4) * Math.min(H / (parts[0][0].naturalHeight / 4), W / (parts[0][0].naturalWidth / 8) * wide) * fit / k]; };
+const big = phone.matches ? 'walk-s' : 'walk-l', LAY = ['bones', 'muscles', 'skin'].map(n => sheet(`img/${big}-${n}.webp`)), WHIP = { prev: sheet('img/whip-prev.webp'), now: sheet('img/whip-now.webp') };
+
+/* seven versions */
+const VERS = [['a186194', '23 December, 17:59'], ['ce24e4e', '23 December, 19:11'], ['841a6cc', '23 December, 22:40'], ['2285e91', '25 December'], ['9e7feee', '26 December'], ['8ad81df', '27 December'], ['dfa52d2', '29 December']], box = $('#versions'), pics = {}; let view = 'stand', ver = 0;
+for (const [v] of VERS) for (const n of ['stand', 'face', 'run']) { if (v === 'a186194' && n === 'run') continue; const m = new Image(720, 1000); m.loading = 'lazy'; m.decoding = 'async'; m.src = `img/v-${v}-${n}.webp`; m.alt = ''; box.prepend(m); pics[v + n] = m; }
+const show = () => { const v = VERS[ver][0], p = pics[v + view] || pics[v + 'stand']; for (const k in pics) { pics[k].classList.toggle('on', pics[k] === p); pics[k].alt = pics[k] === p ? `The standard man on ${VERS[ver][1]}` : ''; } $('#stamp').textContent = VERS[ver][1] + (pics[v + view] ? '' : ' (no running yet)'); };
+document.querySelectorAll('.views button').forEach(b => b.onclick = () => { view = b.dataset.v; document.querySelectorAll('.views button').forEach(q => q.setAttribute('aria-pressed', q === b)); show(); }); show();
+
+/* the push on the head */
+{ const s = $('#push'), n = PUSH.prev.length, V = phone.matches ? 360 : 720, U = V === 360 ? 40 : 58, M = V === 360 ? 62 : 84, X = i => 8 + i / (n - 1) * (V - 16), Y = g => M - g * U, line = a => a.map((g, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(g).toFixed(1)}`).join('');
+  s.setAttribute('viewBox', `0 0 ${V} ${M * 2 - 14}`); s.innerHTML = `<path d="M8 ${M}H${V - 8}" stroke="#d9dcdd"/><path d="M8 ${Y(1)}H${V - 8}" stroke="#d9dcdd" stroke-dasharray="3 5"/><text x="${V * .525}" y="${Y(1) - 6}" text-anchor="middle">1 g: the weight of the head</text><path d="${line(PUSH.prev)}" fill="none" stroke="#8b9297" stroke-width="2"/><path d="${line(PUSH.now)}" fill="none" stroke="#2f5f9e" stroke-width="2.5"/><path id="cur" d="M0 4V${M * 2 - 20}" stroke="#1c2226"/><circle id="c0" r="5" fill="#8b9297" stroke="#f7f7f7" stroke-width="2"/><circle id="c1" r="5" fill="#2f5f9e" stroke="#f7f7f7" stroke-width="2"/>`;
+  window.pushAt = f => { const i = Math.min(n - 1, f * 2), x = X(i); s.querySelector('#cur').setAttribute('d', `M${x} 4V${M * 2 - 20}`); for (const [q, a] of [['#c0', PUSH.prev], ['#c1', PUSH.now]]) { const c = s.querySelector(q); c.setAttribute('cx', x); c.setAttribute('cy', Y(a[i])); } }; }
+
+/* before and now */
+for (const [k, h, t, pos] of [['nose', 'Noses', 'had no openings. Now they have nostrils, a back with edges and a tip that differs.', 'center'], ['face', 'Faces', 'follow the proportions of measured people and differ more from each other.', 'center'], ['knit', 'Tight tops', 'were painted on. Now they are knit, cut smaller than the body, and fold where it squeezes them.', 'center'], ['mus', 'Muscles', 'were too large for the body. Now none of them leaves the skin, and the face stays on.', 'top']]) { const f = document.createElement('figure'); f.className = 'wipe'; f.innerHTML = `<div><img src="img/${k}-a.webp" alt="${h} before" loading="lazy" style="object-position:${pos}"><img src="img/${k}-b.webp" alt="${h} now" loading="lazy" style="object-position:${pos}"><em>Before</em><em>Now</em><input type="range" min="0" max="100" value="50" aria-label="${h}: slide between before and now"></div><figcaption><b>${h}</b> ${t}</figcaption>`; const d = f.firstChild, i = f.querySelector('input'); i.oninput = () => d.style.setProperty('--x', i.value + '%'); d.onpointermove = e => { if (e.pointerType === 'mouse') { const r = d.getBoundingClientRect(); i.value = (e.clientX - r.left) / r.width * 100; i.oninput(); } }; $('#wipes').append(f); }
+
+/* scrolling */
+const steps = [...document.querySelectorAll('.step')].map(e => ({ e, s: e.closest('.scene').id })), cut = $('#cut'), names = ['bones', 'muscles', 'skin'];
+const place = id => { const t = $(`#${id} .steps`).getBoundingClientRect(), st = $(`#${id} .stage`).getBoundingClientRect(); return clamp((st.top - t.top) / Math.max(1, t.height - st.height)); };
+const near = id => { const r = $(`#${id}`).getBoundingClientRect(); return r.bottom > -200 && r.top < innerHeight + 200; };
+const draw = () => { due = 0;
+  if (near('inside')) { const p = place('inside'), f = still ? 3 : Math.floor(p * 150) % N, q = phone.matches, a = smooth((p - (q ? .12 : .2)) / .22), b = smooth((p - (q ? .5 : .62)) / .22), parts = [[LAY[0], 0, 1 - a], [LAY[1], 1 - a, 1 - b], [LAY[2], 1 - b, 1]], cv = $('#walk'), r = paint(cv, parts, f, 1.9, .06), l = b > 0 ? b : a; if (r) { const on = l > .01 && l < .99; cut.hidden = !on; if (on) { cut.style.top = `${cv.offsetTop + r[0] + (1 - l) * r[1]}px`; cut.firstChild.textContent = b > 0 ? 'skin below, muscles above' : 'muscles below, bones above'; } } }
+  if (near('days')) { const mid = phone.matches ? innerHeight * .8 : innerHeight * .5; let k = 0; steps.filter(q => q.s === 'days').forEach((q, i) => { if (q.e.getBoundingClientRect().top < mid) k = i; }); if (k !== ver) { ver = k; show(); } }
+  if (near('neck')) { const f = still ? 8 : Math.floor(place('neck') * 120) % N; paint($('#prev'), [[WHIP.prev, 0, 1]], f, 1.4, .05); paint($('#now'), [[WHIP.now, 0, 1]], f, 1.4, .05); pushAt(f); }
+};
+let due = 0; const ask = () => { due ||= requestAnimationFrame(draw); };
+addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); for (const m of [...LAY, ...Object.values(WHIP)]) m.addEventListener('load', ask); ask();
+}
+</script>
+</body>
+</html>
