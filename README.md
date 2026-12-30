@@ -7,17 +7,9 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
-> **This version builds on `airy-ui`** and keeps the white studio and its controls. It is an independent version
-> and is not meant to be merged into `main`.
->
-> - The page, the room and the controls share one colour. There is no floor, only the shadows; the stool, step and mug appear when an action needs them.
-> - Sliders are a hairline and a dot, options are words, and the section menu is a slider as well. While you drag one control, the others step back.
-> - Night light turns the whole page dark. *Hide* leaves the person alone on the page.
->
-> Changed files: `site/index.html`, `editor.js`, `animate.js`, `app.js`, `controls.js`, `gfx.js` (backdrop) and `world.js` (floor and furniture). `tools/air.mjs` takes the pictures.
+> **This version builds on `airy-ui`** and adds live cloth, hair dynamics, sculpting, make-up and a gaze that follows the cursor.
 
-| ![Body sliders beside a standing man on white](docs/media/airy-body.jpg) | ![Face sliders in night light](docs/media/airy-night.jpg) |
-| --- | --- |
+## What it is
 
 A realistic, complete human (face, hands, hair, clothes, shoes) that lives in a small 3D scene in the browser.
 Built after a concept from Andres Villa Torres for Human Lab, towards parametric character creation for low-weight world
@@ -29,20 +21,6 @@ Prototype for a game character. The body comes from Meta's open MHR model; every
 | :---: | :---: |
 | <img src="docs/media/moods.gif" width="400" alt="Animation: one face moving through happy, afraid, angry, sad and back to neutral"> | <img src="docs/media/moves.gif" width="400" alt="Animation: walking, running, jumping and waving in the night light"> |
 | Moods: happy, afraid, angry, sad, neutral | Walk, run, stop, jump, wave |
-
-| Night | Night | Night |
-| :---: | :---: | :---: |
-| <img src="docs/media/face-night-happy.jpg" width="270" alt="Happy face with a buzz cut, night light"> | <img src="docs/media/face-night-sad.jpg" width="270" alt="Sad face with curly hair, night light"> | <img src="docs/media/face-night-copper.jpg" width="270" alt="Face with copper hair, night light"> |
-| **Studio** | **Daylight** | **Eye, studio** |
-| <img src="docs/media/face-studio.jpg" width="270" alt="Smiling face, studio light"> | <img src="docs/media/face-daylight.jpg" width="270" alt="Smiling face, daylight"> | <img src="docs/media/eye.jpg" width="270" alt="Close-up of a green eye with lashes, brow and skin texture"> |
-
-| | | | |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/media/body-dress-walk.jpg" width="200" alt="Walking in a dress, night light"> | <img src="docs/media/body-run.jpg" width="200" alt="Running in a sports top and leggings, night light"> | <img src="docs/media/body-wave.jpg" width="200" alt="Waving in a striped T-shirt and skirt, daylight"> | <img src="docs/media/body-drink.jpg" width="200" alt="Drinking from a mug in a sweater and chinos, studio light"> |
-
-Everything above is rendered by the code in this repository, in headless Chrome on WebGL 2.
-
-## Why
 
 MHR is a research model: a PyTorch package that turns a list of numbers into a body. A game or a web page needs more than that:
 skin, hair, clothes, a way to walk, and no Python. Human Lab ports the maths to plain JavaScript and adds the rest. The
@@ -56,10 +34,9 @@ What you can use it for:
 - **Movement experiments.** Try gaits, actions and moods on different bodies, or register your own action.
 - **Character design.** Build a person in the editor and keep the JSON.
 
-**Status:** a full body for women and men, a wardrobe, movement, nine actions, six moods, motion tracking from a camera or a video, and a live editor with JSON recipes.
-Not built: push reactions and ragdoll.
+## How to use it
 
-## Run it
+### Run it
 
 `site/` is static: serve it with any web server and open `index.html` (three.js 0.187.0 comes from jsDelivr).
 
@@ -80,7 +57,7 @@ where the browser has it, WebGL 2 otherwise; `?b=gl` forces WebGL 2.
 WASD or the arrow keys walk, Shift runs and Space jumps. Drag empty space to orbit and scroll to zoom.
 On small screens the section rail scrolls horizontally. Use **Light → Recipe** to copy or reload a character.
 
-### Try the studio
+#### Try the studio
 
 | Makeup and hair | Garment tailoring |
 | --- | --- |
@@ -107,45 +84,7 @@ await lab.ready;
 lab.lookAt([35, 160, 90], true); // target in world centimetres, eyes only
 ```
 
-**Simulation limits.** Live uses two constraint passes on 254 to 510 control points per mesh. Fine uses five.
-Baked keeps the original pose folds and sway. Close-fitting pieces drawn on skin have no independent cloth.
-The solver adds movement to the fitted pose, transfers it through the existing cage weights, then resolves contact against nearby layers.
-The fabric presets approximate material behaviour. This editor reshapes existing cuts and does not draft or sew new patterns.
-Hair ribbons follow simulated guides. Contacts use nearby guide samples, a skull surface and a body proxy with a clothing allowance.
-Fast motion, deep folds and large edits can still cause clipping. There is no general cloth self-collision solver.
-
-## Contribution
-
-What Human Lab builds on, and what it adds. In short: MHR is the anatomy, and Human Lab turns it into a dressed, moving
-person you can design in the browser.
-
-**From [MHR](https://github.com/facebookresearch/MHR) (Meta)**
-
-- The body mesh, at several levels of detail
-- The skeleton: 127 joints, joint limits, and the weights that attach the skin to the bones
-- 45 identity shapes for body, head and hands
-- 72 facial expression shapes
-- Pose correctives that keep elbows, shoulders and knees from collapsing when they bend
-
-**Added by Human Lab**
-
-| Area | What was built |
-| --- | --- |
-| Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
-| Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
-| Hair | Guide simulation for short crop, swept, curly, bob, long hair and ponytail. The buzz cut and bun remain fixed |
-| Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
-| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts and skirt. Trainers follow the feet. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
-| Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
-| Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
-| Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
-
-**Other outside pieces:** the movements are adapted from CMU motion capture recordings, Google's MediaPipe finds the points
-on a person in a camera or video picture, and three.js draws the scene.
-
-Concept and direction: Andres Villa Torres. Code: Claude Opus 5.6. Licences and full credits are below.
-
-## Use it in a game
+### Use it in a game
 
 ```js
 import { HumanLab } from './js/api.js';
@@ -160,7 +99,7 @@ lab.update(dt);                // every frame, dt in seconds
 
 `site/js/api.js` is the game-facing API. One `HumanLab` is one person on one canvas.
 
-### A complete page
+#### A complete page
 
 Save this as `site/game.html` and open <http://localhost:8123/game.html>:
 
@@ -189,7 +128,7 @@ stage.renderer.setAnimationLoop(now => { lab.update(Math.min(.05, (now - last) /
 `create` also takes `webgl: true` (force WebGL 2), `world: false` (hide the studio), `hairQuality` (default 1; the editor uses 0.55 on touch
 devices) and `onProgress`.
 
-### Actions
+#### Actions
 
 `lab.actionList()` returns these. `play(id)` returns `true` or the reason it cannot start.
 
@@ -204,7 +143,7 @@ devices) and `onProgress`.
 
 Walking, running, turning and stopping are not actions: they come from `setMove`.
 
-### Movements from a camera or a video
+#### Movements from a camera or a video
 
 ```js
 const track = await lab.animate();                       // loads the tracking code, not yet the tracker
@@ -213,11 +152,11 @@ const movement = await track.video(file);                // a whole MP4 or WebM 
 track.play(movement, { loop: true });  track.stop();     // needs no tracker, only the JSON
 ```
 
-### Moods
+#### Moods
 
 `neutral`, `happy`, `sad`, `angry`, `afraid`, `tired`. Each one changes face, posture and gait together.
 
-### Recipe
+#### Recipe
 
 Every field is optional; what is missing comes from the default person, and numbers are clamped to a sensible range.
 
@@ -251,7 +190,7 @@ Every field is optional; what is missing comes from the default person, and numb
 | `expr` | Any of the 72 expression shapes, 0 to 1. A name without `_L` or `_R` drives both sides |
 | `light` | `studio`, `daylight`, `night` |
 
-### Recording a clip
+#### Recording a clip
 
 The Animate tab records movements, not pictures: there is no built-in video recorder or animation export. Because `step` is separate from drawing, you can capture frame by frame at an
 exact rate, however slow the machine is. The two clips at the top were made this way and joined with ffmpeg:
@@ -267,7 +206,7 @@ for (let f = 0; f < 45; f++) {                    // 3 s at 15 frames per second
 }
 ```
 
-### Notes
+#### Notes
 
 The recipe describes the person completely. It needs this code and `data/` to become a model again, and it does not
 store dragged poses, position, the running action or the camera.
@@ -279,101 +218,13 @@ they come back when it comes off. Older recipes with `bottom: 'briefs'` or `'tru
 
 New actions are entries in the `ACTIONS` registry exported by `api.js`. Units are centimetres.
 
-## Layout
-
-| Folder | What it holds |
-| --- | --- |
-| `site/` | The page: `index.html`, plain ES modules in `js/`, generated data in `data/` |
-| `pipeline/` | Python and C that turn the MHR and motion-capture files into `site/data/` |
-| `tools/` | Local server and headless-Chrome screenshot scripts used for checking |
-| `docs/media/` | Pictures and clips in this README |
-| `licenses/` | Licences of the material this builds on |
-
-## Motion tracking
-
-Everything is in `site/js/track/` and `site/data/track/`, and is only fetched when the Animate tab is used.
-
-| File | What it does |
-| --- | --- |
-| `look.js`, `worker.js` | Runs MediaPipe in two workers side by side: face (478 points, 52 values) and body with hands (33 points, 21 per hand). On the processor, not the graphics card, where they would wait for the 3D scene 18 times per picture |
-| `retarget.js` | Fits MHR's joints to the seen directions, within the joint limits. Body proportions of the filmed person do not matter |
-| `face.js` | 52 face values to MHR's 72 expressions, gaze and head direction. Sides and leaks between values were measured with `tools/facecal.mjs` |
-| `driver.js` | Blends the result into the living character. Parts that are out of view keep their own life; planted feet stay planted |
-| `movement.js` | The movement file: JSON, version 1, 30 frames per second, about 11 KB per second |
-
-Browsers only give a page the camera on `localhost` or over HTTPS. Limits: one person, one camera. Depth is estimated, so an arm hidden behind the body is a guess. Meta's SAM 3D Body gives MHR
-poses directly and would be the next step for quality, but it needs a graphics server.
-
-## Pipeline
-
-The scripts expect the MHR v1 assets unpacked in `/home/claude/dl/ex/{common,lod0,lod1}`, and import each other from
-`pipeline/`. Order: `build_a`, `build_head`, `build_bodytest`, `test_ref` + `test_js.mjs` (JavaScript must match Meta's
-PyTorch model within 0.1 cm on 20 random poses), `bake_head`, `export_head`, `bake_eye`, `bake_tiles`, `poses`, `shoe`,
-`cut`, `drape`, `export_cloth`, `bake_arm`, `measures` (editor sliders), `wavepose`, then the rest of the body
-`build_body`, `build_feet`, `ao_bare`, `bake_body` and the newer clothes `cut2`, `drape2`, `export2` (piece names as
-arguments), then for movement `clips`,
-`export_motion` and `test_motion.mjs` (foot drift and floor contact).
-`squeeze` compresses the `.bin` files last; the page unpacks them. Needs numpy, scipy, torch, numba, opencv, trimesh, embreex and gcc.
-
-## Checked
-
-Before this update, the original editor ran at 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
-without a GPU.
-
-| Check | Result |
-| --- | --- |
-| JavaScript body against Meta's model, 20 random poses | at most 0.011 cm apart |
-| Drift of a planted foot: idle, walk, run, turn, stop, step | at most 0.80 cm |
-| Lowest point of the shoe soles, same movements plus five actions | at most 0.28 cm below the floor |
-| Recipe saved and loaded again, 6 random people | identical |
-| Male to female and back, 20 random people | identical |
-| Simulated hair points below the skin while walking, running, stopping and crouching, 6 outfits | at most 0.55 %, deepest 2.2 cm |
-| Time to read one 640 px picture, two-core machine without a GPU | face 21 ms, body and hands 100 ms (was 622 ms for both on the graphics path) |
-| Tracking maths alone, points made from known poses | 0.1 to 3 degrees per bone |
-| Tracking a 7 s film of our own character (wave, walk, turn, jump), mean error | torso 5, legs 8 to 10, upper arms 10, forearms 16, hands 20 degrees |
-| Planted feet while that movement plays, on two body sizes | at most 0.49 cm drift, 0.05 cm below the floor |
-| Barefoot: drift / lowest point of the sole | at most 0.80 cm / 0.05 cm below the floor |
-
 ## Contributing
 
-Issues and pull requests are welcome on [GitHub](https://github.com/ndr3svt/humanLab/issues).
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the guidelines. In short: everything runs entirely in the browser, a contribution
+extends or replaces one part and is proven better in the [process log](process-log.md), engines can be swapped with one line of code, and
+every source is referenced. How Human Lab was built, how its parts work and what was measured is in the process log too.
 
-- **Issues:** say what you expected and what happened, with browser, system and graphics card. Add the recipe if it is about how
-  someone looks, and say whether `?b=gl` changes anything.
-- **Pull requests:** branch from `main`, keep to one topic, and list the checks you ran. For anything visible, add a picture.
-
-Run `node tools/drape-test.mjs` from the repository root for the seven mesh assets, material response, wind, time stepping and jumps in position.
-For the editor regression test, start the site on port 8123. With Node 24.2+, Playwright Core and Chromium in the development environment, run
-`CHROME_PATH=/path/to/chrome node tools/studio-test.mjs`. It opens a temporary profile and checks strokes, undo, redo, gaze, simulation and mobile overflow.
-These developer checks are optional for visitors.
-
-**Movement**, needs only Node. Prints foot drift and floor contact for each phase, on flat ground and with a step. It does not
-fail by itself, so compare the numbers with the table above:
-
-```sh
-cd pipeline && node test_motion.mjs
-```
-
-**Body against Meta's model**, `pipeline/test_js.mjs`. Exits with an error above 0.1 cm. It reads `pipeline/test/body.bin` and `ref.f32`, which are not in
-the repository: `build_bodytest.py` and `test_ref.py` make them from the MHR assets (see Pipeline).
-
-**The page**, in headless Chrome. Start the server on port 8123, then from the repository root:
-
-```sh
-npm install --no-save --no-package-lock playwright-core three@0.187.0
-node tools/app.mjs page.jpg 1100 760     # loads the page, prints console errors, saves a picture
-node tools/ui.mjs                        # posing, sliders, undo, pasted recipes, phone layout
-node tools/clothes.mjs                   # clothes that go together and what the editor offers
-```
-
-These scripts contain the paths of the machine they were written on. Change `executablePath` to your Chrome and
-`/home/claude/tools/node_modules/three/` to your copy of three.js first. `ui.mjs` and `clothes.mjs` save their pictures in `/tmp`.
-`shot.mjs` takes pictures of `site/dev.html`, and needs that three.js path changed in `serve.mjs` as well, plus Python with OpenCV.
-
-Leave `check.mjs`, `up.sh` and `sync.sh` alone: they belong to the original machine. `check.mjs` needs a file that is not in the
-repository, and `sync.sh` deletes a `site/` folder before copying over it.
-
-## Credits
+## References
 
 Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](https://gamehunt.ch) community.
 
@@ -386,7 +237,7 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
 - Tracking: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
 - Rendering: [three.js](https://threejs.org) (MIT).
 
-## License
+### Licences
 
 Human Lab is under the [Apache License 2.0](LICENSE). What it builds on keeps its own terms:
 
