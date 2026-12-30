@@ -38,7 +38,26 @@ const velvet = (stage, k) => Fn(() => { const e = dot(normalViewGeometry, positi
 const spot = (p, c, r) => { const q = vec3(T.abs(p.x), p.y, p.z).sub(vec3(...c)).div(vec3(...r)); return T.exp(dot(q, q).negate()); };
 // sweat: a film, and beads a millimetre or two across. c: a place on the skin in centimetres
 const beads = (tex, c) => smoothstep(.60, .73, texture(tex.noise, c.mul(.029)).r).mul(smoothstep(.40, .56, texture(tex.noise, c.mul(.011).add(.37)).g));
-export function headMaterial(stage, bones, tex, u, w, mu) {
+// ---- While muscles are looked at the skin stays on face, hands and feet, and ends in a torn line. How far a place at rest lies on the side where it stays, in centimetres
+const STAYS = {
+  neck: p => [p.y.sub(149.2).add(p.z.max(0).mul(.2)), T.atan(p.x, p.z.add(1)).mul(6), p.y],
+  wrist: p => { const q = vec3(T.abs(p.x), p.y, p.z).sub(vec3(54, 111.3, 13.2)), l = dot(q, vec3(.711, -.430, .559)); return [l.add(1.8), T.atan(dot(q, vec3(.339, .903, .264)), dot(q, vec3(-.616, 0, .787))).mul(2.6), l]; },
+  ankle: p => [float(10.4).sub(p.y), T.atan(T.abs(p.x).sub(18), p.z.add(5)).mul(3.6), p.y],
+};
+export const stays = (kind, p, tex) => { const [d, round, along] = STAYS[kind](p), n = (a, b) => texture(tex.noise, vec2(round.mul(a), along.mul(b))).r.sub(.5); return d.add(n(.035, .006).mul(2.6)).add(n(.13, .012).mul(1.7)).add(n(.5, .05).mul(.7)); };
+function torn(m, kind, tex, at) {
+  const e = stays(kind, at, tex), c0 = m.colorNode, r0 = m.roughnessNode; m.maskNode = e.greaterThan(0);
+  m.colorNode = Fn(() => { const c = c0.toVar(); return vec4(mix(mix(vec3(.36, .13, .09), vec3(.66, .45, .34), smoothstep(0, .28, e)), c.rgb, smoothstep(.12, 1.0, e)), 1); })(); m.roughnessNode = mix(float(.42), r0, smoothstep(.1, .8, e)); return m;
+}
+// And where it is taken off, a breath of it along the outline. It is drawn as if it stood two metres behind the body, in the same place of the picture: so it shows beside the flesh and never
+// on it, where it would swallow the light that comes out of the flesh
+export function ghostMaterial(stage, bones, tex, kind) {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), rim = dot(T.normalView, positionViewDirection).clamp().oneMinus(), light = dot(stage.page, vec3(.3, .59, .11));
+  m.positionNode = Fn(() => { const p = skinNode(bones).toVar(); return p.add(normalize(p.sub(T.modelWorldMatrixInverse.mul(vec4(T.cameraPosition, 1)).xyz)).mul(220)); })(); if (kind) m.maskNode = stays(kind, attribute('rp', 'vec3').toVarying(), tex).lessThan(0);
+  m.colorNode = mix(vec3(.86, .78, .72), vec3(.42, .24, .19), smoothstep(.15, .6, light)); m.opacityNode = smoothstep(.25, 1, rim).pow(1.6).mul(mix(float(.32), float(.55), smoothstep(.15, .6, light))); m.mrtNode = T.mrt({ skin: vec4(0), alb: vec4(0), cover: vec4(0) }); return m;
+}
+// left: the skin that is left while muscles are looked at
+export function headMaterial(stage, bones, tex, u, w, mu, left) {
   const m = new SkinMaterial({ spec: u.spec, cavity: float(1) }), st = uv().mul(2);
   m.positionNode = skinNode(bones);
   const low = smoothstep(.980, .998, st.y), sb = vec2(uv().x, uv().y.sub(.46).mul(1400 / 2048 / .48));     // below the neck the body's maps take over
@@ -74,10 +93,10 @@ export function headMaterial(stage, bones, tex, u, w, mu) {
   m.emissiveNode = null;
   const th = few.w;
   m.hl.extra = through(stage, th, smoothstep(.15, .55, N.b)).mul(into.x.oneMinus()).add(velvet(stage, float(.055).mul(lip.oneMinus()).mul(fld.w.oneMinus()).mul(smoothstep(1.5, 0, hd)).mul(smoothstep(.2, .6, N.b)).mul(into.y.oneMinus())));
-  return dress(m, stage, bones, tex, w, at);
+  dress(m, stage, bones, tex, w, at); return left ? torn(m, 'neck', tex, at) : m;
 }
 
-export function armMaterial(stage, bones, tex, u, w, mu, hand) {
+export function armMaterial(stage, bones, tex, u, w, mu, hand, left) {
   // Arm and body are two pieces with pictures of their own. The pictures agree where they meet, a few centimetres below the shoulder; near: from there on the arm takes over slowly
   const at = attribute('rp', 'vec3').toVarying(), near = smoothstep(1.2, 11, dot(vec3(T.abs(at.x), at.y, at.z).sub(vec3(24.85, 133.22, -2.42)), vec3(.727, -.681, .083))).oneMinus();
   const m = new SkinMaterial({ spec: u.spec.mul(mix(.7, .4, near)), cavity: float(1) }), st = uv(); m.positionNode = skinNode(bones);
@@ -90,10 +109,10 @@ export function armMaterial(stage, bones, tex, u, w, mu, hand) {
   m.normalNode = Fn(() => { const xy = unp(N).mul(how.crease).mul(mix(u.relief.mul(.75), u.relief.mul(.3).add(.5), near)).mul(tight.mul(.8).oneMinus()).mul(creased.mul(.9).add(1)), n = T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))).toVar(); return n.sub(rise.xyz.sub(n.mul(dot(n, rise.xyz)))).normalize(); })();
   // fingers are thin enough for the light, their tips most of all
   m.hl.extra = through(stage, mix(float(1.35), float(.85), smoothstep(62, 70, T.abs(at.x))).toVarying(), smoothstep(60.5, 63.5, T.abs(at.x)).toVarying()).add(velvet(stage, float(.045).mul(nail.oneMinus())));
-  const ao = mix(float(1), N.b, .85); m.aoNode = ao; m.hl.cavity = ao; return dress(m, stage, bones, tex, w, at);
+  const ao = mix(float(1), N.b, .85); m.aoNode = ao; m.hl.cavity = ao; dress(m, stage, bones, tex, w, at); return left ? torn(m, 'wrist', tex, at) : m;
 }
 
-export function bodyMaterial(stage, bones, tex, u, w, mu) {
+export function bodyMaterial(stage, bones, tex, u, w, mu, left) {
   const m = new SkinMaterial({ spec: u.spec.mul(.4), cavity: float(1) }), st = uv(), at = attribute('rp', 'vec3').toVarying(), y = at.y;
   const A = texture(tex.ba, st), N = texture(tex.bn, st), C = texture(tex.bc, st), nail = C.b.mul(smoothstep(60, 50, y)); const how = lie();
   // Nipples: the pictures have them at one spot of the skin. They are taken from there and put where they belong on this body (Human.placeChest); the old spot becomes plain skin.
@@ -110,5 +129,5 @@ export function bodyMaterial(stage, bones, tex, u, w, mu) {
     c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15)); return vec4(c, 1); })();
   m.roughnessNode = steady(mix(varnish(A.b.add(.03).sub(damp.mul(.14)).sub(bead.mul(.35)).sub(u.oil.sub(1).mul(.12)).sub(nail.mul(.10)), nail, mu), float(.6), stage.clay).clamp(.1, 1)); m.hl.spec = m.hl.spec.mul(polish(nail, mu).mul(mu.nailGloss).mul(1.2).add(bead.mul(2.6)).add(damp.mul(.5)).add(1));
   m.normalNode = Fn(() => { const xy = mix(unp(N).mul(how.crease).add(pores).mul(smoothstep(60, 70, y).mul(C.b.min(1)).oneMinus()), vec2(rise.x.mul(T.sign(at.x)), rise.y), smoothstep(.04, .4, are)).mul(u.relief.mul(.3).add(.5)); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
-  const ao = mix(float(1), N.b, .9); m.aoNode = ao; m.hl.cavity = ao; return dress(m, stage, bones, tex, w, at);
+  const ao = mix(float(1), N.b, .9); m.aoNode = ao; m.hl.cavity = ao; dress(m, stage, bones, tex, w, at); return left ? torn(m, 'ankle', tex, at) : m;
 }

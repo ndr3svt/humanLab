@@ -1,6 +1,6 @@
 // tracks the film made by mkvideo.mjs and compares with the true joints
 import { chromium } from 'playwright-core'; import fs from 'fs';
-const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox','--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader']}),p=await b.newPage({viewport:{width:64,height:64}});p.on('pageerror',e=>console.log('PAGE',e.message));
+const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox','--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader']}),p=await b.newPage({viewport:{width:64,height:64}});p.on('pageerror',e=>console.log('PAGE',e.message));
 await p.goto('http://localhost:8123/dev.html?w=64&h=64&b=gl');await p.waitForFunction(()=>window.hl&&hl.ready,null,{timeout:90000});
 const RAW='/home/claude/work/truth/rows.json',use=process.argv[2]==='cached'&&fs.existsSync(RAW);
 const o=await p.evaluate(async([truth,cached])=>{const t=await hl.lab.animate();let j,rows;if(cached){rows=cached.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v&&Float32Array.from(v)])));j=t.fromRows(rows,'x')}else{const F=t.fromRows.bind(t);t.fromRows=(r,...a)=>(rows=r,F(r,...a));j=await t.video(await(await fetch('/t/own.mp4')).blob(),{})}

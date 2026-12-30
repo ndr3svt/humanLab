@@ -7,9 +7,9 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
-> **This is the `air-realism-living-body` branch:** it goes on from `airy-realism-enhanced`, with movement solved from weight and floor contact, working muscles, soft tissue and tight clothes as real knit.
+> **This is the `air-realism-living-body` branch:** it goes on from `airy-realism-enhanced`, with movement solved from weight and floor contact, a quiet head and calm feet, yoga, working muscles, soft tissue and tight clothes as real knit.
 
-![A woman doing a squat, a push-up and a jump, below each the same moment as working muscles, and beside them a man's bent arm with 1 and with 10 kilos in the hand](docs/media/alive-effort.jpg)
+![Tree, chair, three warriors, triangle, downward dog and a lunge, each as skin and below it the same moment as muscles at work](docs/media/steady-yoga.jpg)
 
 ## What it is
 
@@ -73,7 +73,7 @@ lab.setMove([0, 1], 142);      // direction, cm/s: about 142 walks, 350 runs; se
 lab.play('wave');              // true, or a sentence saying why it cannot start
 lab.lookAt([x, y, z]);
 lab.setEmotion('happy');
-lab.update(dt);                // every frame, dt in seconds
+lab.update(dt);                // every frame, dt in seconds: the same clock as in the editor, however fast the frames come
 ```
 
 `site/js/api.js` is the game-facing API. One `HumanLab` is one person on one canvas.
@@ -118,7 +118,7 @@ Only the eyes: `lab.glance([x, y, z])`, and `lab.glance(null)` to give them back
 
 | Id | What happens |
 | --- | --- |
-| `jump` | Jumps off both feet; refuses at a run |
+| `jump` | Jumps off both feet, forwards if `setMove` gives a direction; refuses at a run |
 | `sit`, `stand` | Walks to the stool and sits; gets up again |
 | `pickup`, `putdown` | Walks to the mug and takes it; puts it down |
 | `drink` | Drinks; needs the mug in hand |
@@ -126,8 +126,11 @@ Only the eyes: `lab.glance([x, y, z])`, and `lab.glance(null)` to give them back
 | `talk` | Gestures and moves the lips, without sound |
 | `squat`, `pushup`, `sidebend`, `armsup` | Three squats, four push-ups with the way down and up again, two side bends, both arms up |
 | `curl1`, `curl5`, `curl10` | Curls with 1, 5 or 10 kg in each hand |
+| `lunges`, `oneleg`, `tiptoe` | Two lunges, left and right; standing on one leg; up on tiptoe |
+| `tree`, `chair`, `warrior1`, `warrior2`, `warrior3`, `triangle`, `dog` | Yoga poses, held for about five seconds. `play` with the same id again, or walking away, ends them sooner. Every second time with the other leg |
+| `sun` | A sun salutation: arms up, fold, plank, down, downward dog and back |
 
-Walking, running, turning and stopping are not actions: they come from `setMove`.
+Walking, running, turning and stopping are not actions: they come from `setMove`. Whoever still walks comes to rest before an exercise begins.
 
 #### Movements from a camera or a video
 
@@ -214,7 +217,8 @@ A set of people from the People tab is `{ "version": 1, "people": [recipe, …] 
 #### Recording a clip
 
 The Animate tab records movements, not pictures: there is no built-in video recorder. Because `step` is separate from drawing, you can capture frame by frame at an
-exact rate, however slow the machine is. The two clips at the top were made this way and joined with ffmpeg:
+exact rate, however slow the machine is. Create the person with `physics: 'sync'` for that, so that the clothes belong to exactly these moments. The two clips at the top were made this way and joined with
+ffmpeg:
 
 ```js
 stage.renderer.setAnimationLoop(null);
@@ -267,6 +271,7 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
 - Thirty-two of the face shapes: the most common differences between the faces of [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), Copyright USC Institute for Creative Technologies, MIT. **Modified.**
 - Test faces for reading photos, not part of this repository: [ara3d](https://www.npmjs.com/package/ara3d) (MIT) with MakeHuman data (CC0), and pictures of people who do not exist from
   [SFHQ](https://github.com/SelfishGene/SFHQ-dataset) by David Beniaguev (MIT).
+- Cloth and hair in many small steps of equal length: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf) and [Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/) by Glenn Fiedler.
 - Neural cloth solver: the [Neural Deformable Optimizer](https://github.com/zhojyu/nedo) by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen,
   in the WebGPU port [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Ozturk with a network trained by him, both Apache 2.0. **Modified.**
 - Rendering: [three.js](https://threejs.org) (MIT).

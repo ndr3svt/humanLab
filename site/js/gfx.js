@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
 import { HairLayer } from './hair/fibre.js';
 import { HairVolume } from './hair/volume.js';
+import { Shutter } from './shutter.js';
 const { Fn, vec2, vec3, vec4, float, uniform, attribute, texture, uv, ivec2, int, textureLoad, normalLocal, positionLocal, mix, smoothstep, clamp,
   normalView, positionView, positionViewDirection, positionWorld, cameraViewMatrix, screenUV, mrt, output, pass, property, max, min, dot, normalize, exp, pow, abs, sin, cos, cross, reflect } = T;
 
@@ -11,8 +12,9 @@ export const pSkin = property('vec4', 'hlSkin'), pAlb = property('vec4', 'hlAlb'
 
 // ---------------------------------------------------------------- skinning
 export class BoneTexture {
+  // at first every bone leaves things where they are: with nothing but zeros a normal has no length, and what it is mixed with is drawn without any light
   constructor(n = 128) {
-    this.data = new Float32Array(n * 12); this.tex = new THREE.DataTexture(this.data, 3, n, THREE.RGBAFormat, THREE.FloatType);
+    this.data = new Float32Array(n * 12); for (let i = 0; i < n * 12; i += 12) this.data[i] = this.data[i + 5] = this.data[i + 10] = 1; this.tex = new THREE.DataTexture(this.data, 3, n, THREE.RGBAFormat, THREE.FloatType);
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
   }
   set(b) { this.data.set(b.subarray ? b.subarray(0, this.data.length) : b); this.tex.needsUpdate = true; }
@@ -27,6 +29,19 @@ export function skinNode(boneTex, offset = null) {
     const a = row(0), b = row(1), c = row(2), n = normalLocal.toVar(), p = (offset ? positionLocal.add(offset.isLift ? n.mul(offset.node) : offset) : positionLocal).toVar();
     normalLocal.assign(normalize(vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n))));
     const P = vec4(p, 1); return vec3(dot(a, P), dot(b, P), dot(c, P));
+  })();
+}
+// Something the physics thread works out, between two of its moments: each state is carried by the skeleton from the moment it belongs to (two: { bones: [two textures], w: how much of the second
+// is on show }), and what is drawn lies between them. pair(two, read): a value that hangs on the points, read from both states
+export const pair = (two, name, type, read = x => x) => mix(read(attribute(name, type)), read(attribute(name + 'B', type)), two.w);
+export function skinPair(two) {
+  return Fn(() => {
+    const si = attribute('si', 'uvec4').toVar(), sw = attribute('sw', 'vec4').toVar(), at = vec3(0).toVar(), nor = vec3(0).toVar();
+    [[positionLocal, normalLocal, two.w.oneMinus()], [attribute('positionB', 'vec3'), attribute('normalB', 'vec3'), two.w]].forEach(([p, n, k], i) => {
+      const row = r => { const f = c => textureLoad(two.bones[i].tex, ivec2(int(r), int(si[c]))).mul(sw[c]); return f('x').add(f('y')).add(f('z')).add(f('w')).toVar(); }, a = row(0), b = row(1), c = row(2), P = vec4(p, 1).toVar(), N = n.toVar();
+      at.addAssign(vec3(dot(a, P), dot(b, P), dot(c, P)).mul(k)); nor.addAssign(normalize(vec3(dot(a.xyz, N), dot(b.xyz, N), dot(c.xyz, N))).mul(k));
+    });
+    normalLocal.assign(normalize(nor)); return at;
   })();
 }
 // ---------------------------------------------------------------- lighting models
@@ -194,8 +209,10 @@ export class Stage {
       return vec4(mix(this.page, film(c), all), 1);
     })();
     this.pipe = new THREE.RenderPipeline(r); this.pipe.outputNode = out;
+    // and the same with motion blur, for as long as somebody moves fast enough
+    this.shutter = new Shutter(this); this.swift = new THREE.RenderPipeline(r); this.swift.outputNode = this.shutter.node(T.rtt(out, null, null, half));
   }
   resize(w, h, dpr) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.uAsp.value = w / h; }
-  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); this.uShift.value.fromArray(this.camera.projectionMatrix.elements, 8); if (this.cloud.due) { this.cloud.draw(...this.cloud.due); this.cloud.due = null; } this.hair.draw(); this.pipe.render(); }
+  render() { this.uProj.value = .5 / Math.tan(this.camera.fov * Math.PI / 360); this.uCam.value.copy(this.camera.matrixWorld); this.uShift.value.fromArray(this.camera.projectionMatrix.elements, 8); if (this.cloud.due) { this.cloud.draw(...this.cloud.due); this.cloud.due = null; } this.hair.draw(); (this.shutter.draw() ? this.swift : this.pipe).render(); }
 }
 export { THREE, T };

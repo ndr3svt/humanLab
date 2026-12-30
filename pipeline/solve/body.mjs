@@ -12,3 +12,8 @@ export const rest = (() => { const { rig, base } = body(); rig.fk(base); const m
 // a smooth closed curve through values at even steps of a cycle (0..1)
 export const cycle = v => { const n = v.length, H = []; for (let k = 0; k <= Math.min(7, n / 2 - 1); k++) { let a = 0, b = 0; for (let i = 0; i < n; i++) { a += v[i] * Math.cos(6.283185 * k * i / n); b += v[i] * Math.sin(6.283185 * k * i / n); } H.push([a * (k ? 2 : 1) / n, b * 2 / n]); } return x => H.reduce((s, [a, b], k) => s + a * Math.cos(6.283185 * k * x) + b * Math.sin(6.283185 * k * x), 0); };
 export const S = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+// how far a joint is turned as a whole by every free parameter, about the axes of the lab: [pitch, yaw, roll], each a list [index, radians per unit]; for the small angles of a trunk that is enough
+export function turns(rig, base, free, joint) {
+  const j = rig.J[joint] * 4, p = Float32Array.from(base), q0 = [], out = [[], [], []]; rig.fk(p); for (let c = 0; c < 4; c++) q0.push(rig.q[j + c]);
+  free.forEach((f, i) => { const was = p[f]; p[f] = was + .01; rig.fk(p); p[f] = was; const [ax, ay, az, aw] = q0, bx = rig.q[j], by = rig.q[j + 1], bz = rig.q[j + 2], bw = rig.q[j + 3], w = [-bw * ax + bx * aw - by * az + bz * ay, -bw * ay + bx * az + by * aw - bz * ax, -bw * az - bx * ay + by * ax + bz * aw]; w.forEach((v, c) => { if (Math.abs(v) > 1e-5) out[c].push([i, v * 200]); }); }); rig.fk(base); return out;
+}

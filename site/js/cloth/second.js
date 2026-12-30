@@ -31,7 +31,7 @@ export class Second {
         for (let e = 0; e < 3; e++) { pos[o + e] = p[o + e] * .01; vel[o + e] = (p[o + e] - q[o + e]) * (.01 / H); goal[g + e] = g0[o + e] * .01; goal[g + 4 + e] = g1[o + e] * .01; goal[g + 8 + e] = N[o + e]; } pos[o + 3] = mu * fr[i]; goal[g + 3] = w ? 1e-3 / w : 0; goal[g + 7] = h / (1 - h); goal[g + 11] = .078 / rho;
         for (let b = i * 16; b < i * 16 + 16; b += 8) { const none = c[b + 3] < -1e8; for (let e = 0; e < 3; e++) { con[b + e] = c[b + e]; con[b + 4 + e] = c[b + 4 + e] * .01; } con[b + 3] = none ? -99 : (c[b + 3] + thick) * .01; con[b + 7] = c[b + 7] * .01; } }
       const o = await this.net.step(S, { dt: sdt, steps, rounds, at: a / slices, span: 1 / slices, gravity: [0, -9.8 * cfg.gravity, 0], wind: cfg.wind.map(v => v * .01), damp: P[3], calm: .08, radius: .004, press: 1500, floor: floor * .01 }, { pos, vel, goal, con, free, pair: this.pairs(k, n, np) });
-      const p2 = E.f32(ptr(0), n * 4), q2 = E.f32(ptr(1), n * 4); for (let i = 0; i < n; i++) for (let e = 0, t = i * 4; e < 3; e++, t++) { p2[t] = o[t] * 100; q2[t] = p2[t] - o[n * 4 + t] * (100 * H); } if (x.cloth_accept(k, 1, .05, H, dt / slices) < 0) { this.net.restart(S); E.blown = (E.blown || 0) + 1; }
+      const p2 = E.f32(ptr(0), n * 4), q2 = E.f32(ptr(1), n * 4); for (let i = 0; i < n; i++) for (let e = 0, t = i * 4; e < 3; e++, t++) { p2[t] = o[t] * 100; q2[t] = p2[t] - o[n * 4 + t] * (100 * H); } G.round = H; if (x.cloth_accept(k, 1, .05, H, dt / slices) < 0) { this.net.restart(S); E.blown = (E.blown || 0) + 1; }
     }
   }
   // points that are close although the fabric does not join them: for each, where its list begins, then the others and the distance to keep

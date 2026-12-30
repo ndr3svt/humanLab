@@ -1,6 +1,8 @@
 // The little studio: floor, a stool, a low step and a mug to pick up. Everything is built from code.
 import { THREE, T } from './gfx.js';
 const { Fn, vec2, vec3, vec4, float, uniform, texture, smoothstep, positionWorld, exp } = T;
+// where step and stool stand. They come along: whoever has walked away and wants to sit down finds them there (bring)
+const HOME = { step: [-150, -40], stool: [165, -60] };
 export const STEP = { x: -150, z: -40, w: 130, d: 90, h: 15 }, STOOL = { x: 165, z: -60, h: 65.5, r: 17 };
 function lathe(P, n = 48) { return new THREE.LatheGeometry(P.map(p => new THREE.Vector2(p[0], p[1])), n); }
 function roundedBox(w, h, d, r = 1.2, s = 4) { const sh = new THREE.Shape(), x = w / 2 - r, z = d / 2 - r; sh.moveTo(-x, -d / 2); sh.lineTo(x, -d / 2); sh.absarc(x, -z, r, -Math.PI / 2, 0); sh.lineTo(w / 2, z); sh.absarc(x, z, r, 0, Math.PI / 2); sh.lineTo(-x, d / 2); sh.absarc(-x, z, r, Math.PI / 2, Math.PI); sh.lineTo(-w / 2, -z); sh.absarc(-x, -z, r, Math.PI, Math.PI * 1.5); const g = new THREE.ExtrudeGeometry(sh, { depth: h - r * .8, bevelEnabled: true, bevelThickness: r * .4, bevelSize: r * .4, bevelSegments: s, curveSegments: 6 }); g.rotateX(-Math.PI / 2); g.translate(0, r * .4, 0); return g; }
@@ -8,15 +10,15 @@ export class World {
   constructor(stage, X) {
     this.stage = stage; const s = stage.scene, add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; (this.root ||= new THREE.Group()).add(o); return o; };
     // there is no floor to see, only what the person and the furniture do to it: cast shadows and soft contact shade
-    this.k = { step: 1, stool: 1 }; this.quiet = false; const kS = this.uStep = uniform(1), kT = this.uStool = uniform(1), mid = this.mid = uniform(new THREE.Vector2());
+    this.k = { step: 1, stool: 1 }; this.quiet = false; const kS = this.uStep = uniform(1), kT = this.uStool = uniform(1), mid = this.mid = uniform(new THREE.Vector2()), at = this.at = uniform(new THREE.Vector2());
     this.feet = T.uniformArray([0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 1)), 'vec4');
-    const box = Fn(([p]) => p.sub(vec2(STEP.x, STEP.z)).abs().sub(vec2(STEP.w / 2, STEP.d / 2)).max(0).length()), stool = Fn(([p]) => p.sub(vec2(STOOL.x, STOOL.z)).length());
+    const box = Fn(([p]) => p.sub(at).sub(vec2(...HOME.step)).abs().sub(vec2(STEP.w / 2, STEP.d / 2)).max(0).length()), stool = Fn(([p]) => p.sub(at).sub(vec2(...HOME.stool)).length());
     const sm = new THREE.ShadowNodeMaterial(); sm.opacityNode = Fn(() => { const p = positionWorld.xz.toVar(); return smoothstep(150, 40, p.sub(mid).length()).max(smoothstep(95, 15, box(p)).mul(kS)).max(smoothstep(110, 30, stool(p)).mul(kT)).mul(stage.shade); })();
     sm.mrtNode = T.mrt({ skin: vec4(0), alb: vec4(0), cover: vec4(0) }); const plane = () => new THREE.CircleGeometry(3000, 48).rotateX(-Math.PI / 2), fl = add(plane(), sm); fl.castShadow = false; this.floor = fl;
     const om = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); om.colorNode = vec3(0, 0, 0); om.mrtNode = T.mrt({ skin: vec4(0), alb: vec4(0), cover: vec4(0) });
     om.opacityNode = Fn(() => { const p = positionWorld.xz.toVar(); let o = float(1); for (let i = 0; i < 4; i++) { const f = this.feet.element(i), d = p.sub(f.xz).length(), h = f.y.max(0); o = o.mul(float(1).sub(exp(d.mul(d).negate().div(h.mul(5).add(34))).mul(exp(h.mul(-.22))).mul(.6))); }
       o = o.mul(float(1).sub(smoothstep(34, 8, stool(p)).mul(.16).mul(kT))).mul(float(1).sub(exp(box(p).mul(-.16)).mul(.26).mul(kS))); return float(1).sub(o).mul(.9); })();
-    const ol = add(plane(), om, 0, .05); ol.castShadow = ol.receiveShadow = false; ol.renderOrder = 1;
+    const ol = this.shade = add(plane(), om, 0, .05); ol.castShadow = ol.receiveShadow = false; ol.renderOrder = 1;
     const G = this.G = { step: new THREE.Group(), stool: new THREE.Group() }; this.root.add(G.step, G.stool); const put = (g, ...a) => { const o = add(...a); g.add(o); return o; };
     // step: pale plaster
     const wood = (c, k = 1, amt = 1) => { const m = new THREE.MeshStandardNodeMaterial(), g = texture(X.noise, vec2(positionWorld.x.add(positionWorld.y.mul(.3)).mul(.012), positionWorld.z.mul(.16)).mul(k)); m.colorNode = vec4(c.mul(g.g.sub(.5).mul(.42 * amt).add(g.b.sub(.5).mul(.16 * amt)).add(1)), 1); m.roughness = .55; return m; };
@@ -36,13 +38,16 @@ export class World {
     g.visible = true; g.position.set(...p); g.quaternion.copy(q); g.scale.setScalar(Math.max(.01, w)); }
   placeMug(p, q) { this.mug.position.set(...p); if (q) this.mug.quaternion.copy(q); else this.mug.rotation.set(0, .6, 0); }
   ground(x, z) { return this.k.step > .99 && Math.abs(x - STEP.x) < STEP.w / 2 + .5 && Math.abs(z - STEP.z) < STEP.d / 2 + .5 ? STEP.h : 0; }
-  // keep the walker out of the stool and inside the room
-  bounds(p) { const dx = p.x - STOOL.x, dz = p.z - STOOL.z, d = Math.hypot(dx, dz), m = 34; if (this.k.stool > .5 && !this.free && d < m && d > .01) { p.x = STOOL.x + dx / d * m; p.z = STOOL.z + dz / d * m; } const r = Math.hypot(p.x, p.z); if (r > 430) { p.x *= 430 / r; p.z *= 430 / r; } }
+  // Step, stool and mug move to where somebody has walked, while nobody sees them
+  bring(x, z) { this.at.value.set(x, z); STEP.x = HOME.step[0] + x; STEP.z = HOME.step[1] + z; STOOL.x = HOME.stool[0] + x; STOOL.z = HOME.stool[1] + z; this.G.step.position.set(x, 0, z); this.G.stool.position.set(x, 0, z); this.placeMug([STEP.x + 30, STEP.h, STEP.z + 25]); }
+  // keep the walker out of the stool. The room has no walls: the floor goes along
+  bounds(p) { const dx = p.x - STOOL.x, dz = p.z - STOOL.z, d = Math.hypot(dx, dz), m = 34; if (this.k.stool > .5 && !this.free && d < m && d > .01) { p.x = STOOL.x + dx / d * m; p.z = STOOL.z + dz / d * m; } }
   // quiet room: the step, stool and mug rise when they are wanted and leave when nobody uses them any more
   props(want, dt, h, snap) {
-    const m = h.motion, p = m.pos, a = h.actions, far = { step: Math.max(Math.abs(p.x - STEP.x) - STEP.w / 2, Math.abs(p.z - STEP.z) - STEP.d / 2) > 24 && m.groundY < .3, stool: Math.hypot(p.x - STOOL.x, p.z - STOOL.z) > 24 && !a.sitting };
+    const m = h.motion, p = m.pos, a = h.actions, off = Math.hypot(p.x - this.at.value.x, p.z - this.at.value.y), used = a.sitting || a.holding || a.go; if (want && !used && off > 330) { if (this.k.step + this.k.stool > 0) want = false; else if (m.speed < 30) this.bring(p.x, p.z); else want = false; }
+    const far = { step: Math.max(Math.abs(p.x - STEP.x) - STEP.w / 2, Math.abs(p.z - STEP.z) - STEP.d / 2) > 24 && m.groundY < .3, stool: Math.hypot(p.x - STOOL.x, p.z - STOOL.z) > 24 && !a.sitting };
     for (const n of ['step', 'stool']) { const k = this.k[n], up = want && (far[n] || k > 0), down = !want && far[n], go = up ? 1 : down ? 0 : k; this.k[n] = snap ? go : k + Math.sign(go - k) * Math.min(Math.abs(go - k), dt / .55); const e = this.k[n] * this.k[n] * (3 - 2 * this.k[n]); this.G[n].visible = e > .001; this.G[n].scale.y = Math.max(e, .001); this[n === 'step' ? 'uStep' : 'uStool'].value = e; }
     this.mug.visible = a.holding || this.k.step > .98;
   }
-  update(h) { const m = h.motion; this.mid.value.set(m.pos.x, m.pos.z); ['l_foot', 'l_ball', 'r_foot', 'r_ball'].forEach((n, i) => { const w = m.toWorld(m.J(n)); this.feet.array[i].set(w[0], Math.max(0, w[1] - (i % 2 ? 4.2 : 9.5) - this.ground(w[0], w[2])) + (this.ground(w[0], w[2]) ? 99 : 0), w[2], 1); }); }
+  update(h) { const m = h.motion; this.mid.value.set(m.pos.x, m.pos.z); for (const f of [this.floor, this.shade]) { f.position.x = m.pos.x; f.position.z = m.pos.z; } ['l_foot', 'l_ball', 'r_foot', 'r_ball'].forEach((n, i) => { const w = m.toWorld(m.J(n)); this.feet.array[i].set(w[0], Math.max(0, w[1] - (i % 2 ? 4.2 : 9.5) - this.ground(w[0], w[2])) + (this.ground(w[0], w[2]) ? 99 : 0), w[2], 1); }); }
 }

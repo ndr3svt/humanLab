@@ -27,6 +27,9 @@ IN f32 minf(f32 a, f32 b) { return a < b ? a : b; }
 IN f32 maxf(f32 a, f32 b) { return a > b ? a : b; }
 IN i32 mini(i32 a, i32 b) { return a < b ? a : b; }
 IN i32 maxi(i32 a, i32 b) { return a > b ? a : b; }
+// four points side by side: all x, all y, all z, all w. The same again turns them back
+IN void turn4(v4 *a, v4 *b, v4 *c, v4 *d) { v4 s = wasm_i32x4_shuffle(*a, *b, 0, 4, 1, 5), t = wasm_i32x4_shuffle(*a, *b, 2, 6, 3, 7), u = wasm_i32x4_shuffle(*c, *d, 0, 4, 1, 5), v = wasm_i32x4_shuffle(*c, *d, 2, 6, 3, 7);
+  *a = wasm_i32x4_shuffle(s, u, 0, 1, 4, 5); *b = wasm_i32x4_shuffle(s, u, 2, 3, 6, 7); *c = wasm_i32x4_shuffle(t, v, 0, 1, 4, 5); *d = wasm_i32x4_shuffle(t, v, 2, 3, 6, 7); }
 IN i32 floori(f32 x) { return (i32)__builtin_floorf(x); }
 IN v4 norm3(v4 a) { f32 l = dot3(a, a); return l > 1e-20f ? mul(a, sp(1.f / sqrtf_(l))) : a; }
 
@@ -46,6 +49,7 @@ typedef struct {
   f32 *rest;             // nv*4 rest positions, rewritten when the shape changes
   u8 *si; f32 *sw;       // nv*4 joints and weights
   u32 *tri; u8 *label;   // label: which limb a point belongs to
+  u8 *low; u8 leg[128];  // low: 1 beyond the elbow or the knee; on a garment underneath 1 where it goes along with a thigh. leg: the joints that belong to legs
   f32 *P, *Q, *N;        // now, one frame ago, normals now
   f32 *S;                // where the points are at the end of the current slice of the frame
   i32 *at, *id, *where; f32 *sx, *sy, *sz; u8 *sl;      // the same points sorted by grid cell; at[c] is where cell c begins
@@ -60,7 +64,7 @@ extern Body B;
 typedef struct { v4 n, u; f32 off, d; i32 label; } Contact;      // plane n·x = off, surface motion u over the slice
 #define BIN 6.f
 void body_slice(f32 a);
-i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out);          // up to two contacts on different limbs, the own limb first
+i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out);          // up to two contacts on different limbs, or on the two halves of one that is folded; the own limb first
 IN i32 cell_of(v4 p, i32 *x, i32 *y, i32 *z) { *x = floori((lx(p) - B.ox) / CELL); *y = floori((ly(p) - B.oy) / CELL); *z = floori((lz(p) - B.oz) / CELL); return *x >= -1 && *y >= -1 && *z >= -1 && *x <= B.gx && *y <= B.gy && *z <= B.gz; }
 IN v4 skin(const u8 *si, const f32 *sw, v4 p) {
   v4 c0 = sp(0), c1 = c0, c2 = c0, c3 = c0;

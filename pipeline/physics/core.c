@@ -10,10 +10,10 @@ f32 sinf_(f32 x) { x *= .15915494f; x -= __builtin_floorf(x + .5f); f32 y = x * 
 Body B;
 // room for the skin plus `extra` points of garments worn underneath
 EXPORT(body_new) void body_new(i32 nv, i32 nt, i32 extra) {
-  B.nv = nv; B.nt = nt; B.n = nv; B.cap = nv + extra; B.rest = NEW(f32, nv * 4); B.si = NEW(u8, nv * 4); B.sw = NEW(f32, nv * 4); B.tri = NEW(u32, nt * 3); B.label = NEW(u8, B.cap);
+  B.nv = nv; B.nt = nt; B.n = nv; B.cap = nv + extra; B.rest = NEW(f32, nv * 4); B.si = NEW(u8, nv * 4); B.sw = NEW(f32, nv * 4); B.tri = NEW(u32, nt * 3); B.label = NEW(u8, B.cap); B.low = NEW(u8, B.cap);
   B.P = NEW(f32, B.cap * 4); B.Q = NEW(f32, B.cap * 4); B.N = NEW(f32, B.cap * 4); B.S = NEW(f32, B.cap * 4); B.cells = 60000; B.at = NEW(i32, B.cells + 1); B.id = NEW(i32, B.cap + 4); B.where = NEW(i32, B.cap); B.sx = NEW(f32, B.cap + 4); B.sy = NEW(f32, B.cap + 4); B.sz = NEW(f32, B.cap + 4); B.sl = NEW(u8, B.cap + 4); B.fresh = 1;
 }
-EXPORT(body_ptr) void *body_ptr(i32 k) { void *a[] = { B.rest, B.si, B.sw, B.tri, B.label, B.P, B.N, B.Q }; return a[k]; }
+EXPORT(body_ptr) void *body_ptr(i32 k) { void *a[] = { B.rest, B.si, B.sw, B.tri, B.label, B.P, B.N, B.Q, B.low, B.leg }; return a[k]; }
 // bones: rows of 4, bind to posed in the body's own frame. The body stands at (X,Y,Z) turned by the angle with cosine c, sine s
 EXPORT(body_pose) void body_pose(const f32 *bones, i32 nj, f32 c, f32 s, f32 X, f32 Y, f32 Z) {
   for (i32 j = 0; j < nj; j++) { const f32 *b = bones + j * 12; f32 *m = B.col + j * 16; for (i32 k = 0; k < 4; k++) { f32 x = b[k], y = b[4 + k], z = b[8 + k]; m[k * 4] = c * x + s * z; m[k * 4 + 1] = y; m[k * 4 + 2] = c * z - s * x; m[k * 4 + 3] = 0; } m[12] += X; m[13] += Y; m[14] += Z; }
@@ -31,7 +31,7 @@ EXPORT(body_carry) void body_carry(f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy,
 EXPORT(body_fresh) void body_fresh(void) { B.fresh = 1; }
 EXPORT(body_speed) f32 body_speed(void) { return B.speed; }
 // a finished garment becomes part of what the next one lies on
-void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, i32 n) { for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = home[i] == 1 ? 8 : home[i] == 2 ? 9 : 7; } }
+void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, const u8 *si, const f32 *sw, i32 n) { for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = home[i] == 1 ? 8 : home[i] == 2 ? 9 : 7; f32 w = 0; for (i32 j = 0; j < 4; j++) if (B.leg[si[i * 4 + j]]) w += sw[i * 4 + j]; B.low[k] = w > .5f; } }
 // put the points, as they are at the fraction a of this frame, into the grid
 void body_slice(f32 a) {
   f32 x0 = 1e9f, y0 = 1e9f, z0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z1 = -1e9f; v4 A = sp(a);
@@ -49,9 +49,17 @@ void body_slice(f32 a) {
   for (i32 i = 0; i < L; i++) B.at[i] = B.at[i + 1]; B.at[L] = B.n;
 }
 // The surface near a point, as a smooth blend of the tangent planes of the closest skin points (implicit moving least squares), so that
-// cloth glides over the skin instead of catching on its triangles. Limbs are kept apart: an arm resting on the chest gives two contacts.
+// cloth glides over the skin instead of catching on its triangles. Of all points found, those of limb l that face about the same way as `to`, the nearest one, b away (squared). half: only
+// that half of the limb, -1: both
+static i32 hit[256]; static f32 hd[256];
+static i32 surface(v4 p, i32 n, i32 l, i32 to, f32 b, i32 half, Contact *o) {
+  v4 n0 = ld(B.N + to * 4), N = sp(0), U = sp(0); f32 W = 0, H = 0, k = 1.f / (l == 6 ? 1.6f : 4.6f);
+  for (i32 q = 0; q < n; q++) { if (B.sl[hit[q]] != l) continue; f32 w = 1.f - (hd[q] - b) * k; if (w <= 0.f) continue; i32 i = B.id[hit[q]]; if (half >= 0 && B.low[i] != half) continue; v4 ni = ld(B.N + i * 4); f32 g = dot3(ni, n0); if (g < .25f) continue; w = w * w * w * g; H += w * dot3(sub(p, ld(B.S + i * 4)), ni); N = mad(N, ni, sp(w)); U = mad(U, sub(ld(B.P + i * 4), ld(B.Q + i * 4)), sp(w)); W += w; }
+  if (W <= 0.f) return 0; f32 iw = 1.f / W; H *= iw; o->n = xyz(norm3(N)); o->u = xyz(mul(U, sp(iw))); o->d = H; o->off = dot3(p, o->n) - H; o->label = l; return 1;
+}
+// Limbs are kept apart: an arm resting on the chest gives two contacts
 i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out) {
-  static i32 hit[256]; static f32 hd[256]; f32 best[LABELS]; i32 near[LABELS], n = 0; for (i32 l = 0; l < LABELS; l++) { best[l] = CELL * CELL; near[l] = -1; }
+  f32 best[LABELS]; i32 near[LABELS], n = 0; for (i32 l = 0; l < LABELS; l++) { best[l] = CELL * CELL; near[l] = -1; }
   v4 px = sp(lx(p)), py = sp(ly(p)), pz = sp(lz(p)), r2 = sp(CELL * CELL); f32 d4[4]; i32 z0 = maxi(0, cz - 1), z1 = mini(B.gz - 1, cz + 1);
   if (z0 <= z1) for (i32 x = maxi(0, cx - 1); x <= mini(B.gx - 1, cx + 1); x++) for (i32 y = maxi(0, cy - 1); y <= mini(B.gy - 1, cy + 1); y++) {
     i32 row = (x * B.gy + y) * B.gz, a = B.at[row + z0], e = B.at[row + z1 + 1];
@@ -62,9 +70,12 @@ i32 body_near(v4 p, i32 cx, i32 cy, i32 cz, u32 mask, i32 own, Contact *out) {
   for (i32 s = 1; s < 3; s++) if (near[7 + s] >= 0 && near[s] >= 0 && best[7 + s] < best[s] + 4.f) near[s] = -1;
   i32 m = 0; for (i32 t = 0; t < 2; t++) {
     i32 l = -1; f32 b = 1e8f, r = 1e8f; for (i32 i = 0; i < LABELS; i++) if (near[i] >= 0) { f32 k = best[i] - (LIMB_OF(i) == own ? 200.f : i == 6 && (own == 1 || own == 2) ? 100.f : i == 7 ? 50.f : 0.f); if (k < r) { r = k; b = best[i]; l = i; } } if (l < 0) break;
-    v4 n0 = ld(B.N + near[l] * 4), N = sp(0), U = sp(0); f32 W = 0, H = 0, k = 1.f / (l == 6 ? 1.6f : 4.6f); near[l] = -1;
-    for (i32 q = 0; q < n; q++) { if (B.sl[hit[q]] != l) continue; f32 w = 1.f - (hd[q] - b) * k; if (w <= 0.f) continue; i32 i = B.id[hit[q]]; v4 ni = ld(B.N + i * 4); f32 g = dot3(ni, n0); if (g < .25f) continue; w = w * w * w * g; H += w * dot3(sub(p, ld(B.S + i * 4)), ni); N = mad(N, ni, sp(w)); U = mad(U, sub(ld(B.P + i * 4), ld(B.Q + i * 4)), sp(w)); W += w; }
-    if (W <= 0.f) continue; f32 iw = 1.f / W; H *= iw; out[m].n = xyz(norm3(N)); out[m].u = xyz(mul(U, sp(iw))); out[m].d = H; out[m].off = dot3(p, out[m].n) - H; out[m].label = l; m++;
+    i32 to = near[l]; near[l] = -1; if (!surface(p, n, l, to, b, -1, out + m)) continue; m++;
+    // A knee or an elbow that is bent far folds the limb onto itself: thigh and calf face each other, and the cloth of both lies in between. Nearest was then now one, now the other, and pushed the
+    // cloth of the thigh into that of the calf until the two had changed places. It is a gap between two limbs like any other. The same goes for what is worn underneath, in the crease of a raised thigh
+    if (m > 1 || l < 1 || (l > 4 && l != 7)) continue; i32 far = -1; f32 bf = CELL * CELL; v4 n0 = ld(B.N + to * 4);
+    for (i32 q = 0; q < n; q++) { if (B.sl[hit[q]] != l || hd[q] >= bf) continue; i32 i = B.id[hit[q]]; if (B.low[i] == B.low[to] || dot3(ld(B.N + i * 4), n0) > -.2f) continue; bf = hd[q]; far = i; }
+    if (far >= 0 && surface(p, n, l, far, bf, B.low[far], out + 1)) return 2;
   }
   return m;
 }
