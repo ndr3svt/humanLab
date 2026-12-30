@@ -18,6 +18,27 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### Hands that lie on the floor
+
+In push-ups, downward dog and the sun salutation the thumb went 6 cm into the floor and the palm 3, while the fingers hovered. "Before" is commit `4f86770`, measured with the same script.
+
+| ![Hands in a push-up and in downward dog. Before: the thumb disappears in the floor and the fingers hover. Now: palm, fingers and thumb lie on it](docs/media/hands-floor.jpg) |
+| :---: |
+| Above before, below now: the right hand at the top of a push-up from the front and from close by, and the left in downward dog. The floor is drawn see-through, so that one sees what was in it |
+
+| What was wrong | Now | Before → now |
+| --- | --- | --- |
+| One pose of the hand and one height for everybody | How a hand lies is looked for on the skin of each body, once, when it first goes down (`floor.js`, about 50 ms for both hands): palm and heel pressed flat by 1 to 2 mm, fingers down and a little spread, the thumb at the side, 45° from the index finger | Underside over the floor, 150, 172 and 200 cm: thumb −5.9 to −2.2, palm −3.4 to −0.3, fingers −2.3 to 1.9 cm → everything −0.3 to 0.0 (`tools/hands.mjs`). The same from 145 to 205 cm and with the slider for the size of the hand at both ends |
+| The floor only began to pull once a hand had come down, and let go again on the way | The clip knows where the hands will land and they are led there, flat already. The trunk is down a moment before them. Push-up and downward dog are solved again: hands arrive slowly and turned as they will lie | Worst knock of a wrist 26 → 9 mm, elbow 51 → 17, finger tip 37 → 14 |
+| The arm changed between two ways of reaching the same spot, or stood still at a limit of a joint | An arm that carries goes on from where it was. If a step takes a joint past its limit, the others are worked out again without it (`ik.js`, `wall`) | |
+| A palm crept after the body while it carried | It stays, and the arm makes up for the difference | 1.0 to 3.7 → at most 0.3 cm |
+
+`head`, `knock`, `ground` and `begin` pass as before. Numbers for walking differ by 1 mm and 0.02 g at most, because the file with the movements is rounded as a whole whenever a clip in it is new. So build it once, from the committed file: each build on top
+of the last adds another rounding. A push-up begun while standing: worst knock 20 → 11 mm, downward dog 20 → 10, sun salutation 18 → 12.
+
+Not done: the pose `flat` in the Pose tab, the warriors and the hands on the way to prayer is still the old one. Pictures were taken on WebGL 2 only: the Chromium at hand (131) does not draw skin on WebGPU, before this change either. The shape
+comes from the same arrays on both.
+
 ### Calm feet, yoga, and muscles with the face on
 
 Next to [Human in Motion](https://human-in-motion.ai) (© 2026 eichiyorozu), which works with the same ideas, movement here still looked jittery. Both pages were filmed the same way and compared picture by
@@ -436,6 +457,7 @@ node tools/ui.mjs out.jpg 1280 760 "ed.show('Sculpt');await tick(60)"   # any ta
 node tools/gpu.mjs pictures              # the page on WebGPU, where limits are tighter: every view, light, hairstyle and tab, and a run
 node tools/moves.mjs moves.jpg f         # every test movement and yoga pose from fixed cameras; add muscles or bones to look inside
 node tools/begin.mjs                     # every action begun while standing, walking and running: does anything jump?
+node tools/hands.mjs                     # push-up, downward dog, sun salutation: do thumbs, palms and fingers lie on the floor, for 18 bodies and hands?
 node tools/even.mjs                      # cloth at 60 and at 45 pictures a second
 node tools/poses.mjs                     # nine poses set with the handles: do they come to rest?
 node tools/clothes.mjs                   # clothes that go together and what the editor offers

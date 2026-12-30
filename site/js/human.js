@@ -34,6 +34,7 @@ import { Ways, SHAPES } from './ways.js';
 import { Carve } from './carve.js';
 import { Clock, STEP, blend } from './clock.js';
 import { touch, inner } from './pose.js';
+import { lay } from './floor.js';
 
 // the band that holds a tail or a bun
 function elastic(stage, bones, { T: O, N, ax, ay, bun }, joint) {
@@ -48,7 +49,7 @@ export class Human {
     this.buf = async f => inflate(await bytes(this.base + f));
     const D = this.D = {}, X = this.X = {};
     await Promise.all([...Object.entries(files).map(async ([k, f]) => { D[k] = unpack(await this.buf(f)); tick(); }), ...Object.entries(img).map(async ([k, f]) => { X[k] = await loadTex(this.base + f, { repeat: /iris|jersey|denim|noise/.test(k) }); tick(); }), this.buf('mesh.bin').then(async b => { this.posing = await Posed.load(b); })]);
-    this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); this.motion.touch = () => touch(this.rig, this.clothes.col, LIMB); this.motion.inner = () => inner(this.rig, this.clothes.col, LIMB); await this.clothes.set({});
+    this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); this.motion.touch = () => touch(this.rig, this.clothes.col, LIMB); this.motion.inner = () => inner(this.rig, this.clothes.col, LIMB); this.motion.lay = () => lay(this); await this.clothes.set({});
   }
   // the meshes come first: their numbers move into the memory of the module that works on them, and everything built afterwards finds them there
   make() { const D = this.D; hairline(D.head); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.arms.feels = this.fine.feels = true; this.skins = []; }
