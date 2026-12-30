@@ -11,8 +11,9 @@ better one in its place, or builds an application on top of them.
 3. **Better, and proven.** The result has to be better than what is there. Prove it in [`process-log.md`](process-log.md): the same
    measurement or the same picture, before and after.
 4. **Engines can coexist.** There can be several skin engines, mesh engines, muscle models or motion models side by side. The choice
-   between them belongs in the codebase, not in the user interface, and swapping one for another should take one line of code. So a new
-   engine answers to the same calls as the one it stands beside. With made-up file names:
+   between them belongs in the codebase, and swapping one for another should take one line of code. So a new engine answers to the same
+   calls as the one it stands beside. A switch in the user interface is only for a choice that means something to the person using the
+   page; anything else goes into an extended debugging UI, apart from the normal controls. In code, with made-up file names:
 
    ```js
    import { Muscles } from './muscles/current.js';      // swap: './muscles/yours.js'
