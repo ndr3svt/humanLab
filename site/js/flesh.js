@@ -22,7 +22,7 @@ export class Flesh {
   still() { for (const l of this.lumps) l.at = null; }
   // once per frame, before the meshes: how the soft places swing. The rig's bones are those of the pose to be drawn
   move(dt, motion, E) {
-    this.air = motion.air || 0; this.strain = E?.strain || 0; motion.strain = this.strain;
+    this.work = E; this.air = motion.air || 0; this.strain = E?.strain || 0; motion.strain = this.strain;
     const B = this.rig.bones, cy = Math.cos(motion.yaw), sy = Math.sin(motion.yaw), p = motion.pos; for (const l of this.lumps) {
       if (l.only && l.only !== this.sex) { l.off = true; continue; } l.off = false; const R = l.R.fill(0), c = l.c, t = [0, 0, 0]; for (const [j, w] of l.js) { const o = j * 12; for (let r = 0; r < 3; r++) { for (let q = 0; q < 3; q++) R[r * 3 + q] += w * B[o + r * 4 + q]; t[r] += w * (B[o + r * 4] * c[0] + B[o + r * 4 + 1] * c[1] + B[o + r * 4 + 2] * c[2] + B[o + r * 4 + 3]); } }
       const at = [t[0] * cy + t[2] * sy + p.x, t[1] + p.y, -t[0] * sy + t[2] * cy + p.z], was = l.at; l.at = at; if (!was || dt <= 0 || Math.hypot(at[0] - was[0], at[1] - was[1], at[2] - was[2]) > 30) { if (dt > 0 || !was) { l.u.fill(0); l.v.fill(0); l.va.fill(0); } if (dt <= 0) l.at = was || at; continue; }
@@ -34,11 +34,26 @@ export class Flesh {
     }
     this.yaw = [cy, sy];
   }
+  // The clothes are worked out for a pose that is drawn a few steps later. So the swinging and the bulging of muscles belong to the step, like the pose: they are kept with it (keep), and what is drawn lies between two of them (show).
+  // Were the skin that the clothes lie on to swing as it does in the picture now, and the drawn one as it does then, it would come through whatever fits tightly
+  keep(o, E = this.work) { const n = this.lumps.length; o ||= { u: new Float32Array(n * 3), R: new Float32Array(n * 9), yaw: [1, 0], swell: null, act: null }; if (E) { (o.swell ||= new Float32Array(E.swell.length)).set(E.swell); (o.act ||= new Float32Array(E.act.length)).set(E.act); } this.lumps.forEach((l, i) => { o.u.set(l.u, i * 3); o.R.set(l.R, i * 9); }); if (this.yaw) o.yaw = this.yaw; return o; }
+  show(a, b, k) { const o = this.seen ||= this.keep(), w = (x, y) => x + (y - x) * k; for (let i = 0; i < o.u.length; i++) o.u[i] = w(a.u[i], b.u[i]); for (let i = 0; i < o.R.length; i++) o.R[i] = w(a.R[i], b.R[i]); o.yaw = [w(a.yaw[0], b.yaw[0]), w(a.yaw[1], b.yaw[1])]; if (a.act && b.act && o.act) for (let i = 0; i < o.act.length; i++) { o.act[i] = w(a.act[i], b.act[i]); o.swell[i] = w(a.swell[i], b.swell[i]); } }
+  // how much of its two shapes a muscle shows: shorter and thicker, and at work
+  bulge(E, e) { const w = E.act[e]; return [E.swell[e], DRAW * this.shown * Math.sqrt(w) * Math.min(1, w * 6)]; }
+  // how far a soft place is off its bones, in the body's rest pose. o: a state from keep or show, i: which place
+  off(o, i) { const U = o.u, R = o.R, a = i * 3, r = i * 9, [cy, sy] = o.yaw, k = this.sway, x = (U[a] * cy - U[a + 2] * sy) * k, y = U[a + 1] * k, z = (U[a] * sy + U[a + 2] * cy) * k; return [R[r] * x + R[r + 3] * y + R[r + 6] * z, R[r + 1] * x + R[r + 4] * y + R[r + 7] * z, R[r + 2] * x + R[r + 5] * y + R[r + 8] * z]; }
+  // the points of the collider (cloth/collider.js), taken from the skin as it is drawn: from its swinging to that of the step just made
+  ahead(col, out) {
+    if (!this.seen) return out; let L = (this.few ||= new WeakMap()).get(col); if (!L) { const to = {}, pick = (m, ix) => { const T = to[m] ||= (() => { const G = col.groups.find(g => g[0] === this.M[m]), t = new Map(); G?.[2].forEach((v, k) => t.set(v / 3, (G[1] + k) * 4)); return t; })(), q = Uint32Array.from([...ix.keys()].filter(k => T.has(ix[k]))); return { q, at: q.map(k => T.get(ix[k])) }; }; this.few.set(col, L = { lumps: this.lumps.map(l => { const p = pick(l.m, l.ix); return { at: p.at, w: Float32Array.from(p.q, k => l.w[k]) }; }), shapes: ['body', 'arms'].flatMap(m => this.shapes[m].map(s => ({ m, s, ...pick(m, s.ix) })).filter(p => p.q.length)) }); }
+    const now = this.next = this.keep(this.next);
+    if (now.act && this.seen.act) for (const { m, s, q, at } of L.shapes) { const [k0, h0] = this.bulge(this.seen, s.e), [k1, h1] = this.bulge(now, s.e), k = k1 - k0, h = h1 - h0; if (k < .004 && k > -.004 && h < .01 && h > -.01) continue; const N = this.M[m].nrm; for (let j = 0; j < q.length; j++) { const o = at[j], i = s.ix[q[j]] * 3, d = s.a[q[j]] * k + s.b[q[j]] * h; out[o] += N[i] * d; out[o + 1] += N[i + 1] * d; out[o + 2] += N[i + 2] * d; } }
+    if (this.sway > 0) this.lumps.forEach((l, i) => { if (l.off) return; const a = this.off(this.seen, i), b = this.off(now, i), x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2]; if (x * x + y * y + z * z < 1e-6) return; const { at, w } = L.lumps[i]; for (let q = 0; q < at.length; q++) { const o = at[q], g = w[q]; out[o] += x * g; out[o + 1] += y * g; out[o + 2] += z * g; } }); return out;
+  }
   // on one mesh, after its correctives: what muscles, swinging and folding do to it
   apply(name, E) {
-    const m = this.M[name], c = m.cur, N = m.nrm; if (E) for (const s of this.shapes[name]) { const k = E.swell[s.e], w = E.act[s.e], h = DRAW * this.shown * Math.sqrt(w) * Math.min(1, w * 6); if (k < .004 && k > -.004 && h < .01) continue; const { ix, a, b } = s; for (let q = 0; q < ix.length; q++) { const i = ix[q] * 3, d = a[q] * k + b[q] * h; c[i] += N[i] * d; c[i + 1] += N[i + 1] * d; c[i + 2] += N[i + 2] * d; } }
+    const m = this.M[name], c = m.cur, N = m.nrm; if (this.seen?.act) E = this.seen; if (E) for (const s of this.shapes[name]) { const [k, h] = this.bulge(E, s.e); if (k < .004 && k > -.004 && h < .01) continue; const { ix, a, b } = s; for (let q = 0; q < ix.length; q++) { const i = ix[q] * 3, d = a[q] * k + b[q] * h; c[i] += N[i] * d; c[i + 1] += N[i + 1] * d; c[i + 2] += N[i + 2] * d; } }
     if (name === 'body' && this.air) { const { ix, b, r } = this.lung, u = this.air * .26, v = this.air * (.10 + .22 * this.strain); for (let q = 0; q < ix.length; q++) { const i = ix[q] * 3, d = b[q] * u + r[q] * v; c[i] += N[i] * d; c[i + 1] += N[i + 1] * d; c[i + 2] += N[i + 2] * d; } }
-    if (this.yaw && this.sway > 0) { const [cy, sy] = this.yaw; for (const l of this.lumps) { if (l.m !== name || l.off) continue; const u = l.u, k = this.sway, x = (u[0] * cy - u[2] * sy) * k, y = u[1] * k, z = (u[0] * sy + u[2] * cy) * k; if (x * x + y * y + z * z < 1e-5) continue; const R = l.R, X = R[0] * x + R[3] * y + R[6] * z, Y = R[1] * x + R[4] * y + R[7] * z, Z = R[2] * x + R[5] * y + R[8] * z, { ix, w } = l; for (let q = 0; q < ix.length; q++) { const i = ix[q] * 3, g = w[q]; c[i] += X * g; c[i + 1] += Y * g; c[i + 2] += Z * g; } } }
+    if (this.yaw && this.seen && this.sway > 0) for (let n = 0; n < this.lumps.length; n++) { const l = this.lumps[n]; if (l.m !== name || l.off) continue; const [X, Y, Z] = this.off(this.seen, n), { ix, w } = l; if (X * X + Y * Y + Z * Z < 1e-5) continue; for (let q = 0; q < ix.length; q++) { const i = ix[q] * 3, g = w[q]; c[i] += X * g; c[i + 1] += Y * g; c[i + 2] += Z * g; } }
     for (const f of this.folds) if (f.m === name) this.fold(f, m);
   }
   // Both limbs end at the plane that halves the angle between them: neither can be inside the other. What is pressed flat gives way to the sides

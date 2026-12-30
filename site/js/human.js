@@ -239,12 +239,12 @@ export class Human {
   // the person is, face and eyes. That little is put aside and taken out again
   lead(dt) {
     const C = this.clothes, m = this.motion, led = !!(C?.w && !C.claims && (C.any || C.strands)), K = this.clock ||= new Clock(), same = o => o.jumps === m.jumps; if (this.later) { this.put(this.later); K.drop(same); } else { K.reset(); C?.rebase(); }
-    K.room = led ? C.room : Infinity; K.known = led ? C.known : Infinity; K.wait(led ? C.late || 0 : 0, Math.min(dt, .1), led ? C.ms / 1000 / STEP : 0); K.run(dt, h => { this.think(h); if (led) { const r = this.rig; r.fk(this.p); r.updateBones(); C.send(h, this.useCorrectives ? r.activations() : null, K.done + h); } }, o => this.aside(o)); if (K.over) { C?.rebase(K.over); K.over = 0; } K.drop(same);
-    this.later = this.aside(this.laterAt ||= {}); this.put(this.amid(...K.pair)); this.live = true; this.passed = this.dt = K.dt; this.show(led);
+    K.room = led ? C.room : Infinity; K.known = led ? C.known : Infinity; K.wait(led ? C.late || 0 : 0, Math.min(dt, .1), led ? C.ms / 1000 / STEP : 0); K.run(dt, h => { this.think(h); const r = this.rig; r.fk(this.p); r.updateBones(); this.effort.update(h, m); this.flesh.move(h, m, this.effort); if (led) { C.send(h, this.useCorrectives ? r.activations() : null, K.done + h); } }, o => this.aside(o)); if (K.over) { C?.rebase(K.over); K.over = 0; } K.drop(same);
+    this.later = this.aside(this.laterAt ||= {}); this.put(this.amid(...K.pair)); this.live = true; this.passed = this.dt = K.dt; this.swung = true; this.show(led); this.swung = false;
   }
   // what is on show between two steps
-  amid(a, b, k) { const o = blend(a, b, k, this.mid ||= { p: new Float32Array(136), e: new Float32Array(this.expr.length) }); if (o !== this.mid) return o; const q = k < .5 ? a : b, w = (x, y) => x + (y - x) * k; o.gaze = { ...q.gaze, yaw: w(a.gaze.yaw, b.gaze.yaw), pitch: w(a.gaze.pitch, b.gaze.pitch) }; o.flush = q.flush; o.swing = a.swing.map((v, i) => w(v, b.swing[i])); o.jumps = q.jumps; return o; }
-  aside(o) { const m = this.motion; o.p ||= new Float32Array(136); o.e ||= new Float32Array(this.expr.length); o.p.set(this.p.subarray(0, 136)); o.e.set(this.expr); o.x = m.pos.x; o.y = m.pos.y; o.z = m.pos.z; o.yaw = m.yaw; o.gaze = { ...this.gaze }; o.flush = this.flush; o.swing = this.swing; o.jumps = m.jumps; return o; }
+  amid(a, b, k) { this.flesh.show(a.flesh, b.flesh, k); const o = blend(a, b, k, this.mid ||= { p: new Float32Array(136), e: new Float32Array(this.expr.length) }); if (o !== this.mid) return o; const q = k < .5 ? a : b, w = (x, y) => x + (y - x) * k; o.gaze = { ...q.gaze, yaw: w(a.gaze.yaw, b.gaze.yaw), pitch: w(a.gaze.pitch, b.gaze.pitch) }; o.flush = q.flush; o.swing = a.swing.map((v, i) => w(v, b.swing[i])); o.jumps = q.jumps; return o; }
+  aside(o) { const m = this.motion; o.p ||= new Float32Array(136); o.e ||= new Float32Array(this.expr.length); o.p.set(this.p.subarray(0, 136)); o.e.set(this.expr); o.x = m.pos.x; o.y = m.pos.y; o.z = m.pos.z; o.yaw = m.yaw; o.gaze = { ...this.gaze }; o.flush = this.flush; o.swing = this.swing; o.jumps = m.jumps; o.flesh = this.flesh.keep(o.flesh); return o; }
   put(o) { const m = this.motion; if (o.jumps !== m.jumps) return; this.p.set(o.p); this.expr.set(o.e); m.pos.x = o.x; m.pos.y = o.y; m.pos.z = o.z; m.yaw = o.yaw; Object.assign(this.gaze, o.gaze); this.flush = o.flush; this.swing = o.swing; }
   // back to one moment, the latest one
   settle() { if (this.later) { this.put(this.later); this.later = null; } }
@@ -255,7 +255,7 @@ export class Human {
     const r = this.rig, H = this.head, E = this.expr;
     if (this.skins[0].stale) this.atRest();
     r.fk(this.p); this.bones.set(r.updateBones()); const act = this.useCorrectives ? r.activations() : null; for (const q of this.skins) q.set(this.bones.data, act); if (act) (this.actShown ||= new Float32Array(3000)).set(act);
-    const Ef = this.effort, step = this.live ? this.dt || 0 : 0; if (step) Ef.update(step, this.motion); if (this.live) this.flesh.move(step, this.motion, Ef);
+    const Ef = this.effort, step = this.live ? this.dt || 0 : 0; if (!this.swung) { if (step) Ef.update(step, this.motion); if (this.live) this.flesh.move(step, this.motion, Ef); this.flesh.seen = this.flesh.keep(this.flesh.seen); }      // with a clock the steps have done that (lead)
     // far from the camera face and shoes take turns; nobody can see the difference
     this.tick = (this.tick || 0) + 1; const cp = this.stage.camera.position, gp = this.group.position, lens = this.stage.lens || 1, far = this.live && Math.hypot(cp.x - gp.x, cp.y - 90, cp.z - gp.z) / lens > 300, skipHead = far && this.tick % 2 === 1 && this.once, skipShoes = far && this.tick % 2 === 0 && this.once; this.once = true;
     if (!skipHead) H.update(E, act);

@@ -48,6 +48,25 @@ The table is from before clothes were sent to the graphics card less often. With
   Hair on the collar of a coat differs by 0.15 to 0.18 from stride to stride even with physics in time. `tools/even.mjs` now ends with "not drawn at the moment of the body" although all its numbers fell: it compares 45 with 60 pictures a second, and points that only follow the skeleton miss that limit too, before as now (up to 2.6 times, allowed are 1.8). The limit is left as it was.
 - **References:** many small steps: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf); fixed steps, drawn between two of them: [Fiedler 2004](https://gafferongames.com/post/fix_your_timestep/)
 
+### Tight shorts that keep the skin inside
+
+Running in tight shorts, jagged patches of skin showed at the back of the thigh, up to a hand's breadth above the hem, and came and went from picture to picture. "Before" is commit `cdaaaf9`; `965a110` had it too.
+
+| More than 1 mm outside the cloth, ‰ of the skin beside it, mean (worst picture): before → now | Walk | Run |
+| --- | --- | --- |
+| Woman, 150 cm | 0.5 (7) → 0 (0) | 18.3 (78) → 2.0 (17) |
+| Woman, 168 cm | 1.8 (22) → 0 (0) | 20.2 (96) → 0 (0) |
+| Man, 178 cm | 2.8 (27) → 0 (0) | 21.8 (126) → 0.8 (13) |
+| Man, 200 cm | 4.0 (25) → 0 (0) | 19.7 (124) → 0 (0) |
+
+- **Part:** flesh (`flesh.js`), the clock's way through a picture (`human.js`), what the physics is told about the body (`client.js`), and how deep hidden skin is drawn (`engine.js`).
+- **Why:** The clothes are worked out for a pose about four steps before it is drawn. The bones sent were those of that pose, but the skin on them still swung and bulged as in the picture on show. So the cloth lay on another thigh than the one drawn later.
+- **What changed:** Swinging flesh and working muscles now go in steps of a sixtieth of a second, are sent with the step they belong to, and are drawn between the same two steps as pose and clothes.
+  Under tight clothes on the legs, skin is also drawn deeper from right behind the hem: 0.6 cm at 1 cm from it (before 0.34 cm at 2.6 cm).
+- **Not worse:** `steady`, `head`, `knock`, `ground` and `begin` print the same, line for line. `tools/physics.mjs` gives the same numbers apart from the time it takes; `tools/through.mjs` 7 of 42, as before. The main thread needs 6.4 → 5.9 ms for a picture at 60 a second, and 7.5 → 8.4 ms at 30, where every picture holds two steps. A step of the physics in a run: 11.6 → 11.3 and 11.7 ms on a cool computer (`tools/intime.mjs`, T-shirt and jeans).
+- **Not done:** In a run a small nick can still show right at the hem, for a picture or two. The cloth's points lie two centimetres apart there, and a bending thigh moves by more than they can follow.
+- **Check:** `tools/tight.mjs` fails on the version before.
+
 ### Hands that lie on the floor
 
 In push-ups, downward dog and the sun salutation the thumb went 6 cm into the floor and the palm 3, while the fingers hovered. "Before" is commit `4f86770`, measured with the same script.
@@ -490,6 +509,7 @@ node tools/begin.mjs                     # every action begun while standing, wa
 node tools/hands.mjs                     # push-up, downward dog, sun salutation: do thumbs, palms and fingers lie on the floor, for 18 bodies and hands?
 node tools/even.mjs                      # cloth at 60 and at 45 pictures a second
 node tools/intime.mjs                    # do clothes and hair get their steps in time, and never a long one? Opens a visible Chrome; `table` or `slow` for one half of it
+node tools/tight.mjs                     # does skin come through tight shorts in a walk and a run? Two women and two men, 150 to 200 cm
 node tools/poses.mjs                     # nine poses set with the handles: do they come to rest?
 node tools/clothes.mjs                   # clothes that go together and what the editor offers
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
