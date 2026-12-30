@@ -12,6 +12,5 @@ const does = {
   plan({ spec }) { return E.plan(spec); },
   nedo({ file }) { return E.second.open(file); },
   step({ o }) { return E.step(o); },
-  async steps({ list }) { const r = []; for (const o of list) r.push(await E.step(o)); return r; },
 };
-onmessage = e => { const { t, id } = e.data; wait = wait.then(async () => { try { const r = await does[t](e.data), move = []; for (const q of Array.isArray(r) ? r : [r]) { if (q?.out) for (const g of q.out) move.push(g.v.buffer); if (q?.hair) move.push(q.hair.buffer); } if (r?.pos) for (const k of ['pos', 'open', 'ga', 'gb', 'gc']) move.push(r[k].buffer); postMessage({ id, r }, move); } catch (x) { postMessage({ id, error: String(x?.message || x) }); } }); };
+onmessage = e => { const { t, id } = e.data; wait = wait.then(async () => { try { const r = await does[t](e.data), move = []; if (r?.out) for (const g of r.out) move.push(g.v.buffer); if (r?.hair) move.push(r.hair.buffer); if (r?.pos) for (const k of ['pos', 'open', 'ga', 'gb', 'gc']) move.push(r[k].buffer); postMessage({ id, r }, move); } catch (x) { postMessage({ id, error: String(x?.message || x) }); } }); };

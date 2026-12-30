@@ -27,7 +27,8 @@ export class Shutter {
   }
   // once for every pose on show: where the limbs are in the room and how fast they go. dt: the time since the last one
   look(h, dt) {
-    if (!this.on) return; const J = h.rig.J, t = h.rig.t, E = h.group.matrixWorld.elements, A = this.at, V = this.speed, seen = this.seen && dt > 1e-4 && dt < .1 && this.jumps === h.motion.jumps, k = 1 - Math.exp(-dt * 6); this.jumps = h.motion.jumps;
+    // The picture waits for the clothes and shows the same moment once more (clock.js): what was fast still is
+    if (!this.on || h.live && dt <= 1e-4 && this.seen && this.jumps === h.motion.jumps) return; const J = h.rig.J, t = h.rig.t, E = h.group.matrixWorld.elements, A = this.at, V = this.speed, seen = this.seen && dt > 1e-4 && dt < .1 && this.jumps === h.motion.jumps, k = 1 - Math.exp(-dt * 6); this.jumps = h.motion.jumps;
     LIMBS.forEach(([a, b], i) => [a, b].forEach((name, e) => { const j = (J[name] ?? 0) * 3, x = t[j], y = t[j + 1], z = t[j + 2], o = i * 6 + e * 3; for (let c = 0; c < 3; c++) { const now = E[c] * x + E[c + 4] * y + E[c + 8] * z + E[c + 12], v = (now - A[o + c]) / dt; if (seen) V[o + c] = Math.abs(v) < 1500 ? v : 0; else V[o + c] = 0; A[o + c] = now; } }));
     for (let c = 0; c < 3; c++) this.path[c] = seen ? this.path[c] + (V[c] - this.path[c]) * k : 0; this.seen = true;
   }

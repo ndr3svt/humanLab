@@ -27,6 +27,9 @@ IN f32 minf(f32 a, f32 b) { return a < b ? a : b; }
 IN f32 maxf(f32 a, f32 b) { return a > b ? a : b; }
 IN i32 mini(i32 a, i32 b) { return a < b ? a : b; }
 IN i32 maxi(i32 a, i32 b) { return a > b ? a : b; }
+// four points side by side: all x, all y, all z, all w. The same again turns them back
+IN void turn4(v4 *a, v4 *b, v4 *c, v4 *d) { v4 s = wasm_i32x4_shuffle(*a, *b, 0, 4, 1, 5), t = wasm_i32x4_shuffle(*a, *b, 2, 6, 3, 7), u = wasm_i32x4_shuffle(*c, *d, 0, 4, 1, 5), v = wasm_i32x4_shuffle(*c, *d, 2, 6, 3, 7);
+  *a = wasm_i32x4_shuffle(s, u, 0, 1, 4, 5); *b = wasm_i32x4_shuffle(s, u, 2, 3, 6, 7); *c = wasm_i32x4_shuffle(t, v, 0, 1, 4, 5); *d = wasm_i32x4_shuffle(t, v, 2, 3, 6, 7); }
 IN i32 floori(f32 x) { return (i32)__builtin_floorf(x); }
 IN v4 norm3(v4 a) { f32 l = dot3(a, a); return l > 1e-20f ? mul(a, sp(1.f / sqrtf_(l))) : a; }
 

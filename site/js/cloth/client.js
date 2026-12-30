@@ -1,7 +1,7 @@
 // The page's side of clothes and hair physics: sends the moving body to the physics thread, receives cloth and hair guides, and draws the cloth.
 // The graphics card keeps the last two states of clothes and hair, each with the pose it belongs to. What is drawn lies between them, at the moment the body is drawn for: each is carried there by
 // the skeleton, and they are mixed by how far that moment lies between theirs. So a result that comes late or covers two steps never shows as a jerk. The picture lies just as far back in time as
-// that needs (`late`, see human.js lead): a frame on a quick computer, a few on a slow one.
+// that needs (`late`, see human.js lead): a frame on a quick computer, a few on a slow one. Where that is not enough, time passes slower for everybody (clock.js), and no step is ever left out or joined with the next.
 import { THREE, BoneTexture, T } from '../gfx.js';
 import { Collider, bodySets } from './collider.js';
 import { PIECES } from './tailor.js';
@@ -10,8 +10,13 @@ import { STEP } from '../clock.js';
 import { bytes } from '../data.js';
 import { fabricMaterial, fabricUniforms, detailTexture, LOOKS } from './material.js';
 import { Solids } from './solid.js';
+// how many steps may be on their way at once, and what keeps the thread from making any
+const LINE = 6, JOBS = /^(person|wear|head|groom|plan|nedo)$/;
+// How much work goes into a step of the cloth, on a quick computer and on a slow one: rounds of the solver at least, how far cloth may be taken (cm) before it is looked up anew what it touches, rounds in between.
+// A step stays a sixtieth of a second in both. Less than this does not do: with a slice of 4 cm arms come out of their sleeves (tools/inside.mjs)
+const EFFORT = [{ steps: 10, slice: 2.5, per: 5 }, { steps: 7, slice: 3.2, per: 5 }];
 export class Clothes {
-  constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.two = { bones: [new BoneTexture(128), new BoneTexture(128)], w: T.uniform(0) }; this.top = 0; this.zero = { x: 0, z: 0 }; this.laid = [null, null]; this.states = []; this.due = []; this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, steps: 10, quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
+  constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.two = { bones: [new BoneTexture(128), new BoneTexture(128)], w: T.uniform(0) }; this.top = 0; this.zero = { x: 0, z: 0 }; this.laid = [null, null]; this.states = []; this.flight = []; this.jobs = 0; this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, ...EFFORT[0], quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
   // the newest state: what everybody works with who does not draw
   get bones() { return this.two.bones[this.top]; }
   async init() {
@@ -19,9 +24,9 @@ export class Clothes {
     if (this.mode !== 'sync') try { this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no answer')), 8000); this.w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; this.w.onmessage = e => { const d = e.data, f = this.wait.get(d.id); this.wait.delete(d.id); f?.(d); }; this.ask('init', { wasm: wasm.slice(0), topo }).then(() => { clearTimeout(t); ok(); }, no); });  } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w?.terminate(); this.w = null; this.wait.clear(); }
     if (!this.w) { const { ClothEngine } = await import('./engine.js'), { instance } = await WebAssembly.instantiate(wasm, {}); this.E = new ClothEngine(instance.exports); this.E.body(topo); }
   }
-  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, m => m.error ? no(Error(m.error)) : ok(m.r)); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; if (this.line) return this.line = this.line.catch(() => {}).then(() => this.here(t, d)); return this.here(t, d); }
+  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n, job = JOBS.test(t) ? 1 : 0; this.jobs += job; this.wait.set(id, m => { this.jobs -= job; m.error ? no(Error(m.error)) : ok(m.r); }); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; if (this.line) return this.line = this.line.catch(() => {}).then(() => this.here(t, d)); return this.here(t, d); }
   // the same without a thread, on the page itself. As soon as the second solver is in play, one thing waits for the other here too
-  here(t, d) { const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : t === 'steps' ? Promise.all(d.list.map(o => E.step(o))) : t === 'nedo' ? E.second.open(d.file) : t === 'plan' ? E.plan(d.spec) : null); } catch (e) { return Promise.reject(e); } }
+  here(t, d) { const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : t === 'nedo' ? E.second.open(d.file) : t === 'plan' ? E.plan(d.spec) : null); } catch (e) { return Promise.reject(e); } }
   set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
   // which solver moves the cloth: 'own', 'rest' (the neural one while the person stands still) or 'nedo' (always). Resolves to null, or to the reason why it cannot be
   async solver(kind) {
@@ -48,11 +53,12 @@ export class Clothes {
   // the body may just have changed without having been drawn: bring its pose up to date, without moving on in time
   fresh() { const h = this.h; if (h.held) h.refresh(); else h.update(0); }
   // one frame of physics, asked for outside the usual rhythm
-  async now() { this.claims++; this.due = []; while (this.busy) await new Promise(r => setTimeout(r, 4)); this.claims--; this.busy = true; this.fresh(); const o = this.pose(1 / 60), bones = o.bones; try { return [await this.ask('step', { o }, this.w ? [o.rest.buffer] : []), bones]; } finally { this.busy = false; } }
+  async now() { this.claims++; while (this.busy) await new Promise(r => setTimeout(r, 4)); this.claims--; this.busy = true; this.fresh(); const o = this.pose(1 / 60), bones = o.bones; try { return [await this.ask('step', { o }, this.w ? [o.rest.buffer] : []), bones]; } finally { this.busy = false; } }
   drop(p) { p.mesh.parent?.remove(p.mesh); p.mesh.geometry.dispose(); for (const m of p.mats) m.dispose(); p.map?.dispose(); p.hard?.dispose(); }
   part(g) {
     const n = g.nr, geo = new THREE.BufferGeometry(), v = new Float32Array(n * 8), sw = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { v.set(g.at.subarray(i * 3, i * 3 + 3), i * 8); v.set(g.nor.subarray(i * 3, i * 3 + 3), i * 8 + 3); v[i * 8 + 7] = 8390656; } for (let i = 0; i < sw.length; i++) sw[i] = Math.round(g.sw[i] * 65535);
-    const satin = g.groups.some(q => LOOKS[q.fabric]?.satin), ibs = ['', 'B'].map(k => { const ib = new THREE.InterleavedBuffer(k ? v.slice() : v, 8).setUsage(THREE.DynamicDrawUsage), put = (name, n, o) => geo.setAttribute(name + k, new THREE.InterleavedBufferAttribute(ib, n, o)); put('position', 3, 0); put('normal', 3, 3); if (satin) put('weft', 1, 6); put('fold', 1, 7); return ib; }); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('si', new THREE.BufferAttribute(Uint16Array.from(g.si), 4)); geo.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); geo.setAttribute('da', new THREE.BufferAttribute(g.da, 4)); if (g.au) geo.setAttribute('au', new THREE.BufferAttribute(g.au, 2)); geo.setIndex(new THREE.BufferAttribute(g.tri, 1));
+    // Not marked as DynamicDrawUsage: three.js sends such a buffer again for every pass, changed or not. That was 14 MB for every picture, and the graphics card had it already. needsUpdate says when there is something new
+    const satin = g.groups.some(q => LOOKS[q.fabric]?.satin), ibs = ['', 'B'].map(k => { const ib = new THREE.InterleavedBuffer(k ? v.slice() : v, 8), put = (name, n, o) => geo.setAttribute(name + k, new THREE.InterleavedBufferAttribute(ib, n, o)); put('position', 3, 0); put('normal', 3, 3); if (satin) put('weft', 1, 6); put('fold', 1, 7); return ib; }); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('si', new THREE.BufferAttribute(Uint16Array.from(g.si), 4)); geo.setAttribute('sw', new THREE.BufferAttribute(sw, 4, true)); geo.setAttribute('da', new THREE.BufferAttribute(g.da, 4)); if (g.au) geo.setAttribute('au', new THREE.BufferAttribute(g.au, 2)); geo.setIndex(new THREE.BufferAttribute(g.tri, 1));
     const u = fabricUniforms(), map = g.map && detailTexture(g.map), mats = g.groups.map(q => fabricMaterial(this.stage, this.two, this.h.X, u, { ...g, fabric: q.fabric }, map)), mesh = new THREE.Mesh(geo, mats.length > 1 ? mats : mats[0]); if (mats.length > 1) g.groups.forEach((q, i) => geo.addGroup(q.start, q.count, i)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.h.group.add(mesh);
     const hard = g.solid ? new Solids(this.stage, this.two, g, u) : null; if (hard) { hard.mesh.visible = false; this.h.group.add(hard.mesh); } const C = this; return { key: g.key, slot: g.slot, id: g.id, mesh, mats, map, hard, ibs, get ib() { return ibs[C.top]; }, u, n, open: g.open };
   }
@@ -68,27 +74,26 @@ export class Clothes {
   step(dt) { this.send(dt); this.follow(); }
   // Off to the physics with the pose the rig is in. act: how much every corrective shape will count in it, when it is a pose the body has not been built for yet. when: the moment it belongs to, on the
   // clock of the page (human.js lead). Then every step of the clock is a step of the clothes, however many of them fall into one picture: two at once come out differently from two one after the other,
-  // and that would show. While the thread is busy they wait in a line. Only a computer that cannot keep up at all gets fewer and longer ones
+  // and that would show. While the thread is busy they wait in a line, and when that is full the clock waits (room). Only while it sews or combs nobody waits: the skeleton carries the clothes for that long
   send(dt, act, when = -1) {
-    const m = this.h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; this.due = []; return; }
-    if (this.claims || !(this.dt > 0) || (when < 0 && this.busy)) return; const o = this.pose(this.dt, act), bones = o.bones; this.dt = 0;
-    if (when >= 0) { const Q = this.due; Q.push({ o, bones, when }); if (Q.length > 5) { const q = Q.at(-1); q.o.dt = Math.min(.1, Q.reduce((s, q) => s + q.o.dt, 0)); this.due = [q]; } return; }
-    this.due = []; if (this.w) { this.busy = true; this.flying = performance.now(); this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.flying = 0; this.take(r, bones); this.follow(); }, e => { this.busy = false; this.flying = 0; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones);
+    const m = this.h.motion, L = this.at; this.dt += dt; if (L && Math.hypot(m.pos.x - L[0], m.pos.z - L[1]) > 45) this.settled = false; this.at = [m.pos.x, m.pos.z]; if (!this.any && !this.strands) { this.dt = 0; return; }
+    if (this.claims || !(this.dt > 0) || (when < 0 ? this.busy : this.flight.length >= (this.jobs ? 1 : LINE))) return; const o = this.pose(when < 0 ? this.dt : dt, act), bones = o.bones; this.dt = 0;
+    if (when >= 0) { const f = { when }, landed = () => { this.flight.splice(this.flight.indexOf(f), 1); this.busy = this.flight.length > 0; this.flying = this.busy ? performance.now() : 0; }; this.flight.push(f); this.busy = true; this.flying ||= performance.now(); this.ask('step', { o }, [o.rest.buffer]).then(r => { landed(); if (f.when !== null) this.take(r, bones, false, f.when); }, e => { landed(); const s = this.states.at(-1); if (s && f.when !== null) s.t = Math.max(s.t, f.when); console.warn('cloth: ' + e.message); }); return; }
+    if (this.w) { this.busy = true; this.flying = performance.now(); this.ask('step', { o }, [o.rest.buffer]).then(r => { this.busy = false; this.flying = 0; this.take(r, bones); this.follow(); }, e => { this.busy = false; this.flying = 0; console.warn('cloth: ' + e.message); }); } else if (this.line) { this.busy = true; this.ask('step', { o }).then(r => { this.busy = false; this.take(r, bones); }, e => { this.busy = false; console.warn('cloth: ' + e.message); }); } else this.take(this.E.step(o), bones);
   }
-  // everything that waits in the line, in one go
-  go() {
-    if (this.busy || this.claims || !this.due.length) return; const Q = this.due; this.due = []; this.busy = true; this.flying = performance.now();
-    this.ask('steps', { list: Q.map(q => q.o) }, Q.map(q => q.o.rest.buffer)).then(R => { this.busy = false; this.flying = 0; if (this.due) R.forEach((r, i) => this.take(r, Q[i].bones, false, Q[i].when)); this.go(); }, e => { this.busy = false; this.flying = 0; console.warn('cloth: ' + e.message); });
-  }
+  // How many more steps find a place in the line, and the newest moment clothes and hair are there for. Nobody waits for a thread that sews, or that has not answered for a second: it may be gone
+  get away() { return this.jobs > 0 || (this.flying > 0 && performance.now() - this.flying > 1000); }
+  get room() { return this.away ? Infinity : LINE - this.flight.length; }
+  get known() { const s = this.states.at(-1); return this.away || !s || s.t < 0 ? Infinity : s.t; }
   // The poses between two moments, about three centimetres apart, so that arms and legs move the cloth aside instead of appearing inside it: from the pose
   // the clothes were fitted in, after dressing and whenever a limb has leapt too far to be followed (a recording is scrubbed); or from the
   // pose of the last frame, when it moved farther than a hand's breadth (a slow page)
-  ramp(from) { const r = this.h.rig, b = this.h.p.slice(), a = from || new Float32Array(204); if (!from) for (let i = 136; i < 204; i++) a[i] = b[i]; r.fk(a); const t = r.t.slice(); r.fk(b); const n = Math.min(40, Math.max(from ? 3 : 16, Math.ceil(this.leap(t) / 3))), out = new Float32Array(n * 1536);
+  ramp(from) { const r = this.h.rig, b = this.h.p.slice(), a = from || new Float32Array(204); if (!from) for (let i = 136; i < 204; i++) a[i] = b[i]; r.fk(a); const t = r.t.slice(); r.fk(b); const n = Math.min(40, Math.max(from ? 6 : 16, Math.ceil(this.leap(t) / 3))), out = new Float32Array(n * 1536);
     for (let k = 0; k < n; k++) { const t = (k + 1) / n, e = from ? t : t * t * (3 - 2 * t); r.fk(b.map((v, i) => a[i] + (v - a[i]) * e)); out.set(r.updateBones(), k * 1536); } r.fk(b); r.updateBones(); return out; }
   // A new state has arrived. on: these are the first frames of clothes that have just been put on. when: the moment it belongs to; -1: nobody keeps a clock, and only this one counts
   take(r, bones, on, when = -1) {
     if (r.second) { this.neural = r.second; if (r.second.why && !this.told) { this.told = true; this.second = null; this.cfg.solver = 'own'; console.warn('NeDO: ' + r.second.why); this.onSolver?.(r.second.why); } }
-    if (!r.long && !r.second) { this.ms += (r.ms / Math.max(1, (r.dt || STEP) / STEP) - this.ms) * .1; if (this.w && (this.eased ? this.ms < 8 : this.ms > 15)) { this.eased = !this.eased; this.set({ steps: this.eased ? 7 : 10 }); } } // a slow or busy processor gets fewer, longer steps
+    if (!r.long && !r.second) { this.ms += (r.ms / Math.max(1, (r.dt || STEP) / STEP) - this.ms) * .1; this.held = (this.held || 0) + 1; const e = this.effort || 0, to = this.ms > 13.5 ? 1 : this.ms < 8 ? 0 : e; if (this.w && to !== e && this.held > 60) { this.held = 0; this.effort = to; this.set(EFFORT[to]); } }      // a slow or busy processor gets less to do in every step
     const news = r.out.some(g => this.parts[g.slot]?.key === g.key); if (!on && (this.leaving.length || (this.any && !news))) { if (!(r.hair && when < 0)) return; r = { ...r, out: [] }; }
     for (const g of r.out) { const p = this.parts[g.slot]; if (p?.key === g.key && on) p.worn = true; if (p?.key === g.key && p.worn) { p.mesh.visible = this.live; if (p.hard) p.hard.mesh.visible = this.live; } }
     const s = { t: when, bones, out: r.out, hair: r.hair, made: r.made }; if (when < 0) { this.states = [s]; this.lay(s, 0); if (on) this.follow(); } else { if (this.states[0]?.t < 0) this.states = []; this.states.push(s); if (this.states.length > 9) this.states.shift(); }
@@ -100,9 +105,9 @@ export class Clothes {
     if (this.strands) { if (s.hair && this.strands.g.made === s.made) this.strands.take(s.hair, at); else this.strands.same(at); }
   }
   // Only the newest state is left, in the first place: for whoever reads the clothes off instead of drawing them
-  still() { const s = this.states.at(-1); if (!s) return; s.t = -1; this.states = [s]; this.lay(s, 0); this.due = []; this.follow(-1); }
+  still() { const s = this.states.at(-1); if (!s) return; s.t = -1; this.states = [s]; this.lay(s, 0); for (const f of this.flight) f.when = null; this.follow(-1); }
   // the clock begins anew, or an hour is over: the newest state belongs to its first moment, or all of them to an hour earlier
-  rebase(by) { if (by) { for (const s of this.states) s.t -= by; for (const q of this.due) q.when -= by; return; } this.due = []; this.states = this.states.slice(-1); if (this.states[0]) this.states[0].t = 0; }
+  rebase(by) { if (by) { for (const s of this.states) s.t -= by; for (const f of this.flight) if (f.when !== null) f.when -= by; return; } for (const f of this.flight) f.when = null; this.states = this.states.slice(-1); if (this.states[0]) this.states[0].t = 0; }
   // Which two states the picture lies between, how far, and how the joints have moved since. shown: the moment of the picture
   follow(shown = -1) {
     const S = this.states, L = this.laid; if (!S.length) return; while (S.length > 1 && S[1].t <= shown) S.shift(); const b = shown < 0 ? S.at(-1) : S[1] || S[0], a = shown < 0 ? b : S[0];

@@ -271,6 +271,7 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
 - Thirty-two of the face shapes: the most common differences between the faces of [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), Copyright USC Institute for Creative Technologies, MIT. **Modified.**
 - Test faces for reading photos, not part of this repository: [ara3d](https://www.npmjs.com/package/ara3d) (MIT) with MakeHuman data (CC0), and pictures of people who do not exist from
   [SFHQ](https://github.com/SelfishGene/SFHQ-dataset) by David Beniaguev (MIT).
+- Cloth and hair in many small steps of equal length: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf) and [Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/) by Glenn Fiedler.
 - Neural cloth solver: the [Neural Deformable Optimizer](https://github.com/zhojyu/nedo) by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen,
   in the WebGPU port [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Ozturk with a network trained by him, both Apache 2.0. **Modified.**
 - Rendering: [three.js](https://threejs.org) (MIT).

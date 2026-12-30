@@ -18,6 +18,36 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### Clothes and hair get their steps in time, and never one long step
+
+When the physics thread fell behind, up to six waiting steps were joined into one of 0.1 s. That shook hair and cloth, and what came late was drawn late. "Before" is commit `965a110`. Measured on a MacBook Air (M2, no fan) in a visible Chrome for Testing 159 with WebGPU, 20 s each, with 75 s of rest before every outfit and version (`tools/intime.mjs`).
+
+| ![Running, before: the coat billows and the hair stands off the head. Now both hang](docs/media/clothes-in-time.jpg) |
+| :---: |
+| A run on this computer: dress and coat before on the left, now on the right |
+
+| Before → now | ms per step, middle | 95 % | Drawn late, at most, ms | Steps joined | Pace of time |
+| --- | --- | --- | --- | --- | --- |
+| T-shirt, jeans: walk | 18.7 → 11.2 | 62 → 13 | 164 → 7 | 672 → 0 | 1.00 → 1.00 |
+| T-shirt, jeans: run | 26.7 → 11.3 | 64 → 15 | 251 → 13 | 732 → 0 | 1.00 → 1.00 |
+| Dress, long hair: walk | 11.2 → 7.4 | 15 → 10 | 35 → 13 | 18 → 0 | 1.00 → 1.00 |
+| Dress, long hair: run | 13.7 → 7.8 | 21 → 9 | 59 → 10 | 60 → 0 | 1.00 → 1.00 |
+| Sweater, chinos, coat, long hair: walk | 31.1 → 40.3 | 79 → 68 | 295 → 0 | 714 → 0 | 1.00 → **0.34** |
+| Sweater, chinos, coat, long hair: run | 65.5 → 77.5 | 121 → 217 | 660 → 0 | 462 → 0 | 1.00 → **0.15** |
+
+The table is from before clothes were sent to the graphics card less often. With that, a shorter run (4 s each, computer warm) gave 38 and 44 ms for the coat, and time at 0.38 and 0.32.
+
+- **Part:** the clock (`clock.js`), the line in front of the physics thread (`client.js`, `worker.js`, `engine.js`) and the cloth solver (`cloth.c`), all extended.
+- **What changed:** Every step is a sixtieth of a second and goes to the thread by itself. If the thread cannot keep up, time passes slower for body, clothes and hair alike, and no picture shows a moment the clothes are more than one step away from.
+  The solver does the same sums for four threads at once, looks up once per step what slow points touch, and gives every garment only as many rounds as it needs. It keeps the speed when that number changes; before, a change from 10 to 15 rounds made cloth half as fast again.
+  A picture that has to wait for its clothes keeps its motion blur (`shutter.js`).
+  Clothes go to the graphics card when they are new, no longer three times for every picture (13.9 → 6.7 MB for each).
+- **With 40 ms more for every step:** longest step 100 → 16.7 ms, clothes late by at most 1,123 → 16.7 ms. Hair in a steady walk differs from the stride before by 0.96 → 0.06 (sports top), 0.94 → 0.09 (dress), 0.82 → 0.18 (coat). Time then passes at about a fifth.
+- **Not worse:** thirteen outfits, mean: 0.88 → 0.91 % of the points under the skin, necklines moved 1.8 → 1.6 cm, 27 → 19 ms (`tools/physics.mjs`). Ten people: limbs outside their clothes 5.1 → 5.2 %, longest thread +5.6 → +5.0 cm (`tools/inside.mjs`). `steady`, `head`, `knock`, `ground` and `begin` print the same, line for line.
+- **Not done:** With a coat over a sweater this laptop starts at full speed (15 ms a step) and falls to a half or a third of it within half a minute, as it gets warm and other programs want their share. Nothing shakes then, but it is slow motion. Leaving out every other picture was tried and taken out again: 16 to 37 % more steps in a run, nothing reliable in a walk, a third of the pictures gone.
+  Hair on the collar of a coat differs by 0.15 to 0.18 from stride to stride even with physics in time. `tools/even.mjs` now ends with "not drawn at the moment of the body" although all its numbers fell: it compares 45 with 60 pictures a second, and points that only follow the skeleton miss that limit too, before as now (up to 2.6 times, allowed are 1.8). The limit is left as it was.
+- **References:** many small steps: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf); fixed steps, drawn between two of them: [Fiedler 2004](https://gafferongames.com/post/fix_your_timestep/)
+
 ### Hands that lie on the floor
 
 In push-ups, downward dog and the sun salutation the thumb went 6 cm into the floor and the palm 3, while the fingers hovered. "Before" is commit `4f86770`, measured with the same script.
@@ -244,10 +274,10 @@ measurement, and gives no numbers for a real person. The surface answers to it b
 
 ## Clothes and hair
 
-Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 91 KB, so the page keeps drawing while they compute. The page
+Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 99 KB, so the page keeps drawing while they compute. The page
 sends the posed skin and gets back cloth and hair guides. While the page builds and draws one picture, the worker is already busy with the next, so body and clothes are always of the same moment. Both take steps of 1/60 s. What is on show lies between two of them, for the body as for clothes and hair, so any rate of pictures
-looks even. On a computer that
-needs more than 90 milliseconds for them, the graphics card carries them along with the skeleton until the answer arrives.
+looks even. A step never gets longer. On a computer
+that needs more than a sixtieth of a second for one, time passes slower for body, clothes and hair together. Only when no answer comes for a whole second, the graphics card carries the clothes along with the skeleton.
 
 | Step | Where |
 | --- | --- |
@@ -381,7 +411,7 @@ the numbers for photos come from pictures of invented people.
 | How quietly the head rides, the same five bodies (`tools/head.mjs`); before the head had a gimbal in brackets | pushed forward and back in a walk with 0.08 to 0.09 g (0.56 to 0.62), in a run 0.07 to 0.13 g (0.63 to 0.67). Hardest push: start and stop 0.5 g (2.0), between walk and run 0.6 (3.2), stop from a run 0.6 (2.6), a sharp turn in a walk 1.0 (2.5), in a run 1.7 (4.1). Ribs tilt against hips by 5.1 to 5.6° to the front (1.5 to 1.7) and 9.7 to 10.7° to the side (7.0 to 7.7); people: 4.7 and 13.0 |
 | How hard a heel is braked as it lands, the same five bodies | walk 4.4 to 6.0 g (19 to 21), run 9.4 to 13.0 g (21 to 23) |
 | Every action begun while standing, walking and running, at eight moments of a stride (`tools/begin.mjs`) | standing at most 34 mm, out of a walk 53, out of a run 41 (before 174, 713 and 509) |
-| Unevenness of cloth in a run at 60 and at 45 pictures a second (`tools/even.mjs`) | tight top 1.2 and 1.6 mm (1.8 and 5.0), dress 4.4 and 6.4 mm (4.1 and 8.4) |
+| Unevenness of cloth in a run at 60 and at 45 pictures a second (`tools/even.mjs`) | tight top 0.5 and 0.9 mm (1.2 and 1.6), dress 1.7 to 2.0 and 3.6 to 3.8 mm (4.6 and 6.3). The tool's limit is a ratio, and that is missed now: see "Clothes and hair get their steps in time" |
 | Another person, or a slider for the height: the lowest foot in the very first picture | 0.6 cm above the floor or 0.1 cm in it (15.5 above, 10.4 in it) |
 | Muscles outside the skin, share of their points and the furthest | none (16 %, 6.2 cm) |
 | The page on WebGPU, which allows less than WebGL (`tools/gpu.mjs`) | 102 surfaces: at most 11 of 16 values from points to pixels, 8 of 8 buffers, 13 of 16 textures, no errors |
@@ -459,6 +489,7 @@ node tools/moves.mjs moves.jpg f         # every test movement and yoga pose fro
 node tools/begin.mjs                     # every action begun while standing, walking and running: does anything jump?
 node tools/hands.mjs                     # push-up, downward dog, sun salutation: do thumbs, palms and fingers lie on the floor, for 18 bodies and hands?
 node tools/even.mjs                      # cloth at 60 and at 45 pictures a second
+node tools/intime.mjs                    # do clothes and hair get their steps in time, and never a long one? Opens a visible Chrome; `table` or `slow` for one half of it
 node tools/poses.mjs                     # nine poses set with the handles: do they come to rest?
 node tools/clothes.mjs                   # clothes that go together and what the editor offers
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers

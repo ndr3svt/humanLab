@@ -239,7 +239,7 @@ export class Human {
   // the person is, face and eyes. That little is put aside and taken out again
   lead(dt) {
     const C = this.clothes, m = this.motion, led = !!(C?.w && !C.claims && (C.any || C.strands)), K = this.clock ||= new Clock(), same = o => o.jumps === m.jumps; if (this.later) { this.put(this.later); K.drop(same); } else { K.reset(); C?.rebase(); }
-    if (led) K.wait(C.late || 0, Math.min(dt, .1)); K.run(dt, h => { this.think(h); if (led) { const r = this.rig; r.fk(this.p); r.updateBones(); C.send(h, this.useCorrectives ? r.activations() : null, K.done + h); } }, o => this.aside(o)); if (led) C.go(); if (K.over) { C?.rebase(K.over); K.over = 0; } K.drop(same);
+    K.room = led ? C.room : Infinity; K.known = led ? C.known : Infinity; K.wait(led ? C.late || 0 : 0, Math.min(dt, .1), led ? C.ms / 1000 / STEP : 0); K.run(dt, h => { this.think(h); if (led) { const r = this.rig; r.fk(this.p); r.updateBones(); C.send(h, this.useCorrectives ? r.activations() : null, K.done + h); } }, o => this.aside(o)); if (K.over) { C?.rebase(K.over); K.over = 0; } K.drop(same);
     this.later = this.aside(this.laterAt ||= {}); this.put(this.amid(...K.pair)); this.live = true; this.passed = this.dt = K.dt; this.show(led);
   }
   // what is on show between two steps
