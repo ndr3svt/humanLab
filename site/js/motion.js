@@ -75,7 +75,8 @@ export class Motion {
     const L = this.user?.head || this.look; let seen = 0; if (L) { const t = this.toLocal(L), d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]]; yaw = Math.atan2(d[0], d[2]); pit = Math.atan2(d[1], Math.hypot(d[0], d[2])); seen = Math.abs(yaw) < 1.75 ? 1 : 0; }
     const wLook = seen * (A?.def.look ?? 1) * (1 - (this.track?.headW || 0)); if (!wLook) { yaw = hy; pit = hp * .7; }
     // the eyes jump first, the head follows on a critically damped spring and stops a little short
-    const tx = clamp((yaw - hy) * .78 * (wLook || .0), -1.15, 1.15), ty = clamp((pit - hp) * .55 * (wLook || .0), -.45, .45); for (const [i, t] of [[0, tx], [1, ty]]) { const kf = 34, g = this.headAim[i] - t; this.headV[i] += (-kf * g - 2 * Math.sqrt(kf) * this.headV[i]) * dt; this.headAim[i] += this.headV[i] * dt; }
+    const follow = this.eyesOnly && !this.user?.head ? 0 : wLook;
+    const tx = clamp((yaw - hy) * .78 * follow, -1.15, 1.15), ty = clamp((pit - hp) * .55 * follow, -.45, .45); for (const [i, t] of [[0, tx], [1, ty]]) { const kf = 34, g = this.headAim[i] - t; this.headV[i] += (-kf * g - 2 * Math.sqrt(kf) * this.headV[i]) * dt; this.headAim[i] += this.headV[i] * dt; }
     const hs = this.hs, sg = (n, a) => hs[n][a] || 1; const ay = this.headAim[0], ap = -this.headAim[1]; const add = (n, v) => { const i = P[n]; p[i] = clamp(p[i] + v, r.lim[i * 2], r.lim[i * 2 + 1]); };
     add('spine_twist1', ay * .16 / sg('spine_twist1', 1)); add('neck_twist', ay * .42 / sg('neck_twist', 1)); add('head_twist', ay * .42 / sg('head_twist', 1)); add('neck_bend', ap * .45 / sg('neck_bend', 0)); add('head_bend', ap * .55 / sg('head_bend', 0));
     this.gaze = [clamp(yaw - hy - ay, -.62, .62), clamp(pit - hp + ap, -.45, .40)];

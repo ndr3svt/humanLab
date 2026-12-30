@@ -7,9 +7,7 @@
 
 ![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
 
-> **This is the `airy-ui` branch:** the same person and the same features as `main`, in a quiet white interface.
-
-![Body sliders beside a standing man on white](docs/media/airy-body.jpg)
+> **This version builds on `airy-ui`** and adds live cloth, hair dynamics, sculpting, make-up and a gaze that follows the cursor.
 
 ## What it is
 
@@ -43,7 +41,7 @@ What you can use it for:
 `site/` is static: serve it with any web server and open `index.html` (three.js 0.187.0 comes from jsDelivr).
 
 ```sh
-git clone https://github.com/ndr3svt/humanLab.git
+git clone --branch feature/browser-realism https://github.com/ndr3svt/humanLab.git
 cd humanLab
 node tools/serve.mjs site 8123          # or: python3 -m http.server 8123 --directory site
 ```
@@ -56,8 +54,35 @@ where the browser has it, WebGL 2 otherwise; `?b=gl` forces WebGL 2.
 
 ![The editor: a portrait in the night light beside the face sliders](docs/media/editor.jpg)
 
-The editor has eleven tabs: Body, Face, Skin, Eyes, Hair, Clothes, Expression, Pose, Actions, Animate, Light. WASD or the arrow keys
-walk, Shift runs, Space jumps; drag to orbit, scroll to zoom. The recipe is at the bottom of the Light tab, with Copy and Load.
+WASD or the arrow keys walk, Shift runs and Space jumps. Drag empty space to orbit and scroll to zoom.
+On small screens the section rail scrolls horizontally. Use **Light → Recipe** to copy or reload a character.
+
+#### Try the studio
+
+| Makeup and hair | Garment tailoring |
+| --- | --- |
+| ![Bronze makeup and long hair](docs/media/studio-portrait.jpg) | ![A pleated silk dress with the Tailor controls open](docs/media/studio-dress.jpg) |
+
+- **Clothes → Dress**, then **Tailor → Silk**. Add pleats, adjust the hem and try a little wind in **Physics**. Switch to denim to feel the extra weight. Each mesh garment keeps its own settings.
+- **Hair → Long** or **Ponytail**. Adjust shine and flyaways. Turn the character or start walking. Try changing damping, bend resistance and friction in **Physics**.
+- **Sculpt** selects the face, body, hands and arms, feet, top or bottom. Drag to move a patch. With **Inflate**, drag up or down along the surface normal. Radius is measured along the mesh. **Mirror** edits both sides. Hold Alt or choose **Orbit** to rotate. Use fitted clothing to see the torso and remove shoes to see the feet.
+- **Makeup** has Rose, Bronze and Plum presets. Pick colours and adjust the coverage, gloss, shadow, liner, blush and highlight. **Clear** resets the makeup.
+- **Eyes** and **Actions** offer **Cursor · eyes** and **Cursor · head**. Move over the canvas without pressing. Scripted actions, head poses and tracking can take priority.
+
+All these controls run in the page. Hosting the static `site/` directory is enough. The character still uses the same mesh files.
+The v1 recipe adds optional `makeup`, `gaze`, `physics`, `cuts` and `strokes` fields. Each drag stores a part name, anchor vertex, radius,
+local offset and mirror flag. The editor allows up to 128 strokes per recipe. Measurement sliders still report estimates from the underlying identity.
+
+```js
+const person = lab.recipe();
+person.clothes.top = 'dress';
+person.cuts.dress = { fabric: 'silk', length: 0.4, flare: 0.3, pleats: 0.5 };
+person.physics.wind = 0.35;
+person.hair.style = 'long';
+lab.load(person);
+await lab.ready;
+lab.lookAt([35, 160, 90], true); // target in world centimetres, eyes only
+```
 
 ### Use it in a game
 

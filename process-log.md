@@ -6,7 +6,7 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 
 ## What changed
 
-> **This is the `airy-ui` branch:** the same person and the same features in a quiet white interface. It is an independent version
+> **This version builds on `airy-ui`** and keeps the white studio and its controls. It is an independent version
 > and is not meant to be merged into `main`.
 >
 > - The page, the room and the controls share one colour. There is no floor, only the shadows; the stool, step and mug appear when an action needs them.
@@ -56,9 +56,9 @@ person you can design in the browser.
 | --- | --- |
 | Browser runtime | MHR's maths rewritten in JavaScript, within 0.011 cm of the original on 20 random poses, with compressed data |
 | Looks | Skin, eyes, teeth, hair, brows, lashes, lighting |
-| Hair | Ten choices from shaved to ponytail and bun. Bob, long hair and ponytail are simulated: they swing, and lie on the skin and clothes instead of passing through |
+| Hair | Guide simulation for short crop, swept, curly, bob, long hair and ponytail. The buzz cut and bun remain fixed |
 | Body | Skin for torso, legs and feet joined to MHR's head and arms without a gap, sculpted toes, male/female switch |
-| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts, skirt, trainers. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
+| Clothes | Simulated: T-shirt, loose tank, sweater, dress, jeans, chinos, two shorts and skirt. Trainers follow the feet. Close-fitting, drawn on the skin: sports top, tank, base layer, swimsuit, briefs, trunks, cycling shorts, leggings, socks |
 | Motion tracking | Face, body and hands from a camera or a video file, fitted to MHR's joints and 72 expressions; recorded movements that play on any person |
 | Movement | Walking and running, feet that stay planted, hand reach, gaze, breathing, actions and moods |
 | Character creation | Sliders in real measurements, recipes of about 1 KB per person, the editor and the game API |
@@ -67,6 +67,15 @@ person you can design in the browser.
 on a person in a camera or video picture, and three.js draws the scene.
 
 Concept and direction: Andres Villa Torres. Code: Claude Opus 5.6. Licences and full credits are in the [README](README.md#references).
+
+## Simulation limits
+
+Live uses two constraint passes on 254 to 510 control points per mesh. Fine uses five.
+Baked keeps the original pose folds and sway. Close-fitting pieces drawn on skin have no independent cloth.
+The solver adds movement to the fitted pose, transfers it through the existing cage weights, then resolves contact against nearby layers.
+The fabric presets approximate material behaviour. This editor reshapes existing cuts and does not draft or sew new patterns.
+Hair ribbons follow simulated guides. Contacts use nearby guide samples, a skull surface and a body proxy with a clothing allowance.
+Fast motion, deep folds and large edits can still cause clipping. There is no general cloth self-collision solver.
 
 ## Layout
 
@@ -106,7 +115,7 @@ arguments), then for movement `clips`,
 
 ## Checked
 
-Speed: 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
+Before this update, the original editor ran at 65 to 66 fps on WebGPU in Andres' browser (standing, clay view, night light). The checks below ran on a two-core machine
 without a GPU.
 
 | Check | Result |
@@ -125,7 +134,10 @@ without a GPU.
 
 ## Running the checks
 
-There is no test runner and no CI; the checks are scripts.
+Run `node tools/drape-test.mjs` from the repository root for the seven mesh assets, material response, wind, time stepping and jumps in position.
+For the editor regression test, start the site on port 8123. With Node 24.2+, Playwright Core and Chromium in the development environment, run
+`CHROME_PATH=/path/to/chrome node tools/studio-test.mjs`. It opens a temporary profile and checks strokes, undo, redo, gaze, simulation and mobile overflow.
+These developer checks are optional for visitors.
 
 **Movement**, needs only Node. Prints foot drift and floor contact for each phase, on flat ground and with a step. It does not
 fail by itself, so compare the numbers with the table above:

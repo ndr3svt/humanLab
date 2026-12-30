@@ -8,7 +8,8 @@ export async function loadTex(url, { srgb = false, repeat = false, aniso = 8 } =
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
 }
 export function skinUniforms() {
-  return { tone: uniform(1.02), redness: uniform(1), freckles: uniform(.35), moles: uniform(1), stubble: uniform(.5), hairRoot: uniform(1), relief: uniform(1.5), oil: uniform(1), sun: uniform(.3), veins: uniform(.6), lipTint: uniform(.45),
+  return { lipColor: uniform(new THREE.Color()), cheekColor: uniform(new THREE.Color()), lidColor: uniform(new THREE.Color()), lineColor: uniform(new THREE.Color()),
+    lips: uniform(0), blush: uniform(0), shadow: uniform(0), liner: uniform(0), highlight: uniform(0), tone: uniform(1.02), redness: uniform(1), freckles: uniform(.35), moles: uniform(1), stubble: uniform(.5), hairRoot: uniform(1), relief: uniform(1.5), oil: uniform(1), sun: uniform(.3), veins: uniform(.6), lipTint: uniform(.45),
     flush: uniform(0), wrinkle: uniform(new THREE.Vector4()), hairCol: uniform(new THREE.Color(.05, .03, .02)), spec: uniform(1), scalpHair: uniform(1), scalpDark: uniform(.18), browShade: uniform(1), wet: uniform(0) };
 }
 // melanin (m) and blood (b) concentrations -> linear albedo
@@ -28,7 +29,17 @@ export function headMaterial(stage, bones, tex, u, w) {
   const low = smoothstep(.980, .998, st.y), sb = vec2(uv().x, uv().y.sub(.46).mul(1400 / 2048 / .48));     // below the neck the body's maps take over
   const A = mix(texture(tex.a, st), texture(tex.ba, sb), low), N = mix(texture(tex.n, st), texture(tex.bn, sb), low), C = mix(texture(tex.c, st), vec4(0, texture(tex.bc, sb).g, 0, 1), low), W = mix(texture(tex.w, st), vec4(.5, .5, 0, 1), low), wr = attribute('wr', 'vec4'), fld = attribute('fld', 'vec4');  // fld: thickness, ear, lip, -
   const act = dot(wr, u.wrinkle).clamp(0, 1.4).toVarying();
-  const lip = W.b;
+  // In the reference face, so the pigments move with expressions and changes of identity.
+  const lip = W.b, p = attribute('rp', 'vec3').toVarying(), x = p.x.abs(), y = p.y;
+  const front = smoothstep(6, 10, p.z);
+  const oval = (cx, cy, w, h, slope) => {
+    const d = vec2(x.sub(cx).div(w), y.sub(cy).sub(x.sub(cx).mul(slope)).div(h));
+    return smoothstep(1, 0, d.dot(d)).mul(front);
+  };
+  const cheek = oval(4.65, 159.4, 3.2, 2.1, .38).mul(u.blush);
+  const shine = oval(4.6, 160.35, 2.2, .65, .25).add(oval(0, 160.8, .54, 2.1, 0)).mul(u.highlight);
+  const lid = oval(3.6, 162.84, 2.2, 1.19, .08).mul(smoothstep(162.04,162.55,y)).mul(u.shadow);
+  const edge = attribute('liner', 'float').toVarying().mul(u.liner);
   m.colorNode = Fn(() => {
     const mel = A.r.sub(.47).mul(float(1.9).div(u.tone.max(1).pow(.75))).add(.47).max(.05).mul(2).mul(u.tone).add(C.g.mul(u.freckles).mul(.9).mul(u.tone.mul(.5).add(.5))).add(u.sun.mul(wr.x.mul(.10).add(.05)));
     const pale = act.mul(.10), bl = A.g.sub(.42).mul(1.2).add(.42).max(0).mul(u.redness).add(u.flush.mul(A.g.sub(.25).max(0)).mul(1.1)).sub(pale).add(lip.mul(u.lipTint).mul(1.25)).max(0);
@@ -38,11 +49,18 @@ export function headMaterial(stage, bones, tex, u, w) {
     c.assign(mix(c, c.mul(u.scalpDark).add(hc.mul(u.scalpDark.mul(2).add(.19))), root.mul(.9)));
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
+    // Retain the skin's local tonal variation beneath the pigment.
+    const pigment = (color, mask) => c.assign(mix(c, color.mul(c.g.mul(.55).add(.81)), mask.clamp(0,1)));
+    pigment(u.cheekColor, cheek.mul(.5));
+    pigment(u.lidColor, lid.mul(.89));
+    pigment(u.lineColor, edge);
+    pigment(u.lipColor, smoothstep(.07,.77,lip).mul(u.lips));
+    c.addAssign(shine.mul(.055));
     c.mulAssign(smoothstep(.02, .42, N.b).mul(.85).add(.15));
     c.mulAssign(mix(vec3(1), vec3(.12, .22, .24), fld.w.mul(.92)));      // wet lid margin and lash line
     return vec4(mix(c, vec3(.5), stage.clay), 1);
   })();
-  m.roughnessNode = mix(A.b.mul(1.02).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28)), float(.6), stage.clay).clamp(.18, 1);
+  m.roughnessNode = mix(A.b.mul(1.02).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.38)).sub(shine.mul(.24)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28)), float(.6), stage.clay).clamp(.18, 1);
   m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
   const ao = mix(float(1), N.b, .95); m.hl.spec = u.spec.mul(low.mul(.65).oneMinus());
   m.aoNode = ao;
@@ -78,4 +96,23 @@ export function bodyMaterial(stage, bones, tex, u, w) {
   m.roughnessNode = mix(A.b.add(.03).sub(u.oil.sub(1).mul(.12)).sub(nail.mul(.10)), float(.6), stage.clay).clamp(.2, 1);
   m.normalNode = Fn(() => { const xy = unp(N).mul(u.relief.mul(.3).add(.5)).mul(mix(float(1), w.chest, smoothstep(60, 70, y).mul(C.b.min(1)))); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
   const ao = mix(float(1), N.b, .9); m.aoNode = ao; m.hl.cavity = ao; return dress(m, stage, bones, tex, w);
+}
+
+// Upper lash line from the actual rim vertices. Only computed at asset load.
+export function lashMask({ pos, rimL, rimR }) {
+  const mask = new Float32Array(pos.length / 3);
+  for (const rim of [rimL,rimR]) {
+    const upper = rim.slice(Math.floor(rim.length * .46));
+    for (let i=0; i<pos.length; i+=3) {
+      if (pos[i+1]<162 || pos[i+1]>163.2 || pos[i+2]<10) continue;
+      let d = 1;
+      for (const v of upper) {
+        const j = v*3;
+        if (pos[i+1] < pos[j+1]-.04) continue;
+        d = Math.min(d, (pos[i]-pos[j])**2 + (pos[i+1]-pos[j+1])**2 + (pos[i+2]-pos[j+2])**2);
+      }
+      mask[i/3] = Math.max(mask[i/3], Math.exp(-d/.024));
+    }
+  }
+  return mask;
 }
