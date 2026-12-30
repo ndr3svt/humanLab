@@ -2,11 +2,12 @@
 // The page on WebGPU, the way most visitors see it. The other scripts here draw with WebGL 2, which allows more, so what breaks a WebGPU limit shows only here. Goes through hairstyles, clothes, views,
 // lights, a run and tabs, and fails on any error of the graphics card. Also says how close every surface comes to the limits every card has: 16 values from points to pixels, 8 buffers, 16 textures.
 import { chromium } from 'playwright-core'; import fs from 'fs';
+import { fileURLToPath } from 'url'; const THREE_DIR = fileURLToPath(new URL('../node_modules/three/', import.meta.url));   // three.js of this repository: npm install --no-save three@0.187.0
 const out = process.argv[2] || '', quick = process.argv[3] === 'quick';
 const b = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell', args: ['--no-sandbox', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 900, height: 600 } }), bad = new Set(); let at = 'start';
 p.on('console', m => { if (m.type() === 'error' && !/403|rate limit/.test(m.text())) bad.add(at + ': ' + m.text().slice(0, 700)); }); p.on('pageerror', e => bad.add(at + ': ' + (e.stack || e.message).slice(0, 700)));
-await p.route(/cdn\.jsdelivr\.net\/npm\/three@[^/]+\/build\/(.*)/, r => r.fulfill({ path: '/home/claude/tools/node_modules/three/build/' + r.request().url().split('/build/')[1], contentType: 'text/javascript' }));
+await p.route(/cdn\.jsdelivr\.net\/npm\/three@[^/]+\/build\/(.*)/, r => r.fulfill({ path: THREE_DIR + 'build/' + r.request().url().split('/build/')[1], contentType: 'text/javascript' }));
 await p.addInitScript(() => {
   const ask = GPUAdapter.prototype.requestDevice; window.USE = {}; const C = GPUCanvasContext.prototype, conf = C.configure, cur = C.getCurrentTexture; C.configure = function (o) { return conf.call(this, { ...o, usage: (o.usage || 16) | 1 }); }; C.getCurrentTexture = function () { return window.SEEN = cur.call(this); };
   GPUAdapter.prototype.requestDevice = async function (d) {

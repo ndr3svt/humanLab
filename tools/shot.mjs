@@ -1,8 +1,8 @@
 // node shot.mjs url out.jpg|dir 'setup js' [name:js ...]   -> one image per js snippet, tiled
 import {chromium} from 'playwright-core';import fs from 'fs';
 const [,,url,out,...steps]=process.argv;const gpu=url.includes('b=gpu');
-const exe='/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell';
-const b=await chromium.launch(gpu?{executablePath:'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox','--enable-unsafe-webgpu','--headless=new','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--use-webgpu-adapter=swiftshader'],env:{...process.env,CHROMIUM_WEBGL_RENDERER:'swiftshader'}}:{executablePath:exe,args:['--no-sandbox']});
+const exe=process.env.CHROME||'/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell';
+const b=await chromium.launch(gpu?{executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox','--enable-unsafe-webgpu','--headless=new','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--use-webgpu-adapter=swiftshader'],env:{...process.env,CHROMIUM_WEBGL_RENDERER:'swiftshader'}}:{executablePath:exe,args:['--no-sandbox']});
 const u=new URL(url);const p=await b.newPage({viewport:{width:+u.searchParams.get('w')||700,height:+u.searchParams.get('h')||900}});
 const logs=new Set();p.on('console',m=>{const t=m.type()+': '+m.text();if(!/GPU stall|\[vite\]/.test(t)&&logs.size<25)logs.add(t.slice(0,900))});p.on('pageerror',e=>logs.add('PAGEERROR '+(e.stack||e.message).slice(0,900)));
 await p.goto(url);

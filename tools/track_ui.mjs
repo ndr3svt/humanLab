@@ -1,7 +1,7 @@
 // the Animate tab in a real page: fake camera from a video file, video upload, record, save, reload, play
 import { chromium } from 'playwright-core'; import fs from 'fs';
 const V=process.env.V||'/home/claude/site/t/own.mp4',W=+process.env.W||1440,H=+process.env.H||900;
-const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox','--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture=/tmp/cam.mjpeg']});
+const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox','--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture=/tmp/cam.mjpeg']});
 const c=await b.newContext({viewport:{width:W,height:H},permissions:['camera']}),p=await c.newPage(),L=new Set();p.on('console',m=>{if(/error|warn/.test(m.type())&&!/GPU stall|GL Driver|XNNPACK|gl_context|landmark_projection|inference_feedback/.test(m.text()))L.add(m.text().slice(0,260))});p.on('pageerror',e=>L.add('PAGE '+e.stack.slice(0,300)));
 p.on('response',r=>r.status()>=400&&console.log('missing',r.url()));await p.goto('http://localhost:8123/index.html?b=gl');await p.waitForFunction(()=>window.humanlab,null,{timeout:200000});
 // the software renderer is slow: draw rarely, but let time run

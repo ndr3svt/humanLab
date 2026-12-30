@@ -449,9 +449,9 @@ node tools/foreign.mjs work/foreign 1 60 # people from another program, ara3d, f
 node tools/photo.mjs work/foreign        # how close the face from a photo comes
 ```
 
-These scripts contain the paths of the machine they were written on. Change `executablePath` to your Chrome and
-`/home/claude/tools/node_modules/three/` to your copy of three.js first. `clothes.mjs` saves its pictures in `/tmp`.
-`shot.mjs` takes pictures of `site/dev.html`, and needs that three.js path changed in `serve.mjs` as well, plus Python with OpenCV.
+Install what they need once: `npm install --no-save --no-package-lock playwright-core three@0.187.0`. Then set `CHROME` to the
+path of your Chrome; three.js comes from `node_modules/`. `clothes.mjs` saves its pictures in `/tmp`.
+`shot.mjs` takes pictures of `site/dev.html`, and needs Python with OpenCV as well.
 
 Leave `check.mjs`, `up.sh` and `sync.sh` alone: they belong to the original machine. `check.mjs` needs a file that is not in the
 repository, and `sync.sh` deletes a `site/` folder before copying over it.
