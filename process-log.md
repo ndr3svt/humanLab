@@ -45,7 +45,7 @@ The table is from before clothes were sent to the graphics card less often. With
 - **With 40 ms more for every step:** longest step 100 → 16.7 ms, clothes late by at most 1,123 → 16.7 ms. Hair in a steady walk differs from the stride before by 0.96 → 0.06 (sports top), 0.94 → 0.09 (dress), 0.82 → 0.18 (coat). Time then passes at about a fifth.
 - **Not worse:** thirteen outfits, mean: 0.88 → 0.91 % of the points under the skin, necklines moved 1.8 → 1.6 cm, 27 → 19 ms (`tools/physics.mjs`). Ten people: limbs outside their clothes 5.1 → 5.2 %, longest thread +5.6 → +5.0 cm (`tools/inside.mjs`). `steady`, `head`, `knock`, `ground` and `begin` print the same, line for line.
 - **Not done:** With a coat over a sweater this laptop starts at full speed (15 ms a step) and falls to a half or a third of it within half a minute, as it gets warm and other programs want their share. Nothing shakes then, but it is slow motion. Leaving out every other picture was tried and taken out again: 16 to 37 % more steps in a run, nothing reliable in a walk, a third of the pictures gone.
-  Hair on the collar of a coat differs by 0.15 to 0.18 from stride to stride even with physics in time. `tools/even.mjs` now ends with "not drawn at the moment of the body" although all its numbers fell: it compares 45 with 60 pictures a second, and points that only follow the skeleton miss that limit too, before as now (up to 2.6 times, allowed are 1.8). The limit is left as it was.
+  Hair on the collar of a coat differs by 0.15 to 0.18 from stride to stride even with physics in time. `tools/even.mjs` ended with "not drawn at the moment of the body" although all its numbers fell; its limit was wrong and is changed, see "Clothes compared with the bones".
 - **References:** many small steps: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf); fixed steps, drawn between two of them: [Fiedler 2004](https://gafferongames.com/post/fix_your_timestep/)
 
 ### Tight shorts that keep the skin inside
@@ -66,6 +66,25 @@ Running in tight shorts, jagged patches of skin showed at the back of the thigh,
 - **Not worse:** `steady`, `head`, `knock`, `ground` and `begin` print the same, line for line. `tools/physics.mjs` gives the same numbers apart from the time it takes; `tools/through.mjs` 7 of 42, as before. The main thread needs 6.4 → 5.9 ms for a picture at 60 a second, and 7.5 → 8.4 ms at 30, where every picture holds two steps. A step of the physics in a run: 11.6 → 11.3 and 11.7 ms on a cool computer (`tools/intime.mjs`, T-shirt and jeans).
 - **Not done:** In a run a small nick can still show right at the hem, for a picture or two. The cloth's points lie two centimetres apart there, and a bending thigh moves by more than they can follow.
 - **Check:** `tools/tight.mjs` fails on the version before.
+
+### Clothes compared with the bones
+
+`tools/even.mjs` asks whether clothes are drawn at the moment of the body. It allowed cloth to be 1.8 times as uneven at 45 pictures a second as at 60, and the bare skeleton is 1.2 to 2.6 times as uneven itself.
+
+- **What changed:** Cloth is compared with the same points carried by the bones alone, both at 45 pictures a second: at most 1.8 times in a walk, 4.5 in a run. The physics now also says it took the 4 ms the check pretends; before, the pace of time followed the load of the computer and the numbers with it. Two outfits side by side: three minutes → one.
+- **Is it better?** Eight runs, four of versions known to be right and four known to be wrong. The limit before judged six of them rightly: it failed this version in one of two runs, and did not see clothes that are half a step ahead and half a step behind in turn. The new one judges all eight rightly, a steady half step once only just. The limits were chosen on these eight.
+
+| Cloth against bones at 45 pictures a second, times | Tight top: walk, run | Dress: walk, run |
+| --- | --- | --- |
+| Now, five runs | 1.2 to 1.4, 1.5 to 1.6 | 1.3 to 1.4, 2.7 to 2.8 |
+| `965a110` | 1.6, 2.7 | 1.6, 4.4 |
+| `f9ef81b` | 1.2, 1.9 | 1.6, 3.8 |
+| Wrong: the commit before `f9ef81b`, clothes at another moment | 1.8, 5.1 | 3.5, 5.6 |
+| Wrong on purpose: half a step off, all the time, three runs | 1.7 to 1.9, 1.9 to 2.4 | 2.0 to 3.6, 3.5 to 4.9 |
+| Wrong on purpose: half a step ahead and behind in turn | 1.9, 2.6 | 5.4, 6.8 |
+| Wrong on purpose: the nearest step, nothing in between | 1.5, 2.0 | 3.3, 4.2 |
+
+- **Decided:** a coat over a sweater in slow motion on a warm laptop is fine for now.
 
 ### Hands that lie on the floor
 
@@ -430,7 +449,7 @@ the numbers for photos come from pictures of invented people.
 | How quietly the head rides, the same five bodies (`tools/head.mjs`); before the head had a gimbal in brackets | pushed forward and back in a walk with 0.08 to 0.09 g (0.56 to 0.62), in a run 0.07 to 0.13 g (0.63 to 0.67). Hardest push: start and stop 0.5 g (2.0), between walk and run 0.6 (3.2), stop from a run 0.6 (2.6), a sharp turn in a walk 1.0 (2.5), in a run 1.7 (4.1). Ribs tilt against hips by 5.1 to 5.6° to the front (1.5 to 1.7) and 9.7 to 10.7° to the side (7.0 to 7.7); people: 4.7 and 13.0 |
 | How hard a heel is braked as it lands, the same five bodies | walk 4.4 to 6.0 g (19 to 21), run 9.4 to 13.0 g (21 to 23) |
 | Every action begun while standing, walking and running, at eight moments of a stride (`tools/begin.mjs`) | standing at most 34 mm, out of a walk 53, out of a run 41 (before 174, 713 and 509) |
-| Unevenness of cloth in a run at 60 and at 45 pictures a second (`tools/even.mjs`) | tight top 0.5 and 0.9 mm (1.2 and 1.6), dress 1.7 to 2.0 and 3.6 to 3.8 mm (4.6 and 6.3). The tool's limit is a ratio, and that is missed now: see "Clothes and hair get their steps in time" |
+| Unevenness of cloth at 45 pictures a second, against the same points carried by the bones alone (`tools/even.mjs`) | walk 1.2 to 1.4 times (allowed 1.8), run 1.5 to 1.6 times for a tight top and 2.7 to 2.8 for a dress (allowed 4.5). In mm, in a run at 60 and at 45: tight top 0.5 and 0.8, dress 2.0 to 2.6 and 3.8 to 4.0 |
 | Another person, or a slider for the height: the lowest foot in the very first picture | 0.6 cm above the floor or 0.1 cm in it (15.5 above, 10.4 in it) |
 | Muscles outside the skin, share of their points and the furthest | none (16 %, 6.2 cm) |
 | The page on WebGPU, which allows less than WebGL (`tools/gpu.mjs`) | 102 surfaces: at most 11 of 16 values from points to pixels, 8 of 8 buffers, 13 of 16 textures, no errors |
@@ -507,7 +526,7 @@ node tools/gpu.mjs pictures              # the page on WebGPU, where limits are 
 node tools/moves.mjs moves.jpg f         # every test movement and yoga pose from fixed cameras; add muscles or bones to look inside
 node tools/begin.mjs                     # every action begun while standing, walking and running: does anything jump?
 node tools/hands.mjs                     # push-up, downward dog, sun salutation: do thumbs, palms and fingers lie on the floor, for 18 bodies and hands?
-node tools/even.mjs                      # cloth at 60 and at 45 pictures a second
+node tools/even.mjs                      # are clothes drawn at the moment of the body, at 45 pictures a second as at 60? Compared with the bones alone
 node tools/intime.mjs                    # do clothes and hair get their steps in time, and never a long one? Opens a visible Chrome; `table` or `slow` for one half of it
 node tools/tight.mjs                     # does skin come through tight shorts in a walk and a run? Two women and two men, 150 to 200 cm
 node tools/poses.mjs                     # nine poses set with the handles: do they come to rest?
