@@ -53,6 +53,14 @@ Shoulders, chest and waistband slid over the body, up to 5.5 cm in a run and 8.3
 - **What it costs:** the skin step on the main thread takes 1.5 to 1.9 ms per picture for T-shirt and jeans (4.0 in the first round), 2.7 to 3.0 with a jacket (7.6) and 2.8 to 3.1 for the dress (10.3). Garments giving way add 1.4 to 4.6 % to a step of the physics thread, most with a coat, on top of at most 1.8 % in the first round. Together that can be more than the 5 % that were allowed.
 - **Better or the same:** hems hang at most 7.8 → 4.4 % aslant, limbs outside their clothes 6.1 → 5.8 % (`tools/inside.mjs`), the dress is drawn more evenly in a run, 3.8 → 3.1 times the bones. `head`, `knock`, `ground` and `begin` print the same, line for line. `tools/app.mjs`, `tools/tight.mjs` and `tools/gpu.mjs … quick` pass.
 - **Not tested:** the whole of `tools/gpu.mjs`, and the times on other computers. `mesh.bin` was built with another version of clang than before (`@yowasp/clang`).
+- **Still open,** merged with these gaps on 31 December 2026, in the order in which they matter:
+  1. Single points of the skin up to 4 cm outside their cloth, in every run: deep creases of the hip, the crotch, the back of the knee, the sleeve hem at the armhole (T-shirt at 200 cm), the forearm at the sleeve. `WHERE=1 node tools/drawn.mjs` prints where the worst of them are.
+  2. Bare legs press into the shirt over the belly in push-ups, more than in the first round. In `give.js` they no longer give way to cloth that hangs on the trunk alone (`top`). Whether they should count as skin that comes through, and with which limit, is not decided.
+  3. A garment that cuts into itself flickers, at a hem that buckles or a skirt in a squat. `layers.js` only knows one garment under another. This needs the cloth solver (`cloth.c`), and a measure of its own first.
+  4. The coat in push-ups (0.70 %) and wide trousers after a stop at 200 cm (0.43 %). Both change from run to run, so repeat them before and after a change.
+  5. The waistband of cycling shorts at 200 cm (1.92 cm), and the chest of a cardigan over a dress (1.16 cm).
+  6. The crop top swings 1.0 cm, not 1.7. A chest held more loosely slides more than 1 cm in push-ups: tried with six kinds of hold.
+  7. Time of a physics step with a coat: measure it against `9a9f2e0` on a cool computer. Two rounds of `tools/physics.mjs` differed by more than the 5 % in question.
 
 ### Clothes and hair get their steps in time, and never one long step
 
