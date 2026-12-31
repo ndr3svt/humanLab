@@ -13,7 +13,20 @@
 
 **[Scroll through the story](https://ndr3svt.github.io/humanLab/story/)**: how Human Lab came about, from 23 to 30 December 2026, with pictures and numbers before and now.
 
-![Close-up of a face in the night light, blue from the left and orange from behind](docs/media/hero-night.jpg)
+[![Animation of the living-body editor in daylight: a man in a lilac-grey tank top and shorts walks and runs barefoot, then puts on a cream zip hoodie and keeps moving](docs/media/living-demo.gif)](https://ndr3svt.github.io/humanLab/living/)
+
+| | |
+| :---: | :---: |
+| <img src="docs/media/living-muscles.gif" width="400" alt="Animation: the muscle view, thighs glowing as he walks, runs and jumps, with a list of the muscles that work hardest"> | <img src="docs/media/living-pushups.gif" width="400" alt="Animation: push-ups, switching between skin and glowing muscles"> |
+| Muscles glow as hard as they work | Push-ups, with and without the skin |
+| <img src="docs/media/living-fit.gif" width="400" alt="Animation: the fit map on tight clothes while walking and running, red where the knit is stretched"> | <img src="docs/media/living-hoodie.jpg" width="400" alt="Running in a cream zip hoodie over the lilac-grey tank top and shorts"> |
+| Fit map: red is tight, pale hangs free | A zip hoodie, sewn and simulated over the knit |
+| <img src="docs/media/living-dry.jpg" width="400" alt="Close-up of the face before any exercise, dry skin"> | <img src="docs/media/living-sweat.jpg" width="400" alt="Close-up of the same face after running, flushed and shining with sweat"> |
+| Before | After the exercise and more than a minute of running |
+
+[![Animation: scrolling through the story, a woman walks and turns from bones to muscles to skin](docs/media/story-scroll.gif)](https://ndr3svt.github.io/humanLab/story/)
+
+The pictures above show the [living body](https://ndr3svt.github.io/humanLab/living/) and the [story](https://ndr3svt.github.io/humanLab/story/).
 
 ## What it is
 
@@ -26,7 +39,7 @@ Prototype for a game character. The body comes from Meta's open MHR model; every
 | | |
 | :---: | :---: |
 | <img src="docs/media/moods.gif" width="400" alt="Animation: one face moving through happy, afraid, angry, sad and back to neutral"> | <img src="docs/media/moves.gif" width="400" alt="Animation: walking, running, jumping and waving in the night light"> |
-| Moods: happy, afraid, angry, sad, neutral | Walk, run, stop, jump, wave |
+| First version, moods: happy, afraid, angry, sad, neutral | First version: walk, run, stop, jump, wave |
 
 MHR is a research model: a PyTorch package that turns a list of numbers into a body. A game or a web page needs more than that:
 skin, hair, clothes, a way to walk, and no Python. Human Lab ports the maths to plain JavaScript and adds the rest. The
@@ -58,7 +71,7 @@ because browsers do not load ES modules that way.
 **Needs:** a current Chrome, Edge, Safari or Firefox with hardware acceleration, and a connection for three.js. WebGPU is used
 where the browser has it, WebGL 2 otherwise; `?b=gl` forces WebGL 2.
 
-![The editor: a portrait in the night light beside the face sliders](docs/media/editor.jpg)
+![The editor of the first version: a portrait in the night light beside the face sliders](docs/media/editor.jpg)
 
 The editor has eleven tabs: Body, Face, Skin, Eyes, Hair, Clothes, Expression, Pose, Actions, Animate, Light. WASD or the arrow keys
 walk, Shift runs, Space jumps; drag to orbit, scroll to zoom. The recipe is at the bottom of the Light tab, with Copy and Load.
@@ -172,7 +185,7 @@ Every field is optional; what is missing comes from the default person, and numb
 #### Recording a clip
 
 The Animate tab records movements, not pictures: there is no built-in video recorder or animation export. Because `step` is separate from drawing, you can capture frame by frame at an
-exact rate, however slow the machine is. The two clips at the top were made this way and joined with ffmpeg:
+exact rate, however slow the machine is. The clips on this page were made this way and joined with ffmpeg:
 
 ```js
 stage.renderer.setAnimationLoop(null);
