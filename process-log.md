@@ -20,37 +20,39 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 
 ### Clothes stay with the body, not finished
 
-Shoulders, chest and waistband slid over the body, up to 5.5 cm in a run and 8.3 cm in push-ups, and skin came through the cloth. "Before" is commit `9a9f2e0`. Measured by the new `tools/drawn.mjs`: thirteen outfits on bodies of 150, 172 and 200 cm, the worst step of the worst body. **Bold** is over the limit.
+Shoulders, chest and waistband slid over the body, up to 5.5 cm in a run and 8.3 cm in push-ups, and skin came through the cloth. "Before" is commit `9a9f2e0`, "first round" is `448b41b`. Measured by the new `tools/drawn.mjs`: fourteen outfits on bodies of 150, 172 and 200 cm, the worst step of the worst body. **Bold** is over the limit.
 
-| Before → now | Skin through, walk, run, stop, turn, % | Push-ups, % | Push-ups after the sliders, % | Shoulders, chest, waistband off, cm | Hem swings in a run, at least, cm |
-| --- | --- | --- | --- | --- | --- |
-| T-shirt, jeans | 0.37 → **0.3** | 1.94 → **0.17** | 1.95 → **0.2** | 7.38 → 0.76 | 2.1 → 1.6 |
-| Sweater, chinos | 0.21 → 0 | 2.44 → 0.07 | 2.49 → **0.12** | 6.57 → 0.78 | 2.5 → 1.3 |
-| Dress | 0.26 → 0.02 | 0.71 → **0.81** | 0.95 → **0.89** | 5.51 → 0.77 | 9.6 → 9.3 |
-| Blouse, gathered skirt | 0.12 → 0 | 1.28 → **0.45** | 1.38 → **0.41** | 7.34 → **1.03** | 6.6 → 8 |
-| Tank, shorts | 0.43 → 0.02 | 0.54 → **0.26** | 0.72 → **0.36** | 5.31 → 0.72 | 2.1 → 2.1 |
-| Crop top, wide trousers | 0.72 → 0 | 3.05 → **0.17** | 3.46 → **0.25** | 7.04 → 0.87 | 2.5 → 0.8 |
-| Hoodie, jeans | 0.14 → 0 | 2.59 → **0.16** | 2.7 → **0.19** | 6.66 → 0.81 | 3 → 1.4 |
-| T-shirt, jeans, jacket | 0.02 → 0 | 3.62 → 0.1 | 3.8 → 0.1 | 8.33 → 0.8 | 3 → 1.7 |
-| Sweater, chinos, coat | 0.09 → 0 | 3.36 → **0.24** | 3.83 → **1.43** | 7.84 → 0.79 | 10 → 10.8 |
-| T-shirt, wide trousers, cardigan | 1.02 → 0 | 5.19 → **0.15** | 5.15 → **0.17** | 6.84 → 0.9 | 2.5 → 2 |
-| Sports top, leggings | 0.18 → 0 | 1.86 → **0.14** | 1.96 → **0.19** | 3.36 → 0.89 | 0.6 → 0.3 |
-| Long sleeves, cycling shorts | 0.41 → 0.01 | 2.51 → **0.64** | 2.37 → **0.6** | 2.58 → **1.83** | 0.3 → 0.2 |
-| Tank, leggings | 0.14 → 0.01 | 1.29 → 0.04 | 1.25 → 0.05 | 5.43 → 0.8 | 2 → 1.9 |
+| Before → now | Skin through, walk, run, stop, turn, % | Push-ups, % | Push-ups after the sliders, % | Bare legs on top of the shirt now, % | Shoulders, chest, waistband off, cm | Hem swings in a run, at least, cm |
+| --- | --- | --- | --- | --- | --- | --- |
+| T-shirt, jeans | 0.37 → **0.19** | 1.94 → **0.23** | 1.95 → **0.19** | 0.02 | 7.38 → 0.74 | 2.1 → 1.7 |
+| Sweater, chinos | 0.21 → 0.03 | 2.44 → **0.17** | 2.49 → **0.14** | 0.03 | 6.57 → 0.86 | 2.5 → 1.9 |
+| Dress | 0.26 → 0.04 | 0.71 → 0.07 | 0.95 → 0.09 | 0.45 | 5.51 → 0.77 | 9.6 → 10.7 |
+| Blouse, gathered skirt | 0.12 → 0.02 | 1.28 → **0.14** | 1.38 → **0.13** | 1.35 | 7.34 → 1.00 | 6.6 → 8.1 |
+| Tank, shorts | 0.43 → 0.03 | 0.54 → 0.04 | 0.72 → 0.03 | 1.05 | 5.31 → 0.72 | 2.1 → 2.1 |
+| Crop top, wide trousers | 0.72 → **0.43** | 3.05 → 0.09 | 3.46 → **0.2** | 0 | 7.04 → 0.89 | 2.5 → 1.0 |
+| Hoodie, jeans | 0.14 → 0.01 | 2.59 → 0.09 | 2.7 → **0.12** | 0.03 | 6.66 → 0.86 | 3 → 2.1 |
+| T-shirt, jeans, jacket | 0.02 → 0 | 3.62 → 0.07 | 3.8 → **0.11** | 0.06 | 8.33 → 0.86 | 3 → 1.8 |
+| Sweater, chinos, coat | 0.09 → 0 | 3.36 → **0.7** | 3.83 → **0.25** | 0 | 7.84 → 0.84 | 10 → 10.9 |
+| T-shirt, wide trousers, cardigan | 1.02 → 0.03 | 5.19 → **0.17** | 5.15 → **0.2** | 0.03 | 6.84 → 0.94 | 2.5 → 1.9 |
+| Sports top, leggings | 0.18 → 0 | 1.86 → **0.17** | 1.96 → **0.26** | 0 | 3.36 → 0.84 | 0.6 → 0.3 |
+| Long sleeves, cycling shorts | 0.41 → 0.02 | 2.51 → 0.1 | 2.37 → **0.11** | 1.36 | 2.58 → **1.92** | 0.3 → 0.2 |
+| Tank, leggings | 0.14 → 0.01 | 1.29 → 0.05 | 1.25 → 0.06 | 0.01 | 5.43 → 0.83 | 2 → 2 |
+| Dress, cardigan (new in the check) | 0.04 now | **0.14** now | **0.12** now | 1.19 | **1.08** now | 9.9 now |
 
-- **Part:** the check (`tools/drawn.mjs`) and `cloth/give.js` are new. `mesh.c`, `posed.js`, `human.js` and `cloth/engine.js` are extended, the cloth solver is as it was.
-- **What changed:** Shoulders, chest and waistbands are pulled harder towards the place where the bones carry them, and may not go further from it than 0.6 to 0.9 cm. Waistbands hang on the pelvis alone, no longer on the thighs.
-  Skin gives way: for every picture each point of the skin near cloth looks along its normal for the cloth that is drawn, and is drawn just below it.
-- **The limits are not reached:** at most 0.1 % of the visible skin through cloth, 0.5 cm deep, fitted parts 1 cm off, hems at rest after 1 s. Every one of the 39 runs still breaks at least one of them, before and after the sliders were moved to both ends and back.
-  Depth is the reason in all of them: single points at the hip, the back of the knee and the armhole do not find their cloth and count with up to 4 cm, which is as far as the check looks. Without push-ups 29 of 39 runs keep both limits for skin (before 12), after the sliders 27 (13).
-  Share: 39 → 19 runs over, after the sliders 39 → 20. In push-ups the worst are the dress (0.81) and, after the sliders, sweater and coat (1.43). Fitted parts: 39 → 3 runs over, after the sliders 39 → 2 (blouse 1.03, waistband of cycling shorts at 200 cm 1.83). Rest: at most 1.00 s, after the sliders 1.02 s once (tank and shorts, 150 cm).
-- **Worse than before:** T-shirt and jeans at 200 cm show skin at the armhole, 0.03 → 0.15 % in a walk and 0.24 → 0.30 % after a stop. The dress shows more in push-ups, 0.71 → 0.81 %.
-  Short and loose tops swing less, because they are held at the chest: crop top 2.5 → 0.8 cm, hoodie 3.0 → 1.4 cm. With sweater and jacket that is 8 of 39 runs below three quarters of the swing before, which the check counts as broken. The dress still swings 9.3 cm (9.6).
-  More of the cloth lies inside the body before the skin gives way: 1.1 → 1.5 % on average, T-shirt and jeans 1.26 → 2.85, sweater 0.09 → 1.37, hoodie 0.39 → 1.95 (`tools/physics.mjs`).
+- **Part:** the check (`tools/drawn.mjs`), `cloth/give.js` and `cloth/layers.js` are new. `mesh.c`, `posed.js`, `human.js`, `cloth/engine.js`, `client.js` and `worker.js` are extended, the cloth solver is as it was.
+- **What changed:** Shoulders, chest and waistbands are pulled harder towards the place where the bones carry them, and may not go further from it than 0.6 to 0.9 cm. Hoodie and sweater are pulled more gently at the chest. Waistbands hang on the pelvis alone, no longer on the thighs.
+  Skin gives way: for every picture each point of the skin near cloth looks along its normal for the cloth that is drawn, and is drawn just below it. In the same way a garment gives way to the one worn over it, by at most 4 cm, a waistband by 0.3.
+- **The check counts differently than in the first round.** Bare legs that have no shirt over them when the person stands lie on top of the shirt in a push-up or squat and press into it. They were never under it, so they are listed by themselves and have no limit. The "before" columns still have them in the count.
+  With this rule the first round would have had less in push-ups too: dress 0.12 (0.50 on top), blouse 0.07 (0.46), tank and shorts 0.03 (0.26), long sleeves 0.04 (0.44), dress and cardigan 0.07 (0.82). Against that only the dress is better now. For the others more is through or the same, and two to four times as much of the legs lies on top of blouse, tank and long sleeves, because legs no longer give way to a shirt.
+- **The limits are not reached:** at most 0.1 % of the visible skin through cloth, 0.5 cm deep, fitted parts 1 cm off, hems at rest after 1 s. Every one of the 42 runs still breaks at least one of them, before and after the sliders were moved to both ends and back.
+  Depth is broken in all of them, by single points of up to 4 cm, which is as far as the check looks. Without push-ups 28 of 42 runs keep both limits for skin, after the sliders 30. Share: 10 of 42 runs over, after the sliders 18. Fitted parts: 4 over, after the sliders 5 (waistband of cycling shorts at 200 cm 1.92, chest of a cardigan over a dress 1.16, blouse 1.07). Rest: at most 1.00 s.
+  Results differ from run to run: the coat had 0.24 and, after the sliders, 1.43 % in the first round, 0.70 and 0.25 now. The 0.43 % of the crop top is a thigh in wide trousers at 200 cm after a stop, 0.8 cm deep. It was 0 in the first round and 0 to 0.12 in other runs.
+- **Garments through each other in a squat,** at 172 cm, how much of the inner one is out through the outer one, mean and worst step: dress and cardigan 3.8 → 2.0 and 18 → 9 %, T-shirt, jeans and jacket 7.0 → 4.7 and 24 → 16 %. In push-ups single steps still reach 73 %, and 100 % after the sliders, under tight and short tops, where little of the inner piece is left to see. Where a hem buckles into itself it still flickers: nothing keeps a garment out of itself when it is drawn.
+- **Worse than before:** short and loose tops swing less, because they are held at the chest: crop top 2.5 → 1.0 cm, hoodie 3.0 → 2.1, jacket 3.0 → 1.8. 6 of 42 runs are below three quarters of the swing before, which the check counts as broken. More swing at the crop top lets the chest slide more than 1 cm.
   Necklines sit up to 0.4 → 0.6 cm aside (`tools/fit.mjs 40`), the tight top is drawn less evenly in a walk, 1.5 → 2.0 times the bones (`tools/even.mjs`), and 7 → 8 of 42 cases show skin while a slider is dragged, none after letting go (`tools/through.mjs`).
-- **What it costs:** a step of the physics thread takes at most 1.8 % longer. But the skin step runs on the main thread and takes 4.0 ms per picture for T-shirt and jeans, 7.6 with a jacket and 10.3 for the dress, of 16.7 there are at 60 pictures a second. It has to become faster or move to a thread or the graphics card before this is merged.
-- **Better or the same:** hems hang at most 7.8 → 4.4 % aslant, limbs outside their clothes 6.1 → 5.8 % (`tools/inside.mjs`), necklines moved 1.7 → 1.0 cm, the dress is drawn more evenly in a run, 3.8 → 3.1 times the bones. `head`, `knock`, `ground` and `begin` print the same, line for line. `tools/app.mjs`, `tools/tight.mjs` and `tools/gpu.mjs … quick` pass.
-- **Not tested:** the whole of `tools/gpu.mjs`, and the time of the skin step on other computers. `mesh.bin` was built with another version of clang than before (`@yowasp/clang`).
+- **What it costs:** the skin step on the main thread takes 1.5 to 1.9 ms per picture for T-shirt and jeans (4.0 in the first round), 2.7 to 3.0 with a jacket (7.6) and 2.8 to 3.1 for the dress (10.3). Garments giving way add 1.4 to 4.6 % to a step of the physics thread, most with a coat, on top of at most 1.8 % in the first round. Together that can be more than the 5 % that were allowed.
+- **Better or the same:** hems hang at most 7.8 → 4.4 % aslant, limbs outside their clothes 6.1 → 5.8 % (`tools/inside.mjs`), the dress is drawn more evenly in a run, 3.8 → 3.1 times the bones. `head`, `knock`, `ground` and `begin` print the same, line for line. `tools/app.mjs`, `tools/tight.mjs` and `tools/gpu.mjs … quick` pass.
+- **Not tested:** the whole of `tools/gpu.mjs`, and the times on other computers. `mesh.bin` was built with another version of clang than before (`@yowasp/clang`).
 
 ### Clothes and hair get their steps in time, and never one long step
 
@@ -562,7 +564,7 @@ node tools/begin.mjs                     # every action begun while standing, wa
 node tools/hands.mjs                     # push-up, downward dog, sun salutation: do thumbs, palms and fingers lie on the floor, for 18 bodies and hands?
 node tools/even.mjs                      # are clothes drawn at the moment of the body, at 45 pictures a second as at 60? Compared with the bones alone
 node tools/intime.mjs                    # do clothes and hair get their steps in time, and never a long one? Opens a visible Chrome; `table` or `slow` for one half of it
-node tools/drawn.mjs                     # does skin come through clothes, and do they stay with the body? 13 outfits, 3 bodies, 5 movements, 35 to 40 minutes; `quick` for two
+node tools/drawn.mjs                     # does skin come through clothes, and do they stay with the body? 14 outfits, 3 bodies, 5 movements, 35 to 40 minutes; `quick` for two
 node tools/tight.mjs                     # does skin come through tight shorts in a walk and a run? Two women and two men, 150 to 200 cm
 node tools/poses.mjs                     # nine poses set with the handles: do they come to rest?
 node tools/clothes.mjs                   # clothes that go together and what the editor offers

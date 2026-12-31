@@ -2,7 +2,7 @@
 import { ClothEngine } from './engine.js';
 let E = null, wait = Promise.resolve();
 const does = {
-  async init({ wasm, topo }) { const { instance } = await WebAssembly.instantiate(wasm, {}); E = new ClothEngine(instance.exports); E.body(topo); },
+  async init({ wasm, mesh, topo }) { const { instance } = await WebAssembly.instantiate(wasm, {}), two = await WebAssembly.instantiate(mesh, {}); E = new ClothEngine(instance.exports, two.instance.exports); E.body(topo); },
   person({ who }) { E.person(who); },
   cfg({ cfg }) { Object.assign(E.cfg, cfg); },
   wear({ list }) { return E.wear(list); },
