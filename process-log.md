@@ -18,6 +18,36 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### Hair hangs and swings as one body, not finished
+
+In a run the hair was in another place at every stride, and tips shot off the back at up to 357 cm/s. That is gone. A few guides still swing on after a turn of the head, and hair still goes through skin and cloth at single guides, on a collar at many. "Before" is commit `9d950cf`. Measured by the new `tools/swing.mjs`, on a woman and a man of the size they start with, 60 steps a second; first number woman, second man. **Bold** is over the limit.
+
+| ![A stride of a run in eight moments. Before, above: the hair stands off the back in a fan of single strands. Now it stays together on the back](docs/media/hair-in-motion.jpg) |
+| :---: |
+| One stride of a run in eight moments, before above, now below |
+
+| Before → now | Differs from the stride before, walk (0.10) | Run (0.20) | Fastest tip, walk, cm/s (60) | Run (200) | At rest after a stop, s (1.5) | After a turn of the head (1.5) | Swings, at most (2) | Through skin, cm (0.3) | Through cloth, cm (0.3) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Long | 0.06, 0.09 → 0.04, 0.07 | **0.46, 0.52** → 0.09, 0.11 | 59, **134** → 36, 49 | **279, 351** → 115, 106 | **1.73**, 1.50 → 0.25, 0.22 | **1.53, 1.58** → 0.60, 0.63 | **4, 5** → **5**, 2 | **9.2, 8.3** → **0.61, 0.56** | **2.4, 2.4** → **1.7, 1.5** |
+| Waves | **0.10, 0.12** → 0.05, 0.07 | **0.45, 0.43** → 0.09, 0.11 | **207, 175** → 40, 59 | **304, 255** → 109, 102 | **2.00, 1.53** → 0.52, 0.52 | **2.13**, 1.25 → **2.05**, 0.90 | **4, 5** → **6**, 1 | **7.6, 7.4** → **0.48**, 0.21 | **1.2, 1.7** → 0.14, 0.02 |
+| Bob | 0.02, 0.08 → 0.03, 0.08 | 0.08, 0.09 → 0.07, 0.09 | 35, 47 → 31, 41 | 156, 141 → 89, 88 | 1.20, 1.27 → 0.15, 0.23 | 1.17, 1.30 → 0.57, 0.35 | **5, 5** → **3, 3** | **0.44, 0.45** → **0.41, 0.35** | 0 → 0 |
+| Pony | 0.04, 0.08 → 0.03, 0.07 | 0.17, 0.11 → 0.07, 0.08 | 25, 20 → 21, 20 | 142, 130 → 65, 62 | **1.60, 1.72** → 0.17, 0.15 | 0.92, 0.35 → 0.25, 0.30 | 2, **8** → 1, 1 | 0 → 0 | 0 → 0 |
+| Long, on a coat, a jacket | **0.11, 0.13** → 0.06, 0.09 | **0.47, 0.49** → 0.12, 0.12 | **135, 93** → 36, 40 | **310, 256** → 106, 108 | **1.93, 1.60** → 0.63, **1.78** | **2.12, 2.05** → 0.77, **2.10** | **9, 12** → **7, 10** | **8.3, 7.5** → **0.55, 0.34** | **3.1, 5.5** → **2.7, 2.0** |
+
+- **Part:** the hair solver (`hair.c`) and `physics.bin`, `hair/engine.js`, one line each in `cloth/engine.js` and `human.js`. `core.c` notes where each garment begins; the cloth solver is as it was. New: `tools/swing.mjs`
+- **What changed:** What lay too deep in skin or cloth was put right within 1/600 s, and that counted as speed: a centimetre was 600 cm/s. Now it is lifted out without gaining speed, at most 0.3 cm a step. Guides are drawn to their neighbours inside the small steps, before contact, no longer by mixing the finished picture. Contact follows whole garments, so hair knows whether it lies on a collar or hangs inside of it.
+  When head, body and wind are still, hair sticks to itself and to the shoulder within half a second. A bun follows the head on a damped spring: 2 mm in a walk, 6 mm in a run, trembling by at most 0.4 mm. It was rigid.
+- **Hair still moves:** 95 of 100 readings of the tips are below 12 to 16 cm/s in a walk and 35 to 54 in a run (before 12 to 16 and 44 to 65; asked for at least 8 and 30). That is how the goal was measured at the start. Counted the other way, the speed that 95 of 100 guides reach at some moment, a bob has 4 and 18 cm/s, before 4 and 17: short hairs at its edge are held. Hair on a collar has 27 for the man, waves 28.
+- **It lifts less in a run.** Long hair stood off the back in most moments before, partly because it was shot off. Now it lies on the back and only the ends lift. The goal asks for hair that swings up and falls back once per step; that is not there yet.
+- **What it costs:** 0.22 to 0.51 ms more per step, with a coat 0.68 (long hair 2.5 → 3.0 ms). Allowed was 1 ms
+- **Still open,** 22 limits broken against 68 before:
+  1. Hair on a collar goes through coat and jacket, 159 of 460 guides for the woman and 83 for the man at some moment, most of them tips in front of the shoulders and guides at the nape.
+  2. At 150 cm single tips go further through a tank top than before: woman 2.8 → **7.6** cm, man 2.4 → **4.1**, though fewer guides do (36 → 6, 31 → 12). At 200 cm it is better: 1.7 → 0.23.
+  3. After a quick turn of the head a few guides swing 3 to 10 times or creep for two seconds, mostly between neck, ear and shoulder. At 200 cm rest is reached after 2.08 s, as before.
+  4. Guides that grow at the nape are pressed 0.4 to 0.6 cm into the neck in a run, 1 to 17 of them. Keeping the straight pieces between two points further away was tried and changed nothing.
+- **The same, line for line:** `head`, `knock` and `ground`, `begin`. `tools/hair.mjs` passes
+- **Not tested:** `tools/gpu.mjs`, `tools/drawn.mjs`, and the time a step takes on other computers
+
 ### Clothes stay with the body, not finished
 
 Shoulders, chest and waistband slid over the body, up to 5.5 cm in a run and 8.3 cm in push-ups, and skin came through the cloth. "Before" is commit `9a9f2e0`, "first round" is `448b41b`. Measured by the new `tools/drawn.mjs`: fourteen outfits on bodies of 150, 172 and 200 cm, the worst step of the worst body. **Bold** is over the limit.
@@ -579,6 +609,7 @@ node tools/clothes.mjs                   # clothes that go together and what the
 node tools/physics.mjs                   # cloth and hair on moving bodies, with numbers
 node tools/fit.mjs 40                    # dresses 40 random people and checks the fit
 node tools/inside.mjs 10 20              # is every arm still in its sleeve? Ten random people move for 20 seconds each
+node tools/swing.mjs                    # does hair hang, swing and come to rest as one body? 5 styles and a collar, a woman and a man, about 6 minutes; names of styles for less
 node tools/hair.mjs                      # is every strand of every hairstyle drawn, lit and as long as it was combed?
 node tools/nedo.mjs                      # the neural solver: its gradients, and a dressed person who walks (needs WebGPU)
 node tools/marks.mjs work/own 0 200      # pictures for learning to read photos; pipeline/marks.py says how it goes on

@@ -22,7 +22,7 @@ EXPORT(body_pose) void body_pose(const f32 *bones, i32 nj, f32 c, f32 s, f32 X, 
   if (B.fresh) { for (i32 i = 0; i < B.nv * 4; i++) B.Q[i] = P[i]; B.fresh = 0; }
   for (i32 i = 0; i < B.nt * 3; i += 3) { u32 a = B.tri[i] * 4, b = B.tri[i + 1] * 4, g = B.tri[i + 2] * 4; v4 A = ld(P + a), n = cross(sub(ld(P + b), A), sub(ld(P + g), A)); st(N + a, add(ld(N + a), n)); st(N + b, add(ld(N + b), n)); st(N + g, add(ld(N + g), n)); }
   for (i32 i = 0; i < B.nv; i++) st(N + i * 4, norm3(ld(N + i * 4)));
-  B.speed = sqrtf_(sp2); B.n = B.nv;
+  B.speed = sqrtf_(sp2); B.n = B.nv; B.lays = 0;
 }
 // Clothes get part of a walk or a turn for free, as if the air came along. The skin of a frame ago is moved in the same way, so that
 // body and cloth stay in step and only the rest of the motion has to be simulated.
@@ -31,7 +31,7 @@ EXPORT(body_carry) void body_carry(f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy,
 EXPORT(body_fresh) void body_fresh(void) { B.fresh = 1; }
 EXPORT(body_speed) f32 body_speed(void) { return B.speed; }
 // a finished garment becomes part of what the next one lies on
-void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, const u8 *si, const f32 *sw, i32 n) { for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = home[i] == 1 ? 8 : home[i] == 2 ? 9 : 7; f32 w = 0; for (i32 j = 0; j < 4; j++) if (B.leg[si[i * 4 + j]]) w += sw[i * 4 + j]; B.low[k] = w > .5f; } }
+void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, const u8 *si, const f32 *sw, i32 n) { if (B.lays < 8) B.lay[B.lays++] = B.n; for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = home[i] == 1 ? 8 : home[i] == 2 ? 9 : 7; f32 w = 0; for (i32 j = 0; j < 4; j++) if (B.leg[si[i * 4 + j]]) w += sw[i * 4 + j]; B.low[k] = w > .5f; } }
 // put the points, as they are at the fraction a of this frame, into the grid
 void body_slice(f32 a) {
   f32 x0 = 1e9f, y0 = 1e9f, z0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z1 = -1e9f; v4 A = sp(a);

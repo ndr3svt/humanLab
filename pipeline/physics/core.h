@@ -53,6 +53,7 @@ typedef struct {
   f32 *P, *Q, *N;        // now, one frame ago, normals now
   f32 *S;                // where the points are at the end of the current slice of the frame
   i32 *at, *id, *where; f32 *sx, *sy, *sz; u8 *sl;      // the same points sorted by grid cell; at[c] is where cell c begins
+  i32 lays, lay[8];      // garments put on so far, and the first point of each
   i32 cells, gx, gy, gz; f32 ox, oy, oz;
   f32 speed;             // farthest any skin point moved during this frame
   f32 col[128 * 16];     // joint matrices in the world, as columns
