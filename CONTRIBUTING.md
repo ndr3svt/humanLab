@@ -48,7 +48,9 @@ Newest first, at the top of "What changed" in [`process-log.md`](process-log.md)
 
 ## Issues and pull requests
 
-Both are welcome on [GitHub](https://github.com/ndr3svt/humanLab/issues).
+Both are welcome on [GitHub](https://github.com/ndr3svt/humanLab/issues). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Security problems go through the [private form](SECURITY.md) instead, and barriers for people with disabilities are described in
+[ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 - **Issues:** say what you expected and what happened, with browser, system and graphics card. Add the recipe if it is about how
   someone looks, and say whether `?b=gl` changes anything.

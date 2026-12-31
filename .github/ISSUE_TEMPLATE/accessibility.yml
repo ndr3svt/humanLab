@@ -1,0 +1,32 @@
+name: Accessibility barrier
+description: Something you cannot reach, read, hear or operate.
+labels: [accessibility]
+body:
+  - type: dropdown
+    id: version
+    attributes:
+      label: Version
+      options:
+        - Living body (/living/)
+        - Realism (/realism/)
+        - Quiet white (/airy/)
+        - First version (/)
+        - Story (/story/)
+        - My own copy of the code
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What did you want to do, and what got in the way?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Browser, system and assistive technology
+      placeholder: Firefox 146, Windows 11, NVDA
+  - type: textarea
+    id: better
+    attributes:
+      label: What would work for you?

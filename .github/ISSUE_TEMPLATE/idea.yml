@@ -1,0 +1,30 @@
+name: An idea or a better part
+description: Extend a part, propose to replace one, or build something on top.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The guidelines are in [CONTRIBUTING.md](https://github.com/ndr3svt/humanLab/blob/main/CONTRIBUTING.md). In short, everything runs in the browser, and better has to be shown.
+  - type: input
+    id: part
+    attributes:
+      label: Which part?
+      placeholder: Skin, hair, clothes, muscles, motion, editor, an application ...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would be better, and how?
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: How could one see or measure that it is better?
+      description: The same picture or the same number, before and after.
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Projects, open source research or papers, with links and licences.

@@ -1,0 +1,46 @@
+name: Something is wrong
+description: It breaks, jitters, tears, or looks or moves in a way it should not.
+labels: [bug]
+body:
+  - type: dropdown
+    id: version
+    attributes:
+      label: Version
+      options:
+        - Living body (/living/)
+        - Realism (/realism/)
+        - Quiet white (/airy/)
+        - First version (/)
+        - Story (/story/)
+        - My own copy of the code
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the steps that lead there. A picture or a short clip helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Browser, system and graphics card
+      placeholder: Chrome 143, Windows 11, GeForce RTX 3060
+    validations:
+      required: true
+  - type: dropdown
+    id: webgl
+    attributes:
+      label: Does it also happen with WebGL 2?
+      description: Add ?b=gl to the address and try again.
+      options:
+        - Not tried
+        - "Yes"
+        - "No"
+  - type: textarea
+    id: recipe
+    attributes:
+      label: Recipe
+      description: If it is about how someone looks. Light tab, at the bottom, Copy.
+      render: json
