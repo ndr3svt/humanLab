@@ -47,3 +47,46 @@ EXPORT(mesh_curve) void mesh_curve(i32 k, i32 g) {
 EXPORT(mesh_keep) void mesh_keep(i32 k) { Mesh *q = m + k; for (i32 i = 0; i < q->n; i++) { v4 n = ld(q->N + i * 4); q->area[i] = sqrtf_(dot3(n, n)); q->tight[i] = 1.f; } }
 // one entry for every corner of the texture map, as it goes to the graphics card. The length of a normal tells how far the skin is stretched there
 EXPORT(mesh_split) void mesh_split(i32 k, i32 tuck) { Mesh *q = m + k; for (i32 i = 0; i < q->r; i++) { u32 v = q->vm[i] * 3; v4 p = ld3(q->cur + v), n = ld3(q->nrm + v); if (tuck) p = add(p, ld3(q->tuck + v)); if (q->area) n = mul(n, sp(q->tight[v / 3])); st3(q->op + i * 3, p); st3(q->on + i * 3, n); } }
+// ---- Skin gives way to the clothes (site/js/cloth/give.js, in an instance of its own). A point of the skin looks along its normal for the cloth that lies over it, and where that is further in than the skin, the skin is
+// drawn further in too. Which triangle it met last is remembered for every piece: from there it is only a few triangles, from neighbour to neighbour, to the one it meets now.
+typedef struct { i32 n, nt; u32 *tri; i32 *side; u8 *si; f32 *sw, *v0, *v1, *x; i32 *when; } Piece;       // side: the neighbour across each edge, or -1; v0, v1: the two states the picture lies between, eight numbers a point; x: where the point is in this picture, worked out when it is first asked for
+static Piece G[4]; static f32 K[2][128 * 12]; static i32 now;
+EXPORT(give_piece) i32 *give_piece(i32 k) { return (i32 *)(G + k); }
+EXPORT(give_bones) f32 *give_bones(i32 i) { return K[i]; }
+IN v4 spot(Piece *c, u32 i, f32 w) {
+  f32 *x = c->x + i * 4; if (c->when[i] == now) return ld(x); c->when[i] = now; v4 o = sp(0); for (i32 s = 0; s < 2; s++) { f32 u = s ? w : 1.f - w; if (u <= 0.f) continue; v4 r[3] = { sp(0), sp(0), sp(0) }, p = wasm_f32x4_replace_lane(ld((s ? c->v1 : c->v0) + i * 8), 3, 1.f); for (i32 j = 0; j < 4; j++) { f32 t = c->sw[i * 4 + j]; if (t == 0.f) continue; const f32 *b = K[s] + c->si[i * 4 + j] * 12; v4 W = sp(t); for (i32 q = 0; q < 3; q++) r[q] = add(r[q], mul(W, ld(b + q * 4))); } o = add(o, mul(by(r, p), sp(u))); }
+  st(x, o); return o;
+}
+// from triangle t of a piece to the one that the line from p along u meets: on across the edge the line lies farthest outside of, or another one that leads there. Returns 1 if there is one that faces the way the skin does, more than edge on, and
+// how far out it lies in s. At the rim of the piece it ends, and the search begins there the next time
+static i32 meets(Piece *g, i32 *at, v4 p, v4 u, f32 w, f32 *s) {
+  i32 t = *at, was = -1; for (i32 go = 0; go < 160; go++) {
+    const u32 *T = g->tri + t * 3; v4 a = sub(spot(g, T[0], w), p), b = sub(spot(g, T[1], w), p), d = sub(spot(g, T[2], w), p); f32 e[3] = { dot3(u, cross(a, b)), dot3(u, cross(b, d)), dot3(u, cross(d, a)) }, f = e[0] + e[1] + e[2] < 0.f ? -1.f : 1.f, low = -1e-5f; i32 to = -1, off = 0;
+    for (i32 j = 0; j < 3; j++) if (e[j] * f < -1e-5f) { off = 1; i32 z = g->side[t * 3 + j]; if (z >= 0 && z != was && e[j] * f < low) { low = e[j] * f; to = z; } }
+    if (!off) { *at = t; if (f < 0.f) return 0; v4 h = cross(sub(b, a), sub(d, a)); f32 c = dot3(u, h); if (c * c < .01f * dot3(h, h)) return 0; *s = dot3(a, h) / c; return *s < 9.f && *s > -9.f; }
+    if (to < 0) { *at = t; return 0; } was = t; t = to; } return 0;
+}
+// The same without a hint: of every 23rd triangle of the piece the three that face the same way and lie nearest to the line, and from each of them on foot
+static i32 seek(Piece *g, i32 *at, v4 p, v4 u, f32 w, f32 *s) {
+  f32 near[3] = { 60.f, 60.f, 60.f }; i32 to[3] = { -1, -1, -1 }; for (i32 t = 0; t < g->nt; t += 23) { const u32 *T = g->tri + t * 3; v4 X = spot(g, T[0], w), a = sub(X, p); f32 l = dot3(a, u), e = dot3(a, a) - .8f * l * l; if (l > 4.f || l < -10.f || e >= near[2]) continue; if (dot3(u, cross(sub(spot(g, T[1], w), X), sub(spot(g, T[2], w), X))) <= 0.f) continue; i32 q = 2; for (; q > 0 && e < near[q - 1]; q--) { near[q] = near[q - 1]; to[q] = to[q - 1]; } near[q] = e; to[q] = t; }
+  for (i32 q = 0; q < 3 && to[q] >= 0; q++) if (meets(g, to + q, p, u, w, s) && *s < 2.5f) { *at = to[q]; return 1; } return 0;
+}
+// n points of mesh k, for each four remembered triangles (at), whether it met them (met), its neighbours on the skin (near, up to six) and how far it may give way (most): cloth that is further in than that belongs to another place, the chest behind an arm. w: how far the picture lies between the two states.
+// room: how far below the cloth skin is drawn. out: how far along the normal each point goes in, on top of its tuck, in the straight pose. A point that has lost the cloth, in a fold or because a hem slid off it, asks the points
+// around it where they have it, and looks where it lay when the clothes were sewn (sewn). If that is no help and it was covered then, all of the clothes are searched, for two dozen points a picture; one that has none by itself and stands among points that do goes as far in as they do, or it would stick out between them
+EXPORT(give) void give(i32 k, i32 n, i32 *at, const i32 *sewn, u8 *met, const i32 *near, const f32 *most, f32 *out, f32 w, f32 room) {
+  static i32 turn[4]; Mesh *q = m + k; now++; i32 *any = (i32 *)met, lost = 0, seeks = 0, from = turn[k & 3]; for (i32 i = 0; i < n; i++) {
+    const i32 *by6 = near + i * 6; i32 *A = at + i * 4, some = any[i]; for (i32 j = 0; j < 6 && by6[j] >= 0; j++) some |= any[by6[j]]; if (!some && (A[0] & A[1] & A[2] & A[3]) < 0) { out[i] = 0.f; continue; }
+    v4 r[3]; blend(q, i, r); v4 N = ld3(q->nrm + i * 3), T = ld3(q->tuck + i * 3), p = by(r, wasm_f32x4_replace_lane(add(ld3(q->cur + i * 3), T), 3, 1.f)), u = by(r, xyz(N)); f32 L = sqrtf_(dot3(u, u)) + 1e-9f, need = -1e9f, cap = most[i] + dot3(T, N) * L; i32 found = 0; u = mul(u, sp(1.f / L));
+    for (i32 c = 0; c < 4; c++) {
+      Piece *g = G + c; if (!g->nt) continue; f32 s = 99.f, z; if (A[c] >= 0 && meets(g, A + c, p, u, w, &z) && room - z < cap) s = z;
+      // cloth a hand's breadth further out may be the other leg's: is there any nearer?
+      for (i32 j = 0; s > 3.f && j < 7; j++) { i32 t = j < 6 ? by6[j] >= 0 && met[by6[j] * 4 + c] ? at[by6[j] * 4 + c] : -1 : sewn[i * 4 + c]; if (t >= 0 && meets(g, &t, p, u, w, &z) && room - z < cap && z < s) { s = z; A[c] = t; } }
+      met[i * 4 + c] = s < 99.f; if (s < 3.f) found = 1; if (s < 99.f) need = maxf(need, room - s);
+    }
+    if (!found && dot3(T, T) > 0.f && ++lost > from && seeks < 24) { seeks++; for (i32 c = 0; c < 4; c++) { f32 s; if (G[c].nt && seek(G + c, A + c, p, u, w, &s) && room - s < cap) { met[i * 4 + c] = 1; need = maxf(need, room - s); } } }
+    f32 x = need; out[i] = x > 0.f ? x / L : 0.f;
+  }
+  turn[k & 3] = from + 24 < lost ? from + 24 : 0;
+  for (i32 go = 0; go < 2; go++) for (i32 i = 0; i < n; i++) { f32 sum = 0.f; i32 c = 0, lost = 0; for (i32 j = 0; j < 6 && near[i * 6 + j] >= 0; j++) { i32 o = near[i * 6 + j]; if (any[o]) { c++; sum += out[o]; } if (any[o] & ~any[i]) lost++; } if (lost > 1 && sum > out[i] * (f32)c) out[i] = sum / (f32)c; }
+}

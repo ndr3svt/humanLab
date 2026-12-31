@@ -17,6 +17,7 @@ import { Fine, spread } from './fine.js';
 import { Flesh } from './flesh.js';
 import { Effort } from './effort.js';
 import { Clothes } from './cloth/client.js';
+import { Give } from './cloth/give.js';
 import { LIMB, restNormals } from './cloth/collider.js';
 import { clothUniforms } from './cloth.js';
 import { Posed } from './posed.js';
@@ -49,7 +50,7 @@ export class Human {
     this.buf = async f => inflate(await bytes(this.base + f));
     const D = this.D = {}, X = this.X = {};
     await Promise.all([...Object.entries(files).map(async ([k, f]) => { D[k] = unpack(await this.buf(f)); tick(); }), ...Object.entries(img).map(async ([k, f]) => { X[k] = await loadTex(this.base + f, { repeat: /iris|jersey|denim|noise/.test(k) }); tick(); }), this.buf('mesh.bin').then(async b => { this.posing = await Posed.load(b); })]);
-    this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); this.motion.touch = () => touch(this.rig, this.clothes.col, LIMB); this.motion.inner = () => inner(this.rig, this.clothes.col, LIMB); this.motion.lay = () => lay(this); await this.clothes.set({});
+    this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); { const x = await this.posing.bare(); this.give = new Give(this, () => x); } this.motion.touch = () => touch(this.rig, this.clothes.col, LIMB); this.motion.inner = () => inner(this.rig, this.clothes.col, LIMB); this.motion.lay = () => lay(this); await this.clothes.set({});
   }
   // the meshes come first: their numbers move into the memory of the module that works on them, and everything built afterwards finds them there
   make() { const D = this.D; hairline(D.head); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.arms.feels = this.fine.feels = true; this.skins = []; }
@@ -268,7 +269,7 @@ export class Human {
     for (const j of joins) j(); if (B.shown !== 0) { this.fine.update(); this.fine.normals(); } if (!skipHead || B.shown) this.headPart.upload(); if (A.shown !== 0) this.armPart.upload(); if (B.shown !== 0) this.bodyPart.upload(); if (foot) this.feetPart.upload();
     for (const k in G) if (!skip(k)) G[k].m.update(act);
     if (G.feet && !skip('feet')) { G.feet.m.normals(); G.feet.upload(); }
-    if (this.led) this.clothes.follow(this.clock.shown); else this.clothes?.step(this.dt || 0);
+    if (this.led) this.clothes.follow(this.clock.shown); else this.clothes?.step(this.dt || 0); this.give?.run();
     const w = (a, b) => Math.max(E[a], E[b]); this.u.wrinkle.value.set(w(66, 67) * .8 + w(22, 23) * .7, w(0, 1) + w(60, 61) * .6, w(4, 5) * .9 + w(12, 13) * .15 + w(28, 29) * .3, w(32, 33) * .75 + w(58, 59) * .8 + w(70, 71) * .4 + E[8] * .4);
     this.dt = 0;
     const hm = this.boneMatrix(r.J.c_head), D = this.D.head; this.headM = hm; this.stage.camera.updateMatrixWorld();

@@ -2,7 +2,7 @@
 // A mesh that is taken in keeps its arrays (cur, nrm, outP ...), only that they now lie in the memory of the module, so everything else reads and writes them as before.
 const FIELDS = ['n', 'r', 'nt', 'ne', 'nl', 'base', 'cur', 'nrm', 'P', 'M', 'N', 'si', 'sw', 'tri', 'vm', 'op', 'on', 'tuck', 'cst', 'ci', 'cd', 'cs', 'est', 'ei', 'ed', 'es', 'ea', 'eb', 'rim', 'relief', 'live', 'uw', 'ui', 'cage', 'area', 'tight'], AT = Object.fromEntries(FIELDS.map((k, i) => [k, i]));
 export class Posed {
-  static async load(buf) { const mod = await WebAssembly.compile(buf); return async (...meshes) => new Posed((await WebAssembly.instantiate(mod, {})).exports, meshes); }
+  static async load(buf) { const mod = await WebAssembly.compile(buf), take = async (...meshes) => new Posed((await WebAssembly.instantiate(mod, {})).exports, meshes); take.bare = async () => (await WebAssembly.instantiate(mod, {})).exports; return take; }
   constructor(x, meshes) {
     this.x = x; const all = [], jobs = meshes.map((m, k) => { const want = {}, d = m.d, T = m.T, w = (key, K, n, from) => { const o = { K, n, from }; want[key] = o; all.push(o); }, n = m.n, r = m.r, tri = m.triAll || m.tri; w('cur', Float32Array, n * 3, m.cur); w('nrm', Float32Array, n * 3, m.nrm); w('P', Float32Array, n * 4); w('M', Float32Array, n * 12); w('N', Float32Array, n * 4); if (m.feels) { w('area', Float32Array, n); w('tight', Float32Array, n, new Float32Array(n).fill(1)); } w('si', Uint8Array, n * 4, d.si); w('sw', Float32Array, n * 4, Float32Array.from(d.sw, v => v / 65535)); w('tri', Uint32Array, tri.length, tri);
       if (m.outP !== m.cur) { w('vm', Uint32Array, r, d.vmap); w('op', Float32Array, r * 3); w('on', Float32Array, r * 3); w('tuck', Float32Array, n * 3); }
