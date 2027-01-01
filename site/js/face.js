@@ -13,7 +13,7 @@ export const EMOTIONS = {
 };
 const VIS = [{ jawDrop: .32, lowerLipDepressor: .25 }, { lipPucker: .55, jawDrop: .12, lipFunneler: .25 }, { lipStretcher: .3, jawDrop: .10, lowerLipDepressor: .3, upperLipRaiser: .1 }, { lipPressor: .45, lipsToward: .3 }, { jawDrop: .20, lipFunneler: .35 }, { jawDrop: .08, lipSuck_LB: .5, lipSuck_RB: .5, upperLipRaiser: .12 }, { jawDrop: .15, lipCornerPuller: .15, lowerLipDepressor: .15 }].map(expand);
 export class Face {
-  constructor(seed = 1) { this.t = 0; this.r = (() => { let s = seed * 9301 + 49297; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(); this.base = new Float32Array(72); this.user = new Float32Array(72); this.extra = new Float32Array(72); this.out = new Float32Array(72); this.emo = { neutral: 1 }; this.target = 'neutral'; this.blink = 0; this.nextBlink = 1.5; this.bt = -1; this.sac = [0, 0]; this.nextSac = 1; this.gaze = [0, 0]; this.want = [0, 0]; this.talk = 0; this.vis = new Float32Array(72); this.nextVis = 0; this.vt = 0; this.gst = [0, 0]; this.emoE = Object.fromEntries(Object.entries(EMOTIONS).map(([k, v]) => [k, expand(v.face)])); this.auto = true; this.strength = 1; }
+  constructor(seed = 1) { this.lids = [1, 1]; this.t = 0; this.r = (() => { let s = seed * 9301 + 49297; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(); this.base = new Float32Array(72); this.user = new Float32Array(72); this.extra = new Float32Array(72); this.out = new Float32Array(72); this.emo = { neutral: 1 }; this.target = 'neutral'; this.blink = 0; this.nextBlink = 1.5; this.bt = -1; this.sac = [0, 0]; this.nextSac = 1; this.gaze = [0, 0]; this.want = [0, 0]; this.talk = 0; this.vis = new Float32Array(72); this.nextVis = 0; this.vt = 0; this.gst = [0, 0]; this.emoE = Object.fromEntries(Object.entries(EMOTIONS).map(([k, v]) => [k, expand(v.face)])); this.auto = true; this.strength = 1; }
   setEmotion(n, strength = 1) { if (EMOTIONS[n]) { this.target = n; this.strength = strength; } }
   // want: [yaw, pitch] of the gaze target relative to the head, radians
   update(dt, want = [0, 0]) {
@@ -39,7 +39,7 @@ export class Face {
     // speech: rhythm of visemes inside phrases
     if (this.talk > .01) { if ((this.nextVis -= dt) < 0) { const phrase = Math.sin(t * .9) + .5 * Math.sin(t * 2.3) > -.75; this.vis = phrase ? VIS[Math.floor(this.r() * VIS.length)] : null; this.nextVis = .075 + this.r() * .10; this.va = .6 + this.r() * .6; } this.vc ||= new Float32Array(72); const q = 1 - Math.exp(-dt * 20); for (let i = 0; i < 72; i++) { this.vc[i] += ((this.vis ? this.vis[i] * this.va : 0) - this.vc[i]) * q; o[i] += this.vc[i] * this.talk; } const em = Math.max(0, Math.sin(t * 1.7) * Math.sin(t * .77)); o[66] += em * .3 * this.talk; o[67] += em * .3 * this.talk; o[22] += em * .25 * this.talk; o[23] += em * .25 * this.talk; }
     for (let i = 0; i < 72; i++) o[i] = Math.min(1.15, Math.max(0, o[i] + this.user[i] + this.extra[i] + (this.show ? this.show[i] : 0)));
-    for (const i of [12, 13]) { const e = o[i]; o[i] = Math.min(1, e + (1 - e) * b); } if (b > 0) { o[68] *= 1 - b; o[69] *= 1 - b; o[14] *= 1 - b * .8; o[15] *= 1 - b * .8; o[20] *= 1 - b; o[21] *= 1 - b; }
+    for (const i of [12, 13]) { const e = o[i]; o[i] = Math.min(1, e + (1 - e) * b) * this.lids[i - 12]; } if (b > 0) { o[68] *= 1 - b; o[69] *= 1 - b; o[14] *= 1 - b * .8; o[15] *= 1 - b * .8; o[20] *= 1 - b; o[21] *= 1 - b; }
     let fl = 0; for (const n in this.emo) fl += this.emo[n] * EMOTIONS[n].flush; this.flush = fl; return o;
   }
 }

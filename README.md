@@ -188,6 +188,7 @@ Every field is optional; what is missing comes from the default person, and numb
 | --- | --- |
 | `coef` | How this person differs from the average, in standard deviations. 0 to 44 are MHR's identity shapes: 0–19 body, 20–39 face, 40–44 hands; the editor's sliders solve for these. 45 to 76 are more shapes of the face, from scans of real people; so far only a face from a photo uses them |
 | `scale` | `height` in cm (145 to 205); `legs`, `arms`, `shoulders`, `hands`, `fingers`, `neck` from -1 to 1 |
+| `form` | What makes a body a woman's beyond its girths: `soft` (0 as scanned, 1 a woman's arms, shoulders, ribs and waist; up to 1.5), `bust` (0 to 2.5), `face` (0 as scanned, 1 a woman's forehead, brows, cheeks, nose, jaw and chin; up to 1.5; 0 for a face from a photo) |
 | `photo` | `true` if the face came from a photo: the person then always wears at least a T-shirt and trousers or a dress |
 | `skin` | `tone` (0.15 to 10), `redness`, `freckles`, `moles`, `stubble`, `oil`, `relief`, `veins`, `lips`, `sun`; `nippleOut`, `nippleUp` in cm move the nipples of a bare chest away from where this body has them |
 | `face` | How hard the edges of a face are: `edges` and `nose` from 0 (soft) to 2.2 (carved), `tip` of the nose from -1 (narrow) to 1 (broad), `holes` (nostrils) from 0 to 1.8 |
@@ -266,11 +267,12 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
   [this mirror](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D). **Modified:** simplified, fitted into the page's body, hung on its joints. The current version 4.0 is under
   [CC BY 4.0](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), without share-alike, but it lacks the muscles of belly, back and jaw. Strengths and levers after Holzbaur et al. 2005, Rajagopal et al. 2016, Murray et al. 1995 and Ackland et al. 2008, sharing after
   Crowninshield and Brand 1981.
-- Shoulder height and body size: [ANSUR II](https://www.openlab.psu.edu/ansur2/). Smooth fine mesh: curved PN triangles (Vlachos et al. 2001). Folds: Gabor noise (Lagae et al. 2009).
+- Shoulder height, body size and how women and men are built: [ANSUR II](https://www.openlab.psu.edu/ansur2/), measured by the US Army, public. Only straight lines fitted to it are in this repository (`tools/body.mjs`). Smooth fine mesh: curved PN triangles (Vlachos et al. 2001). Folds: Gabor noise (Lagae et al. 2009).
 - Tracking and photos: [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 with its Holistic and Face Landmarker models, Google, Apache 2.0.
 - Thirty-two of the face shapes: the most common differences between the faces of [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), Copyright USC Institute for Creative Technologies, MIT. **Modified.**
 - Test faces for reading photos, not part of this repository: [ara3d](https://www.npmjs.com/package/ara3d) (MIT) with MakeHuman data (CC0), and pictures of people who do not exist from
   [SFHQ](https://github.com/SelfishGene/SFHQ-dataset) by David Beniaguev (MIT).
+- How faces of women and men differ: [Matthews et al. 2023](https://doi.org/10.1111/joa.13866) (2,446 adults) and [Solazzo et al. 2026](https://doi.org/10.3390/diagnostics16050712) (342 adults).
 - Hairlines: [Nusbaum and Fuentefria 2009](https://tressless.com/research/female-hairline-patterns-study-pz6p) and [Park, five areas and five points](https://pmc.ncbi.nlm.nih.gov/articles/PMC4727698/) for women, [Kashiyama et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8367035) for women and men,
   [Sirinturk et al. 2017](https://link.springer.com/doi/10.1007/s00276-016-1771-1) for patterns along the forehead. Styles follow photographs of real hair, which are not part of this repository.
 - Cloth and hair in many small steps of equal length: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf) and [Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/) by Glenn Fiedler.

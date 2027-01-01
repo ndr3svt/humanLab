@@ -29,7 +29,7 @@ export class Photo {
   }
   solve(views) { const h = this.lab.human; this.places ||= new Places(h.head.d, h.ways, this.marks); return this.places.solve(views, this.lab.r.sex, P => h.asymWarp(P)); }
   // writes the face into a recipe. from: the face before; k: 0 that one, 1 the photo, beyond that a little more of what sets it apart from the average
-  into(r, k, from) { const a = this.found.coef, m = average(r.sex); r.coef = { ...r.coef }; for (const i of FACE) { const v = k <= 1 ? (from[i] || 0) + ((a[i] || 0) - (from[i] || 0)) * k : a[i] + (a[i] - m[i]) * (k - 1), o = round(clamp(v, -3.2, 3.2) * 1e3) / 1e3; if (o) r.coef[i] = o; else delete r.coef[i]; } r.sculpt = { ...r.sculpt }; delete r.sculpt.head; r.photo = true; }
+  into(r, k, from) { const a = this.found.coef, m = average(r.sex); r.coef = { ...r.coef }; for (const i of FACE) { const v = k <= 1 ? (from[i] || 0) + ((a[i] || 0) - (from[i] || 0)) * k : a[i] + (a[i] - m[i]) * (k - 1), o = round(clamp(v, -3.2, 3.2) * 1e3) / 1e3; if (o) r.coef[i] = o; else delete r.coef[i]; } r.form = { ...r.form, face: round((from.soft || 0) * max(0, 1 - k) * 100) / 100 }; r.sculpt = { ...r.sculpt }; delete r.sculpt.head; r.photo = true; }
   get lively() { return this.views.some(v => ['jawDrop', 'lipCornerPuller_L', 'lipPucker_L', 'eyesClosed_L'].some((n, i) => v.look.expr[EXPR.indexOf(n)] > [.12, .5, .5, .4][i])); }
   // skin, eyes and hair, as far as they could be read. Returns which
   colours(r) { const c = this.views[0].colours; if (c.skin) r.skin = { ...r.skin, tone: tone(c) }; if (c.iris) { const [a, b] = irises(c); r.eyes = { ...r.eyes, color: a, inner: b }; } const h = hair(c); if (h) r.hair = { ...r.hair, color: h, grey: 0 }; return [c.skin && 'skin', c.iris && 'eyes', h && 'hair'].filter(Boolean); }

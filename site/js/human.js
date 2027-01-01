@@ -30,6 +30,7 @@ import { FaceHair, ArmHair, hairUniforms } from './hair.js';
 import { Strands } from './hair/strands.js';
 import { Edits } from './hair/edits.js';
 import { V } from './hair/grow.js';
+import { shape, features } from './form.js';
 import { Hairline } from './hair/hairline.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
 import { Ways, SHAPES } from './ways.js';
@@ -82,12 +83,14 @@ export class Human {
   // neck thickness: a smooth widening around the neck's own axis, shared by skin and collar. The jaw, skull and shoulders keep their shape
   neckAt(x, y, z, o) { const k = this.neck * .15; o[0] = o[1] = o[2] = 0; if (!k || y < 138 || y > 163) return; const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, dz = z - ((y - 147) * .4 - .5), r = Math.hypot(x, dz), w = k * S(138, 148, y) * (1 - S(149.5, 156.5, y)) * (1 - S(7.5, 13, r)); o[0] = x * w; o[2] = dz * w; }
   setIdentity(quick) { this.once = false; this.skins[0].stale = true; this.headAt = (this.headAt || 0) + 1; // quick: while a slider is moving, hair keeps its last shape
-    this.measureLegs(); this.effort.fit(this.p, this.kg || 70, this.female ? 1 : 0); this.flesh.sex = this.female ? 'f' : 'm'; this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); (this.carve ||= new Carve(this.D.head, this.head.triAll || this.head.tri)).apply(this.head.base, this.faceEdges); this.u.hole.value = this.faceEdges?.holes ?? 1; { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } this.asymWarp(this.head.base); this.shaped('head');
+    this.measureLegs(); this.effort.fit(this.p, this.kg || 70, this.female ? 1 : 0); this.flesh.sex = this.female ? 'f' : 'm'; this.head.identity(this.coef); this.ways.move(this.coef, this.reach, this.head.base); (this.carve ||= new Carve(this.D.head, this.head.triAll || this.head.tri)).apply(this.head.base, this.faceEdges); this.u.hole.value = this.faceEdges?.holes ?? 1; { const B = this.head.base, o = [0, 0, 0]; for (let i = 0; i < B.length; i += 3) { this.neckAt(B[i], B[i + 1], B[i + 2], o); B[i] += o[0]; B[i + 2] += o[2]; } } shape(this.head.base, this.form, this.D.head.pos); if (this.form?.face) { const B = this.head.base, F = this.her ||= features(this.D.head.pos), k = this.form.face; for (let i = 0; i < B.length; i++) B[i] += k * F[i]; } this.asymWarp(this.head.base); this.shaped('head');
     const D = this.D.head;
     this.eyes[0].fit(this.pts(D.rimR, this.head.base), [-3.21, 162.5, 10.55]); this.eyes[1].fit(this.pts(D.rimL, this.head.base), [3.21, 162.5, 10.55]);
     for (const e of this.eyes) e.R -= .03;
+    // closing the eyes is one fixed movement, made for lids 9.4 mm apart: whoever opens them wider closes them by that much more
+    this.face.lids = [D.rimL, D.rimR].map(r => { let a = -1e9, b = 1e9; for (const i of r) { const y = this.head.base[i * 3 + 1]; a = Math.max(a, y); b = Math.min(b, y); } return Math.max(1, (a - b) / .94); });
     const warp = P => { const o = [0, 0, 0]; for (let i = 0; i < P.length; i += 3) { this.neckAt(P[i], P[i + 1], P[i + 2], o); P[i] += o[0]; P[i + 2] += o[2]; } };
-    this.arms.identity(this.coef); this.hand.shape(this.arms.base, this.handCfg); this.nails.sink(this.arms.base, this.hand.normals); this.body.identity(this.coef); warp(this.body.base); this.asymWarp(this.body.base); this.raise(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
+    this.arms.identity(this.coef); shape(this.arms.base, this.form); this.hand.shape(this.arms.base, this.handCfg); this.nails.sink(this.arms.base, this.hand.normals); this.body.identity(this.coef); warp(this.body.base); shape(this.body.base, this.form); this.asymWarp(this.body.base); this.raise(this.body.base); this.feet.identity(this.coef); this.feet.pos.set(this.feet.d.pos); for (const k of ['arms', 'body', 'feet']) this.shaped(k); for (const k in this.garments) this.fitGarment(this.garments[k]);
     this.restArms(quick);
     this.motion.refit(this.p); this.mouth.fit(); this.head.update(null, null); this.head.normals(); this.placeChest(); if (!quick) this.setHair();
   }

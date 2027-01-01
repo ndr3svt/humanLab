@@ -18,6 +18,45 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### A woman's body and face after measured women (1 January 2027)
+
+The woman people start with had the shoulders, arms and neck line of a man: 2.3 spreads too wide across the shoulders and 4.1 too thick in the upper arm, compared with women of her height and weight. And she had his face: a ridge over the eyes, a forehead that runs back, hollow cheeks, a long straight nose and a jaw with corners. "Before" is commit `f4ce26a`.
+
+| ![Five women from in front and half from the side: the default woman and four from the dice, above before, below now](docs/media/face-women.jpg) |
+| :---: |
+| The default woman and four from the dice, each with the same settings. Above before, below now, hair included |
+
+| ![The woman people start with from in front, from the side and from behind, and five women from the dice, before and now](docs/media/body-women.jpg) |
+| :---: |
+| The same cameras, left before, right now |
+
+| Default woman, 168 cm: before → now (`tools/body.mjs`) | cm | Women of this height and weight | Spreads off |
+| --- | --- | --- | --- |
+| Shoulders, side to side | 44.7 → 42.0 | 41.7 | **+2.3** → +0.2 |
+| Around the shoulders | 107.6 → 102.0 | 98.2 | +3.3 → +1.3 |
+| Neck | 27.8 → 28.9 | 30.9 | **−2.5** → −1.7 |
+| Waist at the navel | 82.7 → 78.1 | 72.7 | **+2.2** → +1.1 |
+| Hips | 98.4 → 97.4 | 92.8 | **+2.1** → +1.6 |
+| Upper arm | 30.0 → 26.6 | 24.5 | **+4.1** → +1.5 |
+| Ten women from the dice, mean: around the shoulders, upper arm, waist | | | +3.4, +3.8, +2.6 → +1.4, +1.1, +1.4 |
+
+| Faces, mm: before → now (`tools/faces.mjs`) | Default woman | 120 or so women from the dice, mean | Measured women |
+| --- | --- | --- | --- |
+| Eye opening | 9.3 → 11.0 | 9.0 → 10.4 | 10.9 ± 1.2 |
+| Nose width | 32.4 → 29.7 | 32.9 → 30.5 | 31.2 ± 2.2 |
+| Mouth width | 49.4 → 47.9 | 49.1 → 48.0 | 47.3 ± 3.7 |
+| Face height | 122.1 → 120.9 | 120.4 → 119.8 | 119.7 ± 4.3 |
+| Jaw width | 98.1 → 95.0 | 104.7 → 102.1 | 107.6 ± 7.5 |
+| Lips, height | 14.6 → 15.6 | 14.6 → 15.3 | 11.8 ± 2.5 |
+
+- **Part:** the recipe of a woman and of women from the dice (`recipe.js`), extended; brows (`hair.js`) and closing the eyes (`face.js`), extended. New: `form.js`, and `tools/body.mjs`, a tape measure for the skin
+- **What changed:** The scans behind the body know a direction from men to women, but hardly how shoulders and arms are built. So a smooth field over the skin does that: arms, the ball of the shoulder, the line from the neck, ribs, waist, seat and bust. Nothing tears, since everything at one place moves the same way. Muscles show less on women.
+  A second field does the same for the face, in the places and directions in which two studies found the faces of 2,446 and 342 adults to differ: the forehead 5 mm steeper, the ridge at the brows 2.4 mm flatter, fuller cheeks under the eyes, the bridge of the nose 2.4 mm lower, the chin 5 mm narrower and no corners at the jaw. Brows keep more of their arch. A face from a photo stays as the photo shows it.
+  Sliders: "Bust" and "Soft lines" in the Body tab, "Soft features" in the Face tab; `form` in the recipe.
+- **Checked:** Eyes that are further open closed only almost: closing them is one fixed movement. It is now as large as the eyes are open. Smiling, raised brows and an open mouth work as before. The shape of men is the same; only the outer ends of their brows are thinner
+- **Not done:** Hips are still 2.9 spreads too wide from side to side, and the forearm a little too slender. Her jaw is narrower and her lips are fuller than the average of the women measured, by 1.7 and 1.5 spreads. The survey is of people in the US Army, so it says little about old or very heavy women. Women in recipes from before get the softer lines and features too; `"form": { "soft": 0, "bust": 0, "face": 0 }` brings the old body and face back.
+- **References:** [ANSUR II](https://www.openlab.psu.edu/ansur2/), measured by the US Army, public; only straight lines fitted to it are in the repository. Faces: [Matthews et al. 2023](https://doi.org/10.1111/joa.13866), [Solazzo et al. 2026](https://doi.org/10.3390/diagnostics16050712)
+
 ### Hair after photographs, and cheaper to draw (1 January 2027)
 
 Every head had the same hairline, and above and behind the ear there was a bare patch. Long hair lay flat on the crown and ended like cut with a ruler. Hair was also the most expensive thing in the picture. "Before" is commit `f4ce26a`.
@@ -554,7 +593,7 @@ the numbers for photos come from pictures of invented people.
 | Feet in eight kinds of steps (`tools/ground.mjs`) | lowest 0.09 cm under the floor; the lower foot at most 0.3 cm above it (before 2.3) |
 | Nine poses and handles held at their limits, on three bodies (`tools/poses.mjs`) | at rest after at most 2.5 s, at the limits after 3.5 s, and then nothing moves any more (before, one of 27 crept by 5 mm in ten seconds); skin pressed at most 1.2 cm into the floor, 2.2 cm at the limits. Sitting, lying and leaning tried from seven moments of idling: the right way up in 63 of 63 |
 | Shorts at the ends of height and leg length, 36 fittings (`tools/fit.mjs ends`) | none torn; waistband front and back at most 1.6 cm apart |
-| Faces of 240 random people against published measurements (`tools/faces.mjs`), men and women in mm | nose width 37.1 and 32.9 (published 36.6 and 31.2), lower face 67.4 and 64.4 (66.8 and 66.0), mouth 53.4 and 49.1 (51.1 and 47.3), lips 15.0 and 14.6 high (13.1 and 11.8) |
+| Faces of 240 random people against published measurements (`tools/faces.mjs`), men and women in mm | nose width 37.1 and 30.5 (published 36.6 and 31.2), lower face 67.4 and 63.2 (66.8 and 66.0), mouth 53.4 and 48.0 (51.1 and 47.3), lips 15.0 and 15.3 high (13.1 and 11.8), jaw width 114.0 and 102.1 (113.5 and 107.6) |
 | Skin through clothes while a body slider is dragged (`tools/through.mjs`) | 42 slider ends in three outfits: none after letting go; while still held 9 show between 0.5 and 1.9 % of the covered skin, at most 0.70 cm outside (before 5, 0.63 cm) |
 | Does anything jump? Worst knock of a knee or foot, five bodies from 145 to 205 cm (`tools/knock.mjs`), before in brackets | walk 19 mm (144), run 31 (115), start and stop 17 (213), stop from a run 33 (405), turn round 30 (254); ten minutes of steering at random 53 (435), and none over 60 (1,044) |
 | How quietly the head rides, the same five bodies (`tools/head.mjs`); before the head had a gimbal in brackets | pushed forward and back in a walk with 0.08 to 0.09 g (0.56 to 0.62), in a run 0.07 to 0.13 g (0.63 to 0.67). Hardest push: start and stop 0.5 g (2.0), between walk and run 0.6 (3.2), stop from a run 0.6 (2.6), a sharp turn in a walk 1.0 (2.5), in a run 1.7 (4.1). Ribs tilt against hips by 5.1 to 5.6° to the front (1.5 to 1.7) and 9.7 to 10.7° to the side (7.0 to 7.7); people: 4.7 and 13.0 |
@@ -650,6 +689,7 @@ node tools/swing.mjs                    # does hair hang, swing and come to rest
 node tools/hair.mjs                      # is every strand of every hairstyle drawn, lit and as long as it was combed, and outside of the body?
 node tools/strands.mjs                   # what drawing the hair costs: pixels shaded, corners, time, from three distances; PORT for another version
 node tools/looks.mjs                     # every hairstyle from four sides as a sheet of pictures
+node tools/body.mjs                      # a tape measure on the skin, beside measured women and men
 node tools/nedo.mjs                      # the neural solver: its gradients, and a dressed person who walks (needs WebGPU)
 node tools/marks.mjs work/own 0 200      # pictures for learning to read photos; pipeline/marks.py says how it goes on
 node tools/foreign.mjs work/foreign 1 60 # people from another program, ara3d, for the same purpose
