@@ -28,7 +28,7 @@ export class HairVolume {
   }
   // strands: what is poured in. Every sample point of a strand becomes two little squares, one in each of the slices it lies between
   fill(strands) {
-    if (this.pour) { this.scene.remove(this.pour); this.pour.geometry.dispose(); this.pour.material.dispose(); this.pour = null; } this.on.value = strands ? 1 : 0; if (!strands) return; const g = strands.g, K1 = g.seg + 1, P = [], ix = [];
+    if (this.pour) { this.scene.remove(this.pour); this.pour.geometry.dispose(); this.pour.material.dispose(); this.pour = null; } this.on.value = strands ? 1 : 0; this.strands = strands; if (!strands) return; const g = strands.g, K1 = g.seg + 1, P = [], ix = [];
     for (let k = 0; k < K1; k++) for (let s = 0; s < 2; s++) { const a = P.length / 3; for (let c = 0; c < 4; c++) P.push(c, k, s); ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     const G = new THREE.InstancedBufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); G.setIndex(ix); for (const k of ['ga', 'gb', 'gc']) G.setAttribute(k, strands.geo.attributes[k]); const m = G.instanceCount = Math.min(g.n, Math.ceil(110000 / K1));
     const M = new THREE.NodeMaterial(), d = T.varyingProperty('vec3', 'hlPour'), cn = attribute('position', 'vec3'); M.transparent = true; M.blending = THREE.CustomBlending; M.blendSrc = M.blendDst = THREE.OneFactor; M.depthTest = M.depthWrite = false; M.side = THREE.DoubleSide;
@@ -40,9 +40,12 @@ export class HairVolume {
   }
   // headM: the head's joint in the body's frame; group: the body in the world; box: [lo, hi] of the hair in the head's space
   draw(headM, group, box) {
-    if (!this.pour) return; const r = this.stage.renderer, s = this.stage, k = [r.getRenderTarget(), r.getMRT(), r.autoClear]; this.lo.value.set(...box[0]); this.size.value.set(box[1][0] - box[0][0], box[1][1] - box[0][1], box[1][2] - box[0][2]); this.home.value.multiplyMatrices(group, headM).invert(); for (const [u, d] of [[this.key, s.uKeyD], [this.rim, s.uRimD]]) u.value.copy(d.value).transformDirection(this.home.value);
+    if (!this.pour) return; this.strands.settle(); const r = this.stage.renderer, s = this.stage, k = [r.getRenderTarget(), r.getMRT(), r.autoClear]; this.lo.value.set(...box[0]); this.size.value.set(box[1][0] - box[0][0], box[1][1] - box[0][1], box[1][2] - box[0][2]); this.home.value.multiplyMatrices(group, headM).invert(); for (const [u, d] of [[this.key, s.uKeyD], [this.rim, s.uRimD]]) u.value.copy(d.value).transformDirection(this.home.value);
     r.setMRT(null); r.autoClear = true; r.setRenderTarget(this.dense); r.render(this.scene, this.cam); r.setRenderTarget(this.light); this.quad.render(r); r.setRenderTarget(k[0]); r.setMRT(k[1]); r.autoClear = k[2];
   }
+  // how much of a point p of the head's space is still seen from the direction dir, through the hair in front of it. Looked for straight ahead and on both sides, along `side` (cm), and more than half of the weight is on the clearest way:
+  // the cells are coarse, and along the outline of the hair, or through a gap in it, one look alone would end in them. All of it would be too kind, since between two locks there is always a clearer way
+  seen(p, dir, side) { const d = dir.div(this.size).toVar(), S = [.15, .6, 1.2, 2.1, 3.6], way = o => { const q = p.add(o).sub(this.lo).div(this.size).toVar(), sum = float(0).toVar(); for (let i = 1; i < S.length; i++) { const at = q.add(d.mul((S[i] + S[i - 1]) / 2)).toVar(), I = at.sub(.5).abs(); sum.addAssign(this.look(this.dense.texture, at, true).r.mul(T.step(max(I.x, max(I.y, I.z)), .5)).mul(S[i] - S[i - 1])); } return sum; }; const ahead = way(vec3(0)).toVar(); return exp(mix(ahead, min(ahead, min(way(side), way(side.negate()))), .6).mul(-.62)); }
   // for a point of the world: what the hair lets through (key, rim, room). Points outside the box look at where their way to the lamp enters it. lamp: 'key' or 'rim'
   through(world, lamp) {
     const q = this.home.mul(vec4(world, 1)).xyz.sub(this.lo).div(this.size).toVar(); if (!lamp) { const I = q.sub(.5).abs(), inside = T.step(max(I.x, max(I.y, I.z)), .5); return mix(vec4(1, 1, 1, 0), this.look(this.light.texture, q, true), inside.mul(this.on)); }

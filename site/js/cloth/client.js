@@ -39,7 +39,7 @@ export class Clothes {
     for (const k of ['body', 'arms', 'head']) { const m = h[k]; mesh[k] = { base: m.cpuSkin(bones, undefined, m.base), tri: m.triAll || m.tri }; } return this.ask('person', { who: { mesh, joints, bones, rest: this.col.gather('base', new Float32Array(this.col.n * 4)) } });
   }
   // the head as hair sees it: its shape, and once the maps that say where hair grows
-  head() { const m = this.h.head, d = m.d, first = !this.knows; this.knows = true; return this.ask('head', { head: { base: m.base.slice(), ...(first ? { tri: m.triAll || m.tri, pos: d.pos, face: d.face, vmap: d.vmap, hr: d.hr, fld: d.fld, si: d.si, sw: d.sw, joint: this.h.rig.J.c_head } : {}) } }); }
+  head() { const m = this.h.head, d = m.d, first = !this.knows, line = this.h.line.key, hr = first || line !== this.lineSent ? { hr: d.hr.slice() } : {}; this.knows = true; this.lineSent = line; return this.ask('head', { head: { base: m.base.slice(), ...hr, ...(first ? { tri: m.triAll || m.tri, pos: d.pos, face: d.face, vmap: d.vmap, fld: d.fld, si: d.si, sw: d.sw, joint: this.h.rig.J.c_head } : {}) } }); }
   groom(cfg) { this.fresh(); const m = this.h.motion, O = this.zero; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x - O.x, y: m.pos.y, z: m.pos.z - O.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list, fit) {

@@ -193,8 +193,8 @@ Every field is optional; what is missing comes from the default person, and numb
 | `face` | How hard the edges of a face are: `edges` and `nose` from 0 (soft) to 2.2 (carved), `tip` of the nose from -1 (narrow) to 1 (broad), `holes` (nostrils) from 0 to 1.8 |
 | `sculpt` | What was shaped by hand, per part (`head`, `body`, `arms`, `feet`): moved points as compressed text. The editor writes it |
 | `makeup` | Amounts from 0 to 1 (`base`, `blush`, `contour`, `light`, `shadow`, `shimmer`, `liner`, `wing`, `kohl`, `mascara`, `lip`, `gloss`, `nails`, `nailGloss`) and colours (`blushColor`, `shadowColor`, `shadowDeep`, `linerColor`, `lipColor`, `nailColor`) |
-| `hair.style` | `bald`, `buzz`, `crop`, `swept`, `curly`, `coils`, `bob`, `long`, `waves`, `pony`, `bun` |
-| `hair` | Also `length`, `volume`, `density`, `curl`, `clump`, `frizz`, `front` (off the face), `stiff`, `hold`, `side`, `tie`, `grey`, `color`, `roots`, `gloss`; `brush` holds what was combed, cut and tinted, per style, as compressed text |
+| `hair.style` | `bald`, `buzz`, `crop`, `swept`, `slick`, `curly`, `coils`, `bob`, `long`, `waves`, `pony`, `braid`, `bun`, `knot` (a small bun) |
+| `hair` | Also `length`, `volume`, `density`, `curl`, `clump`, `frizz`, `front` (off the face), `stiff`, `hold`, `side`, `tie`, `grey`, `color`, `roots`, `gloss`. Where it begins: `high` (how high the forehead is, in cm), `temples` (0 round to 1.15 run back), `peak` (the point in the middle, 0 to 1). How it is cut: `fade` (sides and nape, 0 to 1), `layers`, `fringe` (0 none, .5 parted, 1 to the brows), `tuck` (behind the ears). `brush` holds what was combed, cut and tinted, per style, as compressed text |
 | `flesh` | `muscle` (0 to 2: how clearly muscles and bones show), `soft` (0 to 2: how far soft parts swing) |
 | `hand`, `nails`, `teeth` | `thick`, `joints`, `tendons`, `knuckles`; `length`, `form`; `size`, `long`, `gap`, `crooked`, `white` |
 | `clothes.top` | `bare`, `sports`, `fitted`, `long`, `swim`, `tee`, `tank`, `crop`, `longsleeve`, `blouse`, `sweater`, `hoodie`, `dress`, `shift` |
@@ -271,6 +271,8 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
 - Thirty-two of the face shapes: the most common differences between the faces of [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), Copyright USC Institute for Creative Technologies, MIT. **Modified.**
 - Test faces for reading photos, not part of this repository: [ara3d](https://www.npmjs.com/package/ara3d) (MIT) with MakeHuman data (CC0), and pictures of people who do not exist from
   [SFHQ](https://github.com/SelfishGene/SFHQ-dataset) by David Beniaguev (MIT).
+- Hairlines: [Nusbaum and Fuentefria 2009](https://tressless.com/research/female-hairline-patterns-study-pz6p) and [Park, five areas and five points](https://pmc.ncbi.nlm.nih.gov/articles/PMC4727698/) for women, [Kashiyama et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8367035) for women and men,
+  [Sirinturk et al. 2017](https://link.springer.com/doi/10.1007/s00276-016-1771-1) for patterns along the forehead. Styles follow photographs of real hair, which are not part of this repository.
 - Cloth and hair in many small steps of equal length: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf) and [Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/) by Glenn Fiedler.
 - Neural cloth solver: the [Neural Deformable Optimizer](https://github.com/zhojyu/nedo) by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen,
   in the WebGPU port [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Ozturk with a network trained by him, both Apache 2.0. **Modified.**

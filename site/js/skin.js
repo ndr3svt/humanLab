@@ -66,7 +66,7 @@ export function headMaterial(stage, bones, tex, u, w, mu, left) {
   // pores: openings a fifth of a millimetre wide, largest on the nose, the cheeks beside it and the chin. They fade before they get smaller than a pixel
   const at = attribute('rp', 'vec3').toVarying(), px = T.max(T.length(T.dFdx(at)), T.length(T.dFdy(at))), oily = spot(at, [0, 159, 14], [1.9, 2.6, 3]).add(spot(at, [2.7, 158.6, 11.8], [1.6, 1.9, 2.2]).mul(.8)).add(spot(at, [0, 153, 12.5], [1.7, 1.3, 2]).mul(.45)).add(spot(at, [0, 166.5, 12], [3.6, 1.8, 3]).mul(.35)).min(1), hole = q => { const c = q.floor(), f = q.fract(), k = c.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract(), k2 = c.dot(vec2(269.5, 183.3)).sin().mul(43758.5453).fract(), d = f.sub(vec2(k, k2).mul(.5).add(.25)); return vec4(d, smoothstep(.30, .06, T.length(d)).mul(k.mul(.7).add(.3)), 0); }, pq = vec2(at.x.add(at.z.mul(.55)), at.y.add(at.z.mul(.12))), h1 = hole(pq.mul(9.5)).toVar(), h2 = hole(pq.mul(vec2(13.5, 12.7)).add(.37)).toVar(), near = smoothstep(.030, .009, px).mul(oily).mul(u.relief.mul(.5).add(.25)), pit = h1.z.add(h2.z.mul(.7)).min(1).mul(near).toVar();
   const lip = W.b, rp = at, fine = texture(tex.noise, st.mul(5.3)).b.mul(.55).add(texture(tex.noise, st.mul(13.1)).b.mul(.45)), evened = skinColour(u.tone.mul(.94), u.redness.mul(.34)), paint = paintFace(mu, { p: rp, mk, lip, wet: fld.w, even: evened, fine });
-  const hd = few.y;      // cm from the hairline, positive under the hair
+  const hd = few.y, scalp = smoothstep(-.3, 1.5, hd.add(fine.sub(.5).mul(.9))).toVar();      // cm from the hairline, positive under the hair
   // the inside of the nose: dark, because hardly any light finds its way back out, and what does is red. Drawn for every pixel, so that its rim is clean however coarse the skin is there
   const into = Fn(() => { const dx = T.abs(at.x).sub(HOLE.x), dz = at.z.sub(HOLE.z), k = u.hole.max(.2).mul(.25).add(.75), a = dx.mul(HOLE.ax).add(dz.mul(HOLE.az)).div(k.mul(HOLE.long)), b = dx.mul(-HOLE.az).add(dz.mul(HOLE.ax)).div(k.mul(HOLE.wide)), e = T.sqrt(a.mul(a).add(b.mul(b))), here = smoothstep(157.1, 157.6, at.y).mul(smoothstep(160.3, 159.8, at.y)).mul(smoothstep(-.12, .14, few.z)); return vec2(smoothstep(1.10, .72, e).mul(here), smoothstep(1.9, .9, e).mul(here)); })().toVar();
   m.colorNode = Fn(() => {
@@ -74,7 +74,8 @@ export function headMaterial(stage, bones, tex, u, w, mu, left) {
     const pale = act.mul(.10), bl = A.g.sub(.42).mul(1.2).add(.42).max(0).mul(u.redness).add(low.mul(u.heat).mul(.14)).add(u.flush.mul(A.g.sub(.25).max(0)).mul(1.1)).sub(pale).add(lip.mul(u.lipTint).mul(1.25)).max(0);
     const c = skinColour(mel.mul(float(1).sub(lip.mul(.25))).add(lip.mul(.34)), bl).toVar();
     // hair just under and at the surface: scalp, brows, stubble
-    const root = C.b.mul(smoothstep(151.5, 156, at.y)).mul(mix(u.browShade.mul(.95).mul(smoothstep(-.8, -1.8, hd)), u.scalpHair.mul(smoothstep(-.1, 2, hd)), smoothstep(.85, .95, C.b))), hc = u.hairCol.mul(1.2).add(.012);
+    // (the picture knows the brows; where the scalp begins says the hairline of this person, hair/hairline.js)
+    const brows = C.b.mul(smoothstep(167.6, 166.9, at.y)).mul(smoothstep(162.4, 163, at.y)).mul(smoothstep(5, 7, at.z)).mul(smoothstep(6.9, 6.3, T.abs(at.x))).mul(smoothstep(.85, .95, C.b).oneMinus()).mul(u.browShade.mul(.95)).mul(smoothstep(-.3, -.9, hd)), root = max(brows, scalp.mul(u.scalpHair)), hc = u.hairCol.mul(1.2).add(.012);
     c.assign(mix(c, c.mul(u.scalpDark).add(hc.mul(u.scalpDark.mul(2.5).add(.10))), root.mul(.9)));
     const s = C.r.mul(u.stubble); c.assign(mix(c, c.mul(vec3(.52, .56, .62)), C.r.min(.25).mul(4).mul(u.stubble).mul(.8)));
     c.assign(mix(c, hc, smoothstep(.10, .5, s).mul(.8)));
@@ -83,7 +84,7 @@ export function headMaterial(stage, bones, tex, u, w, mu, left) {
     return vec4(mix(c, vec3(.5), stage.clay), 1);
   })();
   const damp = u.sweat.mul(max(smoothstep(160.2, 163.5, rp.y).mul(smoothstep(3, 8, rp.z)), max(smoothstep(153, 149, rp.y).mul(.8), spot(rp, [2, 157.6, 12.2], [2.6, .8, 1.6])))).toVar(), bead = beads(tex, vec2(rp.x.add(rp.z.mul(.7)), rp.y).mul(1.25)).mul(damp);
-  m.roughnessNode = steady(mix(paint.rough(A.b.mul(1.02).sub(damp.mul(.15)).sub(bead.mul(.35)).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(C.b.mul(smoothstep(.85, .95, C.b)).mul(.28))), float(.6), stage.clay).clamp(.14, 1));
+  m.roughnessNode = steady(mix(paint.rough(A.b.mul(1.02).sub(damp.mul(.15)).sub(bead.mul(.35)).sub(u.oil.sub(1).mul(.12)).sub(lip.mul(u.wet).mul(.2)).add(scalp.mul(.28))), float(.6), stage.clay).clamp(.14, 1));
   m.normalNode = Fn(() => { const n = unp(N).mul(u.relief), w = unp(W).mul(act).mul(1.15), xy = n.add(w).add(h1.xy.mul(h1.z).add(h2.xy.mul(h2.z).mul(.7)).mul(near).mul(3.6)); return T.normalMap(vec3(xy.mul(.5).add(.5), xy.dot(xy).oneMinus().max(.05).sqrt().mul(.5).add(.5))); })();
   const ao = mix(float(1), N.b, .95).mul(into.x.mul(.95).oneMinus()); // the fold from the inner corner of the eye to the cheek is thin, dry skin: shining like the cheek it would look like a tear
   const trough = smoothstep(.34, .05, mk.y).mul(smoothstep(.06, .3, mk.x)).mul(smoothstep(2.1, 1.3, mk.x)).mul(smoothstep(.05, -.12, mk.w)); m.hl.spec = u.spec.mul(into.y.mul(.95).oneMinus()).mul(bead.mul(2.4).add(damp.mul(.5)).add(1)).mul(low.mul(.65).oneMinus()).mul(trough.mul(.8).oneMinus()).mul(paint.spark.add(paint.wetness.mul(.6)).mul(stage.clay.oneMinus()).add(1));

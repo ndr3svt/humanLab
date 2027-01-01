@@ -18,6 +18,41 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### Hair after photographs, and cheaper to draw (1 January 2027)
+
+Every head had the same hairline, and above and behind the ear there was a bare patch. Long hair lay flat on the crown and ended like cut with a ruler. Hair was also the most expensive thing in the picture. "Before" is commit `f4ce26a`.
+
+| ![Eight hairstyles from in front, from the side and from behind, before and now: long, waves, bob, ponytail, bun, curly, short, crop](docs/media/hair-real.jpg) |
+| :---: |
+| Each style from the same three cameras, above before, below now |
+
+| How it hangs, woman, man: before → now. **Bold** is over the limit | Long | Waves | Bob |
+| --- | --- | --- | --- |
+| Strands more than 1.2 cm inside the body, % (0.5; `tools/hair.mjs`) | **1.5, 0.6** → 0, 0 | **1.1**, 0.3 → 0, 0 | 0, 0 → 0, 0 |
+| At rest after a turn of the head, s (1.5; this and the next by `tools/swing.mjs`) | 0.60, 0.63 → 0.22, 0.42 | **2.05**, 0.90 → 0.43, 0.72 | 0.57, 0.35 → 0.48, 0.58 |
+| Swings, at most (2) | **5**, 2 → 1, 1 | **6**, 1 → 1, 1 | **3, 3** → **5, 5** |
+| Fastest tip in a run, cm/s (200) | 115, 106 → 64, 75 | 109, 102 → 62, 75 | 89, 88 → 70, 88 |
+| Differs from the stride before, walk (0.10) | 0.04, 0.07 → **0.16, 0.13** | 0.05, 0.07 → **0.16**, 0.09 | 0.03, 0.08 → 0.10, **0.19** |
+| Guides through the skin in a run, cm (0.3) | **0.61, 0.56** → **1.11, 0.48** | **0.48**, 0.21 → **0.99, 0.61** | **0.41, 0.35** → **0.41, 0.44** |
+
+| What drawing costs: before → now (`tools/strands.mjs`, both versions in turns, no graphics card, 400 × 500) | Head, 70 cm | Bust, 150 cm | Whole body, 330 cm |
+| --- | --- | --- | --- |
+| Long: ribbons of hair on top of each other in a pixel | 163 → 64 | 169 → 86 | 153 → 66 |
+| Long: million pixels shaded, though it covers up to twice as many now | 11.3 → 5.9 | 4.0 → 3.3 | 0.74 → 0.66 |
+| Long, ms | 6,869 → 3,700 | 3,426 → 2,657 | 1,374 → 904 |
+| Waves, ms | 7,005 → 4,523 | 3,383 → 3,403 | 1,416 → 1,150 |
+| Bun, ms | 2,339 → 1,778 | 1,368 → 1,102 | 840 → 601 |
+| Crop, ms | 860 → 766 | 851 → **984** | 527 → 416 |
+| Mean, ms | 4,268 → 2,692 | 2,257 → 2,037 | 1,039 → 768 |
+
+- **Part:** combing (`hair/groom.js`) is replaced, the hairline is a part of its own (`hair/hairline.js`, new). Drawing is extended (`hair/strands.js`, `hair/fibre.js`, `hair/volume.js`), and `hair/laid.js` is new. New: `tools/strands.mjs`; `tools/hair.mjs` also looks for strands inside the body
+- **What changed, looks:** The hairline is one line round the head, drawn after studies of women and men: height, temples and the point in the middle are sliders, and the line runs under the rim of the ear instead of around it. Loose hair rises at the root and makes one round dome: highest over the crown, closer at the sides and where the head turns to the back, thrown back over the end of the parting. It falls in big locks with layers, and parts cleanly before and behind the shoulder. Under a bob the nape is clipped. Tied hair flows past the ear like water round a stone. Every lock has its own shade.
+  The points of a long strand lie closer together at its root, so that it goes over the crown in a curve and not in pieces of three centimetres; it costs nothing. Hairs follow only guides that go the same way: where a parting ends, some ran through the skull.
+  New styles: slicked back, braid, man bun. New sliders: fringe, behind the ears, layers, fade at the sides. People from the dice get hairlines and cuts of their own.
+- **What changed, drawing:** Where a point of a strand is and how much light it gets is worked out once for a picture, into small pictures on the graphics card (`laid.js`), no longer for every corner and again in every pass. Hair is opaque after less than a centimetre, and most of it lies deeper: the cloud that carries the light also tells which points the eye reaches, and ribbons nobody can see get no width. That changes at most 0.04 % of the pixels by more than 8 of 255. Far away strands have half the corners.
+- **Not done:** A walk differs more from stride to stride than before, and in a run about 20 of 480 guides at the nape are pressed up to a centimetre into the neck, twice as deep as before. With every slider at its end, a thick, curly ponytail sinks into the back with 2 % of its strands. Strokes of the brushes that were made for the old combing stay in the recipe, but are not applied. The milliseconds are from a computer without a graphics card; on a real one they are still to be measured. As a bust, a crop costs 16 % more than before, because there is more of it. Tried and left out again: no lamps for hair that lies a centimetre behind the surface. It saved 7 % at most and changed 0.4 % of the pixels.
+- **References:** hairlines of women: [Nusbaum and Fuentefria 2009](https://tressless.com/research/female-hairline-patterns-study-pz6p), [Park, five areas and five points](https://pmc.ncbi.nlm.nih.gov/articles/PMC4727698/); of women and men: [Kashiyama et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8367035); forehead: [Sirinturk et al. 2017](https://link.springer.com/doi/10.1007/s00276-016-1771-1)
+
 ### Hair hangs and swings as one body, not finished
 
 In a run the hair was in another place at every stride, and tips shot off the back at up to 357 cm/s. That is gone. A few guides still swing on after a turn of the head, and hair still goes through skin and cloth at single guides, on a collar at many. "Before" is commit `9d950cf`. Measured by the new `tools/swing.mjs`, on a woman and a man of the size they start with, 60 steps a second; first number woman, second man. **Bold** is over the limit.
@@ -400,7 +435,9 @@ that needs more than a sixtieth of a second for one, time passes slower for body
 | Pockets, topstitching, buttons, zips and cords | `cloth/trimmings.js`, `cloth/detail.js`, `cloth/solid.js` |
 | Cloth: small-step XPBD, threads along warp, weft and bias, isometric bending, contact planes from the moving skin, Coulomb friction, layers | `pipeline/physics/cloth.c` |
 | Hair: discrete elastic rods reduced to positions, stiffness of real hair (about 92,000 cm⁴/s²), the head as a distance field, friction and volume through a grid | `pipeline/physics/hair.c` |
+| Where hair begins: one line round the head, with sliders for height, temples and the point in the middle | `hair/hairline.js` |
 | Combing: guides grown along a style, left to hang, strands laid between them in locks; the brushes | `hair/groom.js`, `hair/brush.js` |
+| Where every point of a strand is in this picture, what light it gets, and whether it can be seen: worked out once, on the graphics card | `hair/laid.js` |
 | Drawing hair: up to six hairs in every ribbon, each as the share of the pixel it covers, laid over each other in four sheets | `hair/fibre.js` |
 | Light through hair: a part of the strands is poured into a box of 64 × 96 × 64 cells every frame, and light is followed through it to both lamps and to all sides | `hair/volume.js` |
 | How it looks: weave, seams, folds that run across the direction in which the cloth is squeezed, as high as the cloth that has to go somewhere; three light paths through each hair | `cloth/material.js`, `hair/strands.js`, `gfx.js` |
@@ -610,7 +647,9 @@ node tools/physics.mjs                   # cloth and hair on moving bodies, with
 node tools/fit.mjs 40                    # dresses 40 random people and checks the fit
 node tools/inside.mjs 10 20              # is every arm still in its sleeve? Ten random people move for 20 seconds each
 node tools/swing.mjs                    # does hair hang, swing and come to rest as one body? 5 styles and a collar, a woman and a man, about 6 minutes; names of styles for less
-node tools/hair.mjs                      # is every strand of every hairstyle drawn, lit and as long as it was combed?
+node tools/hair.mjs                      # is every strand of every hairstyle drawn, lit and as long as it was combed, and outside of the body?
+node tools/strands.mjs                   # what drawing the hair costs: pixels shaded, corners, time, from three distances; PORT for another version
+node tools/looks.mjs                     # every hairstyle from four sides as a sheet of pictures
 node tools/nedo.mjs                      # the neural solver: its gradients, and a dressed person who walks (needs WebGPU)
 node tools/marks.mjs work/own 0 200      # pictures for learning to read photos; pipeline/marks.py says how it goes on
 node tools/foreign.mjs work/foreign 1 60 # people from another program, ara3d, for the same purpose

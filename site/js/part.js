@@ -14,6 +14,8 @@ export class Part {
     const f = index || d.rf || d.face; g.setIndex(new THREE.BufferAttribute(r > 65535 ? new Uint32Array(f) : new Uint16Array(f), 1));
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
+  // one of the floats of every point has changed. They all lie side by side in one buffer
+  renew(name, a) { const o = this.geo.attributes[name], m = this.m.d.vmap; for (let i = 0; i < m.length; i++) o.setX(i, a[m[i]]); (o.data || o).needsUpdate = true; }
   // show only the skin that clothes leave free
   limit(keep) { const m = this.m; m.limit(keep); this.geo.setIndex(new THREE.BufferAttribute(new Uint16Array(m.face || m.d.rf || m.d.face), 1)); this.mesh.visible = !!m.shown; }
   upload() { this.m.split(); this.aP.needsUpdate = this.aN.needsUpdate = true; }

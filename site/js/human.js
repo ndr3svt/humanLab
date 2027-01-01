@@ -29,7 +29,8 @@ import { DEFAULT } from './recipe.js';
 import { FaceHair, ArmHair, hairUniforms } from './hair.js';
 import { Strands } from './hair/strands.js';
 import { Edits } from './hair/edits.js';
-import { V, hairline } from './hair/grow.js';
+import { V } from './hair/grow.js';
+import { Hairline } from './hair/hairline.js';
 import { PARTS, unpack as unpackShape } from './sculpt.js';
 import { Ways, SHAPES } from './ways.js';
 import { Carve } from './carve.js';
@@ -53,13 +54,13 @@ export class Human {
     this.make(); await this.take(this.head, this.arms, this.body, this.fine, this.feet); this.build(); this.clothes = new Clothes(this, this.stage, { base: this.base, mode: this.opt.physics, quality: this.opt.clothQuality }); await this.clothes.init(); { const x = await this.posing.bare(); this.give = new Give(this, () => x); } this.motion.touch = () => touch(this.rig, this.clothes.col, LIMB); this.motion.inner = () => inner(this.rig, this.clothes.col, LIMB); this.motion.lay = () => lay(this); await this.clothes.set({});
   }
   // the meshes come first: their numbers move into the memory of the module that works on them, and everything built afterwards finds them there
-  make() { const D = this.D; hairline(D.head); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.arms.feels = this.fine.feels = true; this.skins = []; }
+  make() { const D = this.D; this.line = new Hairline(D.head); this.line.draw({}); this.head = new Morph(D.head); this.arms = new Morph(D.arms); this.body = new Morph(D.body); this.fine = new Fine(this.body); const d = D.feet; d.face0 = d.face; this.feet = new Garment(d); this.arms.feels = this.fine.feels = true; this.skins = []; }
   async take(...meshes) { this.skins.push(await this.posing(...meshes)); }
   build() {
     const { D, X, stage } = this, r = this.rig = new Rig(D.rig); this.bones = new BoneTexture(128);
     this.u = skinUniforms(); this.mu = makeupUniforms(); this.w = wearUniforms(); this.eu = eyeUniforms();
     this.ways = new Ways(D.ways); this.reach = this.ways.near(D.head.pos);
-    const down = restNormals(D.head.pos, this.head.triAll || this.head.tri, this.head.n); this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], nd: [Float32Array.from({ length: this.head.n }, (_, i) => -down[i * 3 + 1]), 1], hd: [Float32Array.from({ length: this.head.n }, (_, i) => (D.head.hr[i * 4 + 3] / 255 - .5) * 8), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
+    const down = restNormals(D.head.pos, this.head.triAll || this.head.tri, this.head.n); this.headPart = new Part(this.head, headMaterial(stage, this.bones, X, this.u, this.w, this.mu), { attrs: { rp: [D.head.pos, 3], nd: [Float32Array.from({ length: this.head.n }, (_, i) => -down[i * 3 + 1]), 1], hd: [this.edgeWay(), 1], mk: [eyeField(D.head, [D.head.rimR, D.head.rimL]), 4], wr: [D.head.wr, 4], fld: [D.head.fld, 4] } });
     this.group.add(this.headPart.mesh);
     this.hand = new HandForm(this.arms, r); this.handCfg = { ...HAND }; this.armPart = new Part(this.arms, armMaterial(stage, this.bones, X, this.u, this.w, this.mu, this.hand), { attrs: { rp: [D.arms.pos, 3], hj: [this.hand.hj, 4] } }); this.nails = new Nails(stage, this.bones, this.u, this.mu, this.arms); this.group.add(this.armPart.mesh, this.nails.mesh);
     const skin = bodyMaterial(stage, this.bones, X, this.u, this.w, this.mu); this.bodyPart = new Part(this.fine, skin, { attrs: { rp: [this.fine.pos, 3] } }); this.group.add(this.bodyPart.mesh);
@@ -212,6 +213,10 @@ export class Human {
     if (this.photo) on = false; if (!!this.bare === on || !this.on) return; this.bare = on; this.showAll = on; this.clothes.show(!on); const w = this.w; if (on) { w.chest.value = this.bareOK ? 1 : w.chest.value; if (this.bareOK) this.placeChest(); this.wore = [w.top.value.clone(), w.top2.value.clone()]; if (this.on.top !== 'bare' && !TOP[this.on.top].fit && !this.bareOK) { w.top.value.set(...TOPS.sports[0]); w.top2.value.set(...TOPS.sports[1]); } } else { w.top.value.copy(this.wore[0]); w.top2.value.copy(this.wore[1]); }
     for (const k in this.closet) this.closet[k].mesh.visible = !on && Object.values(this.garments).includes(this.closet[k]); this.cover();
   }
+  // how far every point of the head lies above the hairline, in cm, for the skin
+  edgeWay() { const hr = this.D.head.hr; return Float32Array.from({ length: this.head.n }, (_, i) => (hr[i * 4 + 3] / 255 - .5) * 8); }
+  // where the hair begins (hair/hairline.js): the skin is shaded up to there, and the next combing starts from there
+  edge(o) { if (!this.line.draw(o)) return; this.headAt = (this.headAt || 0) + 1; this.headPart.renew('hd', this.edgeWay()); }
   // after the scalp was shaped: hair grows from the new surface
   reroot() { this.headAt++; this.setHair(); }
   // ---- hair is combed in the physics thread; the old style stays on until the new one is ready

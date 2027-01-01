@@ -17,4 +17,4 @@ export class Edits {
 }
 const TEXT = /^[A-Za-z0-9+/]*=*$/;
 // only what is well formed gets into a recipe
-export const clean = o => { const r = {}; if (o && typeof o === 'object') for (const k of ['d', 'l', 'c']) if (typeof o[k] === 'string' && o[k] && o[k].length < 6e5 && TEXT.test(o[k])) r[k] = o[k]; if (Number.isInteger(o?.s)) r.s = o.s; return r.d || r.l || r.c ? r : null; };
+export const clean = o => { const r = {}; if (o && typeof o === 'object') for (const k of ['d', 'l', 'c']) if (typeof o[k] === 'string' && o[k] && o[k].length < 6e5 && TEXT.test(o[k])) r[k] = o[k]; if (Number.isInteger(o?.s)) r.s = o.s; if (Number.isInteger(o?.v)) r.v = o.v; return r.d || r.l || r.c ? r : null; };

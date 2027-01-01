@@ -7,23 +7,30 @@ export class HairEngine {
   constructor(E) { this.E = E; this.x = E.x; this.cfg = { on: true, mu: .28, rub: .16, volume: 1, stiff: 1, hold: 1, drag: 3.2, with: [1, 11], gravity: 1, wind: 1 }; }
   room() { const x = this.x; x.hair_new(N, K); x.field_new(230000); this.n = 0; }
   // who grows it: the head's shape and maps
-  head(d) { this.heads = (this.heads || 0) + 1; if (d.face) this.maps = d; this.hd = { ...this.maps, ...d, nrm: null }; this.field = false; }
+  head(d) { this.heads = (this.heads || 0) + 1; if (d.face) { this.maps = d; this.wide = null; } else if (d.hr) this.maps.hr = d.hr; this.hd = { ...this.maps, ...d, nrm: null, wide: this.wide }; this.field = false; }
   shape() { const { x, E } = this, h = this.hd; if (this.field) return; this.field = true; h.nrm = restNormals(h.base, h.tri, h.base.length / 3); const m = x.mark(), n = h.base.length, P = x.alloc(n * 4), Q = x.alloc(n * 4), T = x.alloc(h.tri.length * 4); E.f32(P, n).set(h.base); E.f32(Q, n).set(h.nrm); E.u32(T, h.tri.length).set(h.tri); x.field_build(P, Q, n / 3, T, h.tri.length / 3, 150.5); x.release(m); }
+  // The body below the head as seen from above, in the pose people are measured in: how high it reaches at every place. Hair that comes down lies on that and slides to where there is nothing under it
+  slope() {
+    const { who, stamp } = this.E; if (this.top?.stamp === stamp) return this.top; const c = 1.25, W = 40, D = 36, T = new Float32Array(W * D).fill(-1e3), put = (x, y, z) => { const a = Math.floor(x / c + W / 2), b = Math.floor((z + 2) / c + D / 2); if (a >= 0 && b >= 0 && a < W && b < D && y > T[a * D + b]) T[a * D + b] = y; };
+    for (const k of ['body', 'arms', 'head']) { const { base: P, tri: F } = who.mesh[k]; for (let t = 0; t < F.length; t += 3) { const q = [0, 1, 2].map(i => F[t + i] * 3); if (q.some(i => P[i + 1] > 152.5 || P[i + 1] < 95 || Math.abs(P[i]) > 25)) continue; for (const [u, v] of [[.33, .33], [1, 0], [0, 1], [0, 0], [.5, .5], [.5, 0], [0, .5]]) { const w = 1 - u - v; put(P[q[0]] * u + P[q[1]] * v + P[q[2]] * w, P[q[0] + 1] * u + P[q[1] + 1] * v + P[q[2] + 1] * w, P[q[0] + 2] * u + P[q[1] + 2] * v + P[q[2] + 2] * w); } } }
+    const at = (x, z) => { const a = Math.min(W - 1.001, Math.max(0, x / c + W / 2 - .5)), b = Math.min(D - 1.001, Math.max(0, (z + 2) / c + D / 2 - .5)), i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, q = [[i, j, (1 - f) * (1 - g)], [i + 1, j, f * (1 - g)], [i, j + 1, (1 - f) * g], [i + 1, j + 1, f * g]]; let s = 0, m = 0; for (const [u, v, w] of q) { const y = T[u * D + v]; if (y > -900) { s += y * w; m += w; } } return m > .3 ? s / m : -1e3; }; return this.top = { stamp, at };
+  }
   // at: the way from the neutral pose to the one the body has now, so that hair falls over the shoulders instead of appearing in them
   // The guides are kept: scissors change the strands, not how the guides hang
   groom(cfg, at) {
     const { x, E } = this, t0 = now(), key = JSON.stringify([{ ...cfg, brush: 0 }, this.heads, E.stamp]), was = this.n && this.key === key ? this.plan : null; this.fell = false; if (!was) this.n = 0; this.made = (this.made || 0) + 1; if (cfg.style === 'bald') { this.n = 0; return null; } this.shape(); E.pose(E.who.rest, E.who.bones); x.body_fresh(); E.pose(null, E.who.bones); const tmp = f => { const m = x.mark(), r = f(); x.release(m); return r; };
     const g = groom(this.hd, cfg, {
-      guides: o => this.guides(o),
+      guides: o => this.guides(o), slope: this.slope().at, layers: E.worn.length,
       lift: (p, clear, n) => tmp(() => { const a = x.alloc(n * 16), b = x.alloc(n * 4); E.f32(a, n * 4).set(p); E.f32(b, n).set(clear); x.hair_lift(a, b, n, .25); p.set(E.f32(a, n * 4)); }),
-      shade: (p, n, k, absorb) => tmp(() => { const a = x.alloc(n * k * 16), b = x.alloc(n * k * 4); E.f32(a, n * k * 4).set(p); x.hair_shade(a, n, k, absorb, b); return E.u8(b, n * k * 4).slice(); }) }, was); this.key = key; this.plan = g.plan; delete g.plan;
+      shade: (p, n, k, absorb) => tmp(() => { const a = x.alloc(n * k * 16), b = x.alloc(n * k * 4); E.f32(a, n * k * 4).set(p); x.hair_shade(a, n, k, absorb, b); return E.u8(b, n * k * 4).slice(); }) }, was); this.key = key; this.wide = this.hd.wide; this.plan = g.plan; delete g.plan;
     this.bun = g.tie?.bun ? { at: g.tie.T.map((v, i) => v + g.tie.N[i] * 2.4), n: g.tie.N } : null; this.still = g.still; const L = E.now, c = at ? Math.cos(at.yaw) : 1, s = at ? Math.sin(at.yaw) : 0; x.body_fresh();
     if (at && this.fell) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 48; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) for (const G of E.worn) x.cloth_wear(G.k, 7); this.params(1 / 60, { drag: r < n + 34 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); if (r === n + 20) x.hair_tuck(); } }
     if (L) { x.body_fresh(); E.pose(L.rest, L.bones, Math.cos(L.yaw), Math.sin(L.yaw), L.x, L.y, L.z); } if (this.fell) this.first = !at; g.ms = now() - t0; g.made = this.made; return g;
   }
-  guides({ n, K: k, rest, lay, g, si, sw, settle, support, straight }) {
+  // support: how much of its height a hair keeps, because others lie under it. borne: from which height on that holds however far it stands off; further down hair hangs, and what is under it is air
+  guides({ n, K: k, rest, lay, g, si, sw, settle, support, borne, straight }) {
     this.fell = true;
-    const { x, E } = this, tmp = E.f32(x.alloc(16), 4); for (let i = 0; i < n * k; i++) { const d = x.field_at(rest[i * 4], rest[i * 4 + 1], rest[i * 4 + 2], tmp.byteOffset); lay[i] = d > 900 ? .5 : d > 2.6 ? Math.max(.5, 2.2 - (d - 2.6) * .7) : Math.max(.12, d * support); }
+    const { x, E } = this, tmp = E.f32(x.alloc(16), 4); for (let i = 0; i < n * k; i++) { const d = x.field_at(rest[i * 4], rest[i * 4 + 1], rest[i * 4 + 2], tmp.byteOffset); const free = d > 2.6 ? Math.max(.5, 2.2 - (d - 2.6) * .7) : Math.max(.12, d * support), on = borne ? Math.min(1, Math.max(0, (rest[i * 4 + 1] - borne[0]) / (borne[1] - borne[0]))) : 0; lay[i] = d > 900 ? .5 : free + (Math.max(.12, d * .94) - free) * on; }
     E.f32(x.hair_ptr(0), n * k * 4).set(rest); E.f32(x.hair_ptr(1), n * k).set(lay); E.f32(x.hair_ptr(2), n * 4).set(g); E.u8(x.hair_ptr(5), n * 4).set(si); E.f32(x.hair_ptr(6), n * 4).set(sw); x.hair_load(n, k, this.hd.joint, straight ? 1 : 0); this.n = n; this.k = k;
     for (let i = 0; i < settle; i++) { this.params(1 / 60, { drag: i < settle * .7 ? 9 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); } x.hair_rebase(); rest.set(E.f32(x.hair_ptr(0), n * k * 4));
   }
