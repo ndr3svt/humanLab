@@ -275,6 +275,7 @@ Created by Andres Villa Torres using Claude Opus 5.6 for the [GameHunt Zurich](h
 - How faces of women and men differ: [Matthews et al. 2023](https://doi.org/10.1111/joa.13866) (2,446 adults) and [Solazzo et al. 2026](https://doi.org/10.3390/diagnostics16050712) (342 adults).
 - Hairlines: [Nusbaum and Fuentefria 2009](https://tressless.com/research/female-hairline-patterns-study-pz6p) and [Park, five areas and five points](https://pmc.ncbi.nlm.nih.gov/articles/PMC4727698/) for women, [Kashiyama et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8367035) for women and men,
   [Sirinturk et al. 2017](https://link.springer.com/doi/10.1007/s00276-016-1771-1) for patterns along the forehead. Styles follow photographs of real hair, which are not part of this repository.
+- Slow forces less often than fast ones: [Tuckerman et al. 1992](https://doi.org/10.1063/1.463137), made for molecules, used here for the bending of cloth.
 - Cloth and hair in many small steps of equal length: [Macklin et al. 2019](https://mmacklin.com/smallsteps.pdf) and [Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/) by Glenn Fiedler.
 - Neural cloth solver: the [Neural Deformable Optimizer](https://github.com/zhojyu/nedo) by Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin and Anka He Chen,
   in the WebGPU port [three-drape](https://github.com/serdarozturk/three-drape) by Serdar Ozturk with a network trained by him, both Apache 2.0. **Modified.**

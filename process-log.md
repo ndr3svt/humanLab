@@ -18,6 +18,35 @@ What it is and how to use it is in the [README](README.md). New entries go to th
 | ![Standing, walking, running, squatting, jumping, push-ups, curls, a side bend and raised arms, each from the same camera](docs/media/alive-moves.jpg) |
 | All test movements, taken by `tools/moves.mjs` |
 
+### Clothes and hair on an assembly line (1 January 2027)
+
+One thread worked out everything a person wears, one piece after the other, sixty times a second, and somebody who stood still cost as much as somebody who walked. "Before" is commit `f4ce26a`. Measured in headless Chrome on two cores of a shared server, where both versions take turns, so that its changing speed hits both.
+
+| Clothes and hair, ms a step in one thread: before → now (`tools/bench.mjs`) | Stands | Walks | Runs |
+| --- | --- | --- | --- |
+| T-shirt, jeans, short hair | 19.2 → 7.3 | 22.6 → 19.6 | 23.6 → 21.5 |
+| Tank top, leggings, long hair | 19.5 → 6.8 | 19.8 → 18.3 | 21.1 → 20.4 |
+| Dress, waves | 12.5 → 11.1 | 12.8 → 12.0 | 12.9 → 12.4 |
+| Hoodie, jeans, crop | 18.9 → 8.3 | 21.1 → 20.4 | 25.6 → 23.1 |
+| Sweater, chinos, coat, long hair | 29.8 → 19.4 | 32.5 → 31.4 | 37.2 → 35.2 |
+| Mean | 20.0 → 10.6 | 21.7 → 20.3 | 24.1 → 22.5 |
+
+| And on top of that: a step is ready every … ms, with a core for each thread (`tools/line.mjs`) | 1 thread | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| T-shirt, jeans, short hair | 22.4 | 15.2 | 9.4 | three pieces, three threads |
+| Sweater, chinos, coat, long hair | 32.9 | 27.3 | 25.3 | 16.3 |
+
+- **Part:** the physics thread (`cloth/worker.js`, `cloth/client.js`, `cloth/engine.js`) is extended, `cloth/line.js` and `cloth/still.js` are new. The solvers (`cloth.c`, `hair.c`, `core.c`) are extended. New: `tools/line.mjs`, `tools/bench.mjs`
+- **What changed, the line:** Clothes lie on each other from the skin outwards, and none feels the one over it. So while the coat of this step is worked out, the trousers of the next can be already. Every thread has some of the pieces and hands on what lies on the body so far; the last one has the hair and answers the page. What comes out is the same as from one thread, bit by bit, also through jumps, turns and stops.
+  The page takes half of the processor's cores for it, four at most, two on devices with little memory. One is enough if the others do not start. `physics=1` to `4` in the address of `dev.html` sets the number.
+- **What changed, at rest:** When nobody has moved for half a second and the cloth lies still too, each piece is worked out in one step of four, and the skeleton carries it in the others. It ends in the very step in which anything moves. Hair rests as well, but only when no lock moves at all and the head does not either: a lock that still swung would swing on in slow motion, and one that sticks to the shoulder would jerk.
+- **What changed, in the solver:** On clothes that are worn, bending and the long threads of the weave take turns from round to round, and bending pushes twice as far for it. While clothes are sewn and fall into place they do not: with turns there too, up to eighty threads went through each other at one garment (`tools/fit.mjs`). Cloth looks for cloth in 8 cells, no longer in 27. Limbs a garment never touches stay out of the grid. Hair is bent in two bundles at a time, and not searched for contact where there is neither body nor cloth.
+- **Not worse:** `tools/physics.mjs`, thirteen outfits, mean: 1.49 → 1.44 % of the points under the skin, necklines moved 1.0 → 1.1 cm. `tools/drawn.mjs quick`: skin through the cloth in a walk, run, stop and turn at most 0.01 %, before and now; push-ups at most 0.08 %, before and now. `tools/through.mjs`: 8 of 42, before and now. `tools/tight.mjs` and `tools/even.mjs` pass. `head`, `knock` and `ground` are the same, line for line.
+  `tools/inside.mjs`, twelve people: limbs outside their clothes 6.0 → 3.6 % on average, in the worst moment 21 → 10 %. It hangs on single sleeves that are lost in a wave or a run: more than 5 % in five people before and in one now, who loses 23 %.
+  `tools/fit.mjs 24`: garments sewn with a tangle 7 before and now, necklines at most 0.6 → 0.2 cm aside.
+- **Not done:** Every thread sews all clothes for itself, which is no slower but three times the work. The neural solver works alone, in one thread. Measured on a real laptop or phone it has not been yet. The coat is still the slowest piece: with it, two or three threads gain little.
+- **References:** slow forces less often than fast ones: [Tuckerman et al. 1992](https://doi.org/10.1063/1.463137)
+
 ### A woman's body and face after measured women (1 January 2027)
 
 The woman people start with had the shoulders, arms and neck line of a man: 2.3 spreads too wide across the shoulders and 4.1 too thick in the upper arm, compared with women of her height and weight. And she had his face: a ridge over the eyes, a forehead that runs back, hollow cheeks, a long straight nose and a jaw with corners. "Before" is commit `f4ce26a`.
@@ -460,8 +489,9 @@ measurement, and gives no numbers for a real person. The surface answers to it b
 
 ## Clothes and hair
 
-Both live in one Web Worker (`site/js/cloth/worker.js`) and one WebAssembly file of 99 KB, so the page keeps drawing while they compute. The page
-sends the posed skin and gets back cloth and hair guides. While the page builds and draws one picture, the worker is already busy with the next, so body and clothes are always of the same moment. Both take steps of 1/60 s. What is on show lies between two of them, for the body as for clothes and hair, so any rate of pictures
+Both live in Web Workers (`site/js/cloth/worker.js`) and one WebAssembly file of 120 KB, so the page keeps drawing while they compute. Where there are cores for it, up to four of them stand in line: the first has what is worn next to the
+skin, the last one has the hair, and each hands on what lies on the body so far (`site/js/cloth/line.js`). The page
+sends the posed skin and gets back cloth and hair guides. While the page builds and draws one picture, the workers are already busy with the next, so body and clothes are always of the same moment. Both take steps of 1/60 s. What is on show lies between two of them, for the body as for clothes and hair, so any rate of pictures
 looks even. A step never gets longer. On a computer
 that needs more than a sixtieth of a second for one, time passes slower for body, clothes and hair together. Only when no answer comes for a whole second, the graphics card carries the clothes along with the skeleton.
 
@@ -690,6 +720,8 @@ node tools/hair.mjs                      # is every strand of every hairstyle dr
 node tools/strands.mjs                   # what drawing the hair costs: pixels shaded, corners, time, from three distances; PORT for another version
 node tools/looks.mjs                     # every hairstyle from four sides as a sheet of pictures
 node tools/body.mjs                      # a tape measure on the skin, beside measured women and men
+PORT=8124,8123 node tools/bench.mjs      # what a step of clothes and hair costs, two versions of the page in turns
+node tools/line.mjs 40                   # do several threads work out exactly what one does, and how much faster?
 node tools/nedo.mjs                      # the neural solver: its gradients, and a dressed person who walks (needs WebGPU)
 node tools/marks.mjs work/own 0 200      # pictures for learning to read photos; pipeline/marks.py says how it goes on
 node tools/foreign.mjs work/foreign 1 60 # people from another program, ara3d, for the same purpose

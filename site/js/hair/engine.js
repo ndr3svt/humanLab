@@ -2,6 +2,7 @@
 // that is really there.
 import { groom } from './groom.js';
 import { restNormals } from '../cloth/collider.js';
+import { HUSH } from '../cloth/still.js';
 const N = 704, K = 20;
 export class HairEngine {
   constructor(E) { this.E = E; this.x = E.x; this.cfg = { on: true, mu: .28, rub: .16, volume: 1, stiff: 1, hold: 1, drag: 3.2, with: [1, 11], gravity: 1, wind: 1 }; }
@@ -24,7 +25,7 @@ export class HairEngine {
       lift: (p, clear, n) => tmp(() => { const a = x.alloc(n * 16), b = x.alloc(n * 4); E.f32(a, n * 4).set(p); E.f32(b, n).set(clear); x.hair_lift(a, b, n, .25); p.set(E.f32(a, n * 4)); }),
       shade: (p, n, k, absorb) => tmp(() => { const a = x.alloc(n * k * 16), b = x.alloc(n * k * 4); E.f32(a, n * k * 4).set(p); x.hair_shade(a, n, k, absorb, b); return E.u8(b, n * k * 4).slice(); }) }, was); this.key = key; this.wide = this.hd.wide; this.plan = g.plan; delete g.plan;
     this.bun = g.tie?.bun ? { at: g.tie.T.map((v, i) => v + g.tie.N[i] * 2.4), n: g.tie.N } : null; this.still = g.still; const L = E.now, c = at ? Math.cos(at.yaw) : 1, s = at ? Math.sin(at.yaw) : 0; x.body_fresh();
-    if (at && this.fell) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 48; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) for (const G of E.worn) x.cloth_wear(G.k, 7); this.params(1 / 60, { drag: r < n + 34 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); if (r === n + 20) x.hair_tuck(); } }
+    if (at && this.fell) { const n = at.ramp.length / 1536; for (let r = 0; r < n + 48; r++) { const m = Math.min(r, n - 1); E.pose(null, at.ramp.subarray(m * 1536, m * 1536 + 1536), c, s, at.x, at.y, at.z); if (L && r >= n) E.again(); this.params(1 / 60, { drag: r < n + 34 ? 8 : 4, wind: [0, 0, 0], rub: .2, steps: 8 }); x.hair_step(); if (r === n + 20) x.hair_tuck(); } }
     if (L) { x.body_fresh(); E.pose(L.rest, L.bones, Math.cos(L.yaw), Math.sin(L.yaw), L.x, L.y, L.z); } if (this.fell) this.first = !at; g.ms = now() - t0; g.made = this.made; return g;
   }
   // support: how much of its height a hair keeps, because others lie under it. borne: from which height on that holds however far it stands off; further down hair hangs, and what is under it is air
@@ -36,10 +37,16 @@ export class HairEngine {
   }
   // with: hair is a mass of its own, but no whip: it goes along with the head a little, and more so when somebody runs
   params(dt, o = {}) { const c = this.cfg, e = this.E.cfg, w = o.wind || e.wind, P = this.E.f32(this.x.hair_ptr(4), 18), k = o.wind ? 1 : c.wind; P[0] = dt; P[1] = o.steps ?? Math.max(8, Math.round(dt * 600)); P[2] = 980 * c.gravity * (e.gravity ?? 1); P[3] = o.drag ?? c.drag; P[4] = w[0] * k; P[5] = w[1] * k; P[6] = w[2] * k; P[7] = this.E.time; P[8] = c.mu; P[9] = o.rub ?? c.rub; P[10] = c.volume; P[11] = c.stiff; P[12] = .12; P[13] = c.hold; P[14] = o.with ?? c.with[0] + c.with[1] * this.E.stir; P[15] = this.E.stir; P[16] = o.steps ? 0 : this.E.sleep; P[17] = o.steps || w.some(v => v) ? 0 : 1; }
+  // where the back of the head and the forehead are in the world
+  head3() { const { E } = this, b = E.f32(E.bones, 1536), j = this.hd.joint * 12, o = E.now, c = Math.cos(o.yaw), s = Math.sin(o.yaw); return [[0, 160, -8], [0, 170, 14]].flatMap(q => { const [u, v, w] = [0, 4, 8].map(r => b[j + r] * q[0] + b[j + r + 1] * q[1] + b[j + r + 2] * q[2] + b[j + r + 3]); return [c * u + s * w + o.x, v + o.y, c * w - s * u + o.z]; }); }
   // after the clothes have moved. carry: the part of a walk, or all of a jump, that comes for free
   step(dt, carry) {
-    const { x } = this; if (!this.n) return null; if (this.first || !this.cfg.on) { x.hair_fresh(); this.first = false; } else if (carry) x.hair_carry(...carry); this.params(dt, this.cfg.on ? {} : { steps: 1 }); if (x.hair_step() < 0) this.blown = (this.blown || 0) + 1;
-    const out = this.E.f32(x.hair_ptr(3), this.n * this.k * 4).slice(); if (this.bun) this.knot(dt, out); return out;
+    const { x } = this; if (!this.n) return null;
+    // Nobody moves, and no hair either: it is worked out in one step of four, and hangs on the head as it did in the others. What is measured against the head stays true
+    const at = this.head3(), gone = this.at ? Math.max(...at.map((v, i) => Math.abs(v - this.at[i]))) : 9;
+    if (!this.first && this.cfg.on && this.seen && this.E.cfg.rest !== false && this.E.idle > .5 && this.hush > HUSH[2] && gone < HUSH[3] && this.E.turn % 4) { if (carry) x.hair_carry(...carry); return this.seen.slice(); }
+    this.at = at; if (this.first || !this.cfg.on) { x.hair_fresh(); this.first = false; } else if (carry) x.hair_carry(...carry); this.params(dt, this.cfg.on ? {} : { steps: 1 }); if (x.hair_step() < 0) this.blown = (this.blown || 0) + 1;
+    const out = this.E.f32(x.hair_ptr(3), this.n * this.k * 4).slice(), was = this.seen; if (was?.length === out.length) { let m = 0; for (let i = 0; i < out.length; i += 4) if (Math.abs(out[i] - was[i]) + Math.abs(out[i + 1] - was[i + 1]) + Math.abs(out[i + 2] - was[i + 2]) > HUSH[1]) m++; this.hush = m * 4 > out.length * HUSH[0] ? 0 : (this.hush || 0) + dt; } else this.hush = 0; this.seen = this.bun ? out.slice() : out; if (this.bun) this.knot(dt, out); return out;
   }
   // A bun is one lump on the hair that holds it: it comes along with the head a little late, by some millimetres, and is still again after a fifth of a second. A spring of about nine swings a second, well damped, in the space of the
   // head. Its hairs hang on the tips of the guides (groom.js), so those carry it, and the hair on the scalp gives way towards the knot. Into the head it goes least

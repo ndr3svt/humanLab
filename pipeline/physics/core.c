@@ -30,23 +30,25 @@ void carry_points(f32 *p, i32 n, f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy, f
 EXPORT(body_carry) void body_carry(f32 X, f32 Z, f32 cs, f32 sn, f32 dx, f32 dy, f32 dz) { carry_points(B.Q, B.nv, X, Z, cs, sn, dx, dy, dz); f32 m = 0; for (i32 i = 0; i < B.nv; i++) { v4 d = sub(ld(B.P + i * 4), ld(B.Q + i * 4)); m = maxf(m, dot3(d, d)); } B.speed = sqrtf_(m); }
 EXPORT(body_fresh) void body_fresh(void) { B.fresh = 1; }
 EXPORT(body_speed) f32 body_speed(void) { return B.speed; }
+// What lies over the skin so far: how many points there are, how many garments, and the first point of each. put: another thread has worked it out, and here it is only laid down
+EXPORT(body_over) void body_over(i32 *o, i32 put) { if (put) { B.n = mini(B.cap, o[0]); B.lays = o[1]; for (i32 i = 0; i < 8; i++) B.lay[i] = o[2 + i]; } else { o[0] = B.n; o[1] = B.lays; for (i32 i = 0; i < 8; i++) o[2 + i] = B.lay[i]; } }
 // a finished garment becomes part of what the next one lies on
 void body_wear(const f32 *p, const f32 *q, const f32 *nrm, const f32 *keep, const u8 *home, const u8 *si, const f32 *sw, i32 n) { if (B.lays < 8) B.lay[B.lays++] = B.n; for (i32 i = 0; i < n && B.n < B.cap; i++) { if (keep[i] == 0.f) continue; i32 k = B.n++; st(B.P + k * 4, xyz(ld(p + i * 4))); st(B.Q + k * 4, xyz(ld(q + i * 4))); st(B.N + k * 4, ld(nrm + i * 4)); B.label[k] = home[i] == 1 ? 8 : home[i] == 2 ? 9 : 7; f32 w = 0; for (i32 j = 0; j < 4; j++) if (B.leg[si[i * 4 + j]]) w += sw[i * 4 + j]; B.low[k] = w > .5f; } }
 // put the points, as they are at the fraction a of this frame, into the grid
-void body_slice(f32 a) {
-  f32 x0 = 1e9f, y0 = 1e9f, z0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z1 = -1e9f; v4 A = sp(a);
-  for (i32 i = 0; i < B.n; i++) { v4 q = ld(B.Q + i * 4), p = mad(q, sub(ld(B.P + i * 4), q), A); st(B.S + i * 4, p); f32 x = lx(p), y = ly(p), z = lz(p); x0 = minf(x0, x); x1 = maxf(x1, x); y0 = minf(y0, y); y1 = maxf(y1, y); z0 = minf(z0, z); z1 = maxf(z1, z); }
+void body_slice(f32 a, u32 mask) {
+  v4 A = sp(a), lo = sp(1e9f), hi = sp(-1e9f); for (i32 i = 0; i < B.n; i++) { v4 q = ld(B.Q + i * 4), p = mad(q, sub(ld(B.P + i * 4), q), A); st(B.S + i * 4, p); lo = wasm_f32x4_pmin(lo, p); hi = wasm_f32x4_pmax(hi, p); } const f32 x0 = lx(lo), y0 = ly(lo), z0 = lz(lo), x1 = lx(hi), y1 = ly(hi), z1 = lz(hi);
   B.ox = x0; B.oy = y0; B.oz = z0; B.gx = mini(64, floori((x1 - x0) / CELL) + 1); B.gy = mini(64, floori((y1 - y0) / CELL) + 1); B.gz = mini(64, floori((z1 - z0) / CELL) + 1);
   while (B.gx * B.gy * B.gz > B.cells) { if (B.gx > B.gz) B.gx--; else B.gz--; }
   for (i32 i = 0; i < LABELS * 40 * 4; i++) B.mid[i] = 0;
   for (i32 i = 0; i < B.nv; i++) { const f32 *p = B.S + i * 4; f32 *m = B.mid + (B.label[i] * 40 + mini(39, maxi(0, floori((p[1] - y0) / BIN)))) * 4; m[0] += p[0]; m[1] += p[2]; m[2] += 1.f; }
   for (i32 l = 0; l < 7; l++) { f32 *m = B.mid + l * 160; i32 last = -1; for (i32 b = 0; b < 40; b++) if (m[b * 4 + 2] > 0) { f32 k = 1.f / m[b * 4 + 2]; m[b * 4] *= k; m[b * 4 + 1] *= k; last = b; } else if (last >= 0) { m[b * 4] = m[last * 4]; m[b * 4 + 1] = m[last * 4 + 1]; } last = -1; for (i32 b = 39; b >= 0; b--) if (m[b * 4 + 2] > 0) last = b; else if (last >= 0) { m[b * 4] = m[last * 4]; m[b * 4 + 1] = m[last * 4 + 1]; m[b * 4 + 2] = 1.f; } }
   i32 L = B.gx * B.gy * B.gz; for (i32 i = 0; i <= L; i++) B.at[i] = 0;
-  for (i32 i = 0; i < B.n; i++) { const f32 *p = B.S + i * 4; i32 x = mini(B.gx - 1, floori((p[0] - x0) / CELL)), y = mini(B.gy - 1, floori((p[1] - y0) / CELL)), z = mini(B.gz - 1, floori((p[2] - z0) / CELL)), c = (x * B.gy + y) * B.gz + z; B.where[i] = c; B.at[c + 1]++; }
+  // limbs the garment never touches, such as the hands of who wears the trousers, stay out of the grid
+  i32 in = 0; for (i32 i = 0; i < B.n; i++) { if (!(mask >> B.label[i] & 1)) { B.where[i] = -1; continue; } in++; const f32 *p = B.S + i * 4; i32 x = mini(B.gx - 1, floori((p[0] - x0) / CELL)), y = mini(B.gy - 1, floori((p[1] - y0) / CELL)), z = mini(B.gz - 1, floori((p[2] - z0) / CELL)), c = (x * B.gy + y) * B.gz + z; B.where[i] = c; B.at[c + 1]++; }
   for (i32 i = 0; i < L; i++) B.at[i + 1] += B.at[i];
-  for (i32 i = B.n - 1; i >= 0; i--) { i32 c = B.where[i], k = --B.at[c + 1]; const f32 *p = B.S + i * 4; B.id[k] = i; B.sx[k] = p[0]; B.sy[k] = p[1]; B.sz[k] = p[2]; B.sl[k] = B.label[i]; }
+  for (i32 i = B.n - 1; i >= 0; i--) { i32 c = B.where[i]; if (c < 0) continue; i32 k = --B.at[c + 1]; const f32 *p = B.S + i * 4; B.id[k] = i; B.sx[k] = p[0]; B.sy[k] = p[1]; B.sz[k] = p[2]; B.sl[k] = B.label[i]; }
   // at[c + 1] has run back to the beginning of cell c: shift it into place
-  for (i32 i = 0; i < L; i++) B.at[i] = B.at[i + 1]; B.at[L] = B.n;
+  for (i32 i = 0; i < L; i++) B.at[i] = B.at[i + 1]; B.at[L] = in;
 }
 // The surface near a point, as a smooth blend of the tangent planes of the closest skin points (implicit moving least squares), so that
 // cloth glides over the skin instead of catching on its triangles. Of all points found, those of limb l that face about the same way as `to`, the nearest one, b away (squared). half: only

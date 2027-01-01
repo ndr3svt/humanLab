@@ -7,6 +7,7 @@ import { Collider, bodySets } from './collider.js';
 import { PIECES } from './tailor.js';
 import { back } from './engine.js';
 import { STEP } from '../clock.js';
+import { Line, threads } from './line.js';
 import { bytes } from '../data.js';
 import { fabricMaterial, fabricUniforms, detailTexture, LOOKS } from './material.js';
 import { Solids } from './solid.js';
@@ -16,23 +17,26 @@ const LINE = 6, JOBS = /^(person|wear|head|groom|plan|nedo)$/;
 // A step stays a sixtieth of a second in both. Less than this does not do: with a slice of 4 cm arms come out of their sleeves (tools/inside.mjs)
 const EFFORT = [{ steps: 10, slice: 2.5, per: 5 }, { steps: 7, slice: 3.2, per: 5 }];
 export class Clothes {
-  constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.wait = new Map(); this.n = 0; this.busy = false; this.dt = 0; this.two = { bones: [new BoneTexture(128), new BoneTexture(128)], w: T.uniform(0) }; this.top = 0; this.zero = { x: 0, z: 0 }; this.laid = [null, null]; this.states = []; this.flight = []; this.jobs = 0; this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, ...EFFORT[0], quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
+  constructor(human, stage, { base, mode = 'auto', quality = 1 }) { this.h = human; this.stage = stage; this.base = base; this.mode = mode; this.parts = {}; this.leaving = []; this.claims = 0; this.busy = false; this.dt = 0; this.two = { bones: [new BoneTexture(128), new BoneTexture(128)], w: T.uniform(0) }; this.top = 0; this.zero = { x: 0, z: 0 }; this.laid = [null, null]; this.states = []; this.flight = []; this.jobs = 0; this.live = true; this.cfg = { gravity: 1, wind: [0, 0, 0], damping: 1, ...EFFORT[0], quality, on: true, self: true }; this.tools = {}; this.ms = 0; this.keep = null; }
   // the newest state: what everybody works with who does not draw
   get bones() { return this.two.bones[this.top]; }
   async init() {
-    const h = this.h; this.col = new Collider(bodySets(h, h.rig.joints)); this.col.gather('base'); const [wasm, mesh] = await Promise.all(['physics.bin', 'mesh.bin'].map(f => bytes(this.base + f))), topo = { n: this.col.n, tri: this.col.tri, label: this.col.label, si: this.col.si, sw: this.col.sw, legs: Uint8Array.from(h.rig.joints, n => /_(upleg|lowleg|foot|talocrural|subtalar|transversetarsal|ball)/.test(n) ? 1 : 0), beyond: Uint8Array.from(h.rig.joints, n => /_(lowleg|foot|talocrural|subtalar|transversetarsal|ball|lowarm|wrist|thumb|index|middle|ring|pinky)/.test(n) ? 1 : 0), root: h.rig.J.root };
-    if (this.mode !== 'sync') try { this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); await new Promise((ok, no) => { const t = setTimeout(() => no(Error('no answer')), 8000); this.w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; this.w.onmessage = e => { const d = e.data, f = this.wait.get(d.id); this.wait.delete(d.id); f?.(d); }; this.ask('init', { wasm: wasm.slice(0), mesh: mesh.slice(0), topo }).then(() => { clearTimeout(t); ok(); }, no); });  } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w?.terminate(); this.w = null; this.wait.clear(); }
+    const h = this.h; this.col = new Collider(bodySets(h, h.rig.joints)); this.col.gather('base'); const [wasm, mesh] = await Promise.all(['physics.bin', 'mesh.bin'].map(f => bytes(this.base + f))), topo = { n: this.col.n, tri: this.col.tri, label: this.col.label, si: this.col.si, sw: this.col.sw, legs: Uint8Array.from(h.rig.joints, n => /_(upleg|lowleg|foot|talocrural|subtalar|transversetarsal|ball)/.test(n) ? 1 : 0), beyond: Uint8Array.from(h.rig.joints, n => /_(lowleg|foot|talocrural|subtalar|transversetarsal|ball|lowarm|wrist|thumb|index|middle|ring|pinky)/.test(n) ? 1 : 0), root: h.rig.J.root }; this.topo = topo;
+    // mode: sync, on the page itself; auto, in as many threads as the computer has to spare; or a number of threads
+    if (this.mode !== 'sync') try { this.w = this.belt = await Line.start(new URL('./worker.js', import.meta.url), +this.mode || threads(), () => ({ wasm: wasm.slice(0), mesh: mesh.slice(0), topo })); } catch (e) { console.warn('Cloth runs on the page: ' + e.message); this.w = this.belt = null; }
     if (!this.w) { const { ClothEngine } = await import('./engine.js'), { instance } = await WebAssembly.instantiate(wasm, {}), two = await WebAssembly.instantiate(mesh, {}); this.E = new ClothEngine(instance.exports, two.instance.exports); this.E.body(topo); }
   }
-  ask(t, d = {}, move = []) { if (this.w) return new Promise((ok, no) => { const id = ++this.n, job = JOBS.test(t) ? 1 : 0; this.jobs += job; this.wait.set(id, m => { this.jobs -= job; m.error ? no(Error(m.error)) : ok(m.r); }); this.w.postMessage({ t, id, ...d }, move); }); const E = this.E; if (this.line) return this.line = this.line.catch(() => {}).then(() => this.here(t, d)); return this.here(t, d); }
+  ask(t, d = {}, move = []) { if (this.belt) { const job = JOBS.test(t) ? 1 : 0; this.jobs += job; return this.belt.ask(t, d, move).finally(() => { this.jobs -= job; }); } const E = this.E; if (this.line) return this.line = this.line.catch(() => {}).then(() => this.here(t, d)); return this.here(t, d); }
   // the same without a thread, on the page itself. As soon as the second solver is in play, one thing waits for the other here too
   here(t, d) { const E = this.E; try { return Promise.resolve(t === 'person' ? E.person(d.who) : t === 'cfg' ? Object.assign(E.cfg, d.cfg) : t === 'wear' ? E.wear(d.list) : t === 'head' ? E.hair.head(d.head) : t === 'groom' ? E.hair.groom(d.cfg, d.at) : t === 'hair' ? Object.assign(E.hair.cfg, d.cfg) : t === 'step' ? E.step(d.o) : t === 'nedo' ? E.second.open(d.file) : t === 'plan' ? E.plan(d.spec) : null); } catch (e) { return Promise.reject(e); } }
   set(cfg) { Object.assign(this.cfg, cfg); return this.ask('cfg', { cfg: { ...this.cfg } }); }
   // which solver moves the cloth: 'own', 'rest' (the neural one while the person stands still) or 'nedo' (always). Resolves to null, or to the reason why it cannot be
   async solver(kind) {
     if (kind !== 'own' && !this.second?.ok) { this.line ||= this.w ? null : Promise.resolve(); let r; try { const file = await bytes(this.base + 'nedo.bin'); r = await this.ask('nedo', { file }, this.w ? [file] : []); } catch (e) { r = { why: e.message }; } this.second = r; if (!r.ok) return r.why; }
-    this.cfg.solver = kind; await this.set({}); return null;
+    this.cfg.solver = kind; await this.set({}); if (this.share()) this.settled = false; return null;
   }
+  // Who works out what (line.js). A garment costs by its points, hair by those of its guides. The second solver cannot share
+  share() { const P = this.pieces || [], g = this.strands?.g; return !!this.belt?.split([...P.map(p => p.points), g ? g.guides * g.GK * .32 : 1200], (this.cfg.solver || 'own') !== 'own'); }
   // the body in the neutral pose at its full size: what the tailor measures
   person() {
     const h = this.h, r = h.rig, p = new Float32Array(204); for (let i = 136; i < 204; i++) p[i] = h.p[i]; const keep = r.param.slice(); r.fk(p); const bones = r.updateBones().slice(), joints = {}, mesh = {}; r.joints.forEach((n, j) => joints[n] = Array.from(r.t.slice(j * 3, j * 3 + 3))); r.fk(keep); r.updateBones();
@@ -43,7 +47,7 @@ export class Clothes {
   groom(cfg) { this.fresh(); const m = this.h.motion, O = this.zero; return this.ask('groom', { cfg, at: { ramp: this.ramp(), x: m.pos.x - O.x, y: m.pos.y, z: m.pos.z - O.z, yaw: m.yaw } }); }
   // list: [{ slot, id, cut, moves, fabric, look }] from the skin outwards
   async wear(list, fit) {
-    const turn = this.turn = (this.turn || 0) + 1, specs = this.specs = list.map(({ slot, id, cut, moves, acts, fabric, parts, covered }) => ({ slot, id, cut, moves, acts, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; const old = this.parts, now = {}; this.made = r.ms; this.bad = r.pieces.filter(g => g.bad).map(g => g.slot); if (this.bad.some(s => list.find(q => q.slot === s)?.snug)) return this.bad;       // never put on: see human.js wear()
+    const turn = this.turn = (this.turn || 0) + 1, specs = this.specs = list.map(({ slot, id, cut, moves, acts, fabric, parts, covered }) => ({ slot, id, cut, moves, acts, fabric, parts, covered })), r = await this.ask('wear', { list: specs }); if (turn !== this.turn) return false; this.pieces = r.pieces; this.share(); const old = this.parts, now = {}; this.made = r.ms; this.bad = r.pieces.filter(g => g.bad).map(g => g.slot); if (this.bad.some(s => list.find(q => q.slot === s)?.snug)) return this.bad;       // never put on: see human.js wear()
     r.pieces.forEach((g, i) => { const o = old[g.slot]; now[g.slot] = o?.key === g.key ? o : this.part(g); now[g.slot].look = list[i].look; now[g.slot].info = g; now[g.slot].veil = g.gone; });
     // The old clothes stay on until the new ones hang on the body as it stands now. In between nobody is asked for a new frame, and one that is still
     // on its way would show the new clothes before they are put on properly: the skeleton alone carries the old ones for that moment

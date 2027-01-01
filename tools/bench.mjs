@@ -1,0 +1,16 @@
+// node tools/bench.mjs [blocks]   : what a step of clothes and hair costs, in milliseconds on this computer, for somebody who stands, walks and runs. Needs tools/serve.mjs (PORT, 8123) and playwright-core.
+// Everything in one thread, one step after the other (physics=sync). PORT=8124,8123 compares two versions of the page: they take turns, 24 steps each, so that a computer that gets slower or has something else to do
+// slows both. Of all blocks the third fastest counts. tools/line.mjs says what several threads make of it
+import { chromium } from 'playwright-core';
+const blocks = +process.argv[2] || 12, ports = String(process.env.PORT || 8123).split(','), b = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), P = [];
+for (const q of ports) { const p = await b.newPage({ viewport: { width: 64, height: 64 } }); p.setDefaultTimeout(3e6); p.on('pageerror', e => console.log('ERROR', q, e.message)); await p.goto(`http://localhost:${q}/dev.html?w=64&h=64`); await p.waitForFunction(() => window.hl?.ready, null, { timeout: 240000 }); P.push(p); }
+const third = a => a.sort((x, y) => x - y)[Math.min(2, a.length - 1)], sum = P.map(() => [0, 0, 0]); let n = 0; console.log('ms a step, clothes + hair (hair alone)' + (P.length > 1 ? ', port ' + ports.join(' → ') : '')); console.log(''.padEnd(36), ...['stands', 'walks', 'runs'].map(s => s.padStart(14 * P.length + 3)));
+for (const [sex, top, bottom, outer, hair] of [['m', 'tee', 'jeans', 'none', 'swept'], ['f', 'tank', 'leggings', 'none', 'long'], ['f', 'dress', 'none', 'none', 'waves'], ['m', 'hoodie', 'jeans', 'none', 'crop'], ['f', 'sweater', 'chinos', 'coat', 'long']]) {
+  for (const p of P) await p.evaluate(async ([sex, top, bottom, outer, hair]) => { const { lab, h, RC } = hl; let r = RC.normalise({}); if (sex === 'f') r = RC.setSex(r, 'f'); Object.assign(r.clothes, { top, bottom, outer }); r.hair.style = hair; h.motion.bounds = null; lab.setMove(null, 0); lab.load(r); await lab.ready; await h.combing; for (let i = 0; i < 200; i++) lab.step(1 / 60); }, [sex, top, bottom, outer, hair]);
+  const out = []; for (const [i, v] of [0, 142, 350].entries()) {
+    for (const p of P) await p.evaluate(v => { hl.lab.setMove(v ? [0, 1] : null, v); for (let i = 0; i < 40; i++) hl.lab.step(1 / 60); }, v);
+    const t = P.map(() => []), g = P.map(() => []); for (let r = 0; r < blocks; r++) for (let k = 0; k < P.length; k++) { const a = await P[k].evaluate(() => { const E = hl.h.clothes.E; let s = 0, c = 0; for (let i = 0; i < 24; i++) { hl.lab.step(1 / 60); s += E.ms; c += E.hairMs; } return [s / 24, c / 24]; }); t[k].push(a[0]); g[k].push(a[1]); }
+    out.push(P.map((_, k) => { const a = third(t[k]), c = third(g[k]); sum[k][i] += a; return `${a.toFixed(1)} (${c.toFixed(1)})`.padStart(12); }).join(' →').padStart(14 * P.length + 3)); }
+  n++; console.log([top, bottom, outer, hair + ' hair'].filter(v => v !== 'none').join(', ').padEnd(36), ...out);
+}
+console.log('mean'.padEnd(36), ...[0, 1, 2].map(i => P.map((_, k) => (sum[k][i] / n).toFixed(1).padStart(12)).join(' →').padStart(14 * P.length + 3))); await b.close();
